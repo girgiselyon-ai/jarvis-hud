@@ -3,6 +3,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
+import { projectContext, rememberFact } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, setHudState } from './store';
 
@@ -123,7 +124,7 @@ async function postChat(contents: unknown[]): Promise<ChatReply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents }),
+    body: JSON.stringify({ contents, project: projectContext() }),
   });
   const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();
   if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
@@ -177,6 +178,16 @@ async function runTextCommand(raw: string): Promise<void> {
 export function executeCommand(rawCmd: string): void {
   const cmd = rawCmd.toLowerCase().trim();
   logTerminal(`> EXEC: ${rawCmd.toUpperCase()}`, 'info');
+
+  if (cmd.startsWith('remember ')) {
+    const fact = rememberFact(rawCmd.slice('remember '.length));
+    if (fact) {
+      logTerminal(`MEMORY WRITTEN: ${fact.text}`, 'info');
+    } else {
+      logTerminal('NO ACTIVE PROJECT FOLDER — CREATE ONE FIRST, SIR.', 'warn');
+    }
+    return;
+  }
 
   if (cmd === 'status') {
     const state = getHudState();

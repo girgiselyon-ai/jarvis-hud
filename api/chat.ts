@@ -97,6 +97,46 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'create_project',
+    description:
+      'Create a project folder for the user and make it active. Each project keeps its own memory.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Short project name.' },
+        note: { type: 'STRING' as const, description: 'One line describing the project.' },
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'switch_project',
+    description: 'Make an existing project folder active by name.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: { name: { type: 'STRING' as const, description: 'Project name.' } },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'remember_fact',
+    description:
+      'Store one durable fact in the active project memory. Use only when the user asks you to remember something.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        text: { type: 'STRING' as const, description: 'The fact, in one sentence.' },
+        project: { type: 'STRING' as const, description: 'Optional project name; defaults to the active one.' },
+      },
+      required: ['text'],
+    },
+  },
+  {
+    name: 'list_projects',
+    description: 'List the project folders with how many memory entries each holds.',
+    parameters: { type: 'OBJECT' as const, properties: {} },
+  },
+  {
     name: 'trigger_alert',
     description:
       'Raise an alert on the top status banner and flash the HUD alert state. nominal clears the alert.',
@@ -203,6 +243,17 @@ function toMessages(contents: any[]): GroqMessage[] {
   return messages;
 }
 
+/** Adds the active project and its memory to the standing instruction. */
+function systemPrompt(project: any): string {
+  if (!project || typeof project.name !== 'string' || project.name.length === 0) {
+    return `${SYSTEM_INSTRUCTION} No project folder is active yet; offer to create one when work starts.`;
+  }
+  const facts: string[] = Array.isArray(project.facts) ? project.facts.filter((f: any) => typeof f === 'string') : [];
+  const note = typeof project.note === 'string' && project.note ? ` Project note: ${project.note}.` : '';
+  const memory = facts.length > 0 ? ` Known facts: ${facts.join(' | ')}.` : ' Its memory is empty.';
+  return `${SYSTEM_INSTRUCTION} Active project: ${project.name}.${note}${memory} Keep answers scoped to this project.`;
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
@@ -229,7 +280,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       },
       body: JSON.stringify({
         model: GROQ_MODEL,
-        messages: [{ role: 'system', content: SYSTEM_INSTRUCTION }, ...toMessages(contents)],
+        messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)],
         tools: groqTools,
         tool_choice: 'auto',
         temperature: 0.6,

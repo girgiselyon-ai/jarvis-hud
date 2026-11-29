@@ -1,0 +1,164 @@
+/**
+ * Projects: JARVIS keeps one folder per project instead of fixed sections.
+ * Everything starts empty and lives in this browser until a storage layer is
+ * added; nothing about the user is seeded here.
+ */
+import { useSyncExternalStore } from 'react';
+
+export interface ProjectFact {
+  id: string;
+  text: string;
+  at: string;
+}
+
+export interface Project {
+  id: string;
+  name: string;
+  note: string;
+  createdAt: string;
+  facts: ProjectFact[];
+}
+
+const STORAGE_KEY = 'jarvis.projects.v1';
+const ACTIVE_KEY = 'jarvis.active-project.v1';
+
+let projects: Project[] = [];
+let activeId: string | null = null;
+const listeners = new Set<() => void>();
+
+function emit(): void {
+  listeners.forEach((listener) => listener());
+}
+
+function persist(): void {
+  try {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    window.localStorage.setItem(ACTIVE_KEY, activeId ?? '');
+  } catch {
+    /* storage can be unavailable; the session still works in memory */
+  }
+}
+
+function newId(prefix: string): string {
+  return `${prefix}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+}
+
+export function loadProjects(): void {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    const parsed = raw ? (JSON.parse(raw) as Project[]) : [];
+    projects = Array.isArray(parsed) ? parsed : [];
+    const stored = window.localStorage.getItem(ACTIVE_KEY) ?? '';
+    activeId = projects.some((project) => project.id === stored) ? stored : (projects[0]?.id ?? null);
+  } catch {
+    projects = [];
+    activeId = null;
+  }
+  emit();
+}
+
+export function listProjects(): Project[] {
+  return projects;
+}
+
+export function getActiveProject(): Project | null {
+  return projects.find((project) => project.id === activeId) ?? null;
+}
+
+export function createProject(name: string, note = ''): Project {
+  const trimmed = name.trim();
+  const project: Project = {
+    id: newId('prj'),
+    name: trimmed || 'Untitled project',
+    note: note.trim(),
+    createdAt: new Date().toISOString(),
+    facts: [],
+  };
+  projects = [...projects, project];
+  activeId = project.id;
+  persist();
+  emit();
+  return project;
+}
+
+/** Finds a project by id or by name (case-insensitive). */
+export function findProject(reference: string): Project | null {
+  const needle = reference.trim().toLowerCase();
+  if (!needle) return null;
+  return (
+    projects.find((project) => project.id === needle) ??
+    projects.find((project) => project.name.toLowerCase() === needle) ??
+    projects.find((project) => project.name.toLowerCase().includes(needle)) ??
+    null
+  );
+}
+
+export function switchProject(reference: string): Project | null {
+  const project = findProject(reference);
+  if (!project) return null;
+  activeId = project.id;
+  persist();
+  emit();
+  return project;
+}
+
+export function rememberFact(text: string, reference?: string): ProjectFact | null {
+  const target = reference ? findProject(reference) : getActiveProject();
+  const trimmed = text.trim();
+  if (!target || !trimmed) return null;
+  const fact: ProjectFact = { id: newId('fact'), text: trimmed, at: new Date().toISOString() };
+  projects = projects.map((project) =>
+    project.id === target.id ? { ...project, facts: [...project.facts, fact] } : project,
+  );
+  persist();
+  emit();
+  return fact;
+}
+
+export function forgetFact(factId: string): boolean {
+  const target = getActiveProject();
+  if (!target) return false;
+  const before = target.facts.length;
+  projects = projects.map((project) =>
+    project.id === target.id
+      ? { ...project, facts: project.facts.filter((fact) => fact.id !== factId) }
+      : project,
+  );
+  persist();
+  emit();
+  return projects.find((project) => project.id === target.id)?.facts.length !== before;
+}
+
+export function deleteProject(reference: string): boolean {
+  const project = findProject(reference);
+  if (!project) return false;
+  projects = projects.filter((item) => item.id !== project.id);
+  if (activeId === project.id) activeId = projects[0]?.id ?? null;
+  persist();
+  emit();
+  return true;
+}
+
+/** What the brain is told about the current project on every turn. */
+export function projectContext(): { name: string; note: string; facts: string[] } | null {
+  const project = getActiveProject();
+  if (!project) return null;
+  return { name: project.name, note: project.note, facts: project.facts.map((fact) => fact.text) };
+}
+
+export function subscribeProjects(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+function snapshot(): string {
+  return `${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+}
+
+/** Re-renders on any project change; read the data through the getters above. */
+export function useProjects(): { projects: Project[]; active: Project | null } {
+  useSyncExternalStore(subscribeProjects, snapshot, snapshot);
+  return { projects: listProjects(), active: getActiveProject() };
+}

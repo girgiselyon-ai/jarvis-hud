@@ -1,53 +1,23 @@
-import { GoogleGenAI, Modality } from '@google/genai';
-import type { FunctionDeclaration } from '@google/genai';
-import {
-  JARVIS_VOICE,
-  LIVE_MODELS,
-  SUBSYSTEM_ALIASES,
-  SYSTEM_INSTRUCTION,
-  TEXT_MODEL,
-  functionDeclarations,
-} from './tools';
-import {
-  contactSummary,
-  refreshRadarContacts,
-  setHudTheme,
-  setSubsystemActive,
-  triggerAlert,
-  triggerScanEffect,
-} from './hudActions';
+import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
+import { createProject, listProjects, rememberFact, switchProject } from './projects';
 import { getHudState, logTerminal } from './store';
-
-export { JARVIS_VOICE, LIVE_MODELS, SUBSYSTEM_ALIASES, SYSTEM_INSTRUCTION, TEXT_MODEL, functionDeclarations };
 
 export interface ServerStatus {
   configured: boolean;
-  liveModel: string | null;
+  provider?: string;
+  model?: string;
 }
 
 /** The key lives only in the server environment; this reports whether it is bound. */
 export async function fetchServerStatus(): Promise<ServerStatus> {
   try {
     const response = await fetch('/api/status');
-    if (!response.ok) return { configured: false, liveModel: null };
+    if (!response.ok) return { configured: false };
     const data = (await response.json()) as ServerStatus;
-    return { configured: Boolean(data.configured), liveModel: data.liveModel ?? null };
+    return { configured: Boolean(data.configured), provider: data.provider, model: data.model };
   } catch {
-    return { configured: false, liveModel: null };
+    return { configured: false };
   }
-}
-
-/**
- * Mints a single-use ephemeral Live token and builds a client bound to it.
- * The browser never receives the long-lived API key.
- */
-export async function mintLiveClient(): Promise<GoogleGenAI> {
-  const response = await fetch('/api/live-token', { method: 'POST' });
-  const data: { token?: string; error?: string } = await response.json();
-  if (!response.ok || !data.token) {
-    throw new Error(data.error ?? 'live token unavailable');
-  }
-  return new GoogleGenAI({ apiKey: data.token, httpOptions: { apiVersion: 'v1alpha' } });
 }
 
 export interface ToolResult {
@@ -59,9 +29,20 @@ export interface ToolResult {
   active?: boolean;
   level?: string;
   reason?: string;
+  project?: string;
+  projects?: string;
+  fact?: string;
 }
 
-/** Executes a HUD tool call from either the Live session or the text console. */
+const SUBSYSTEM_ALIASES: Record<string, string> = {
+  thrusters: 'neural',
+  weapons: 'thermal',
+  shields: 'defense',
+  diagnostics: 'radar',
+  comms: 'comms',
+};
+
+/** Executes a HUD or project tool call requested by the brain. */
 export function executeToolCall(name: string, args: Record<string, unknown>): ToolResult {
   switch (name) {
     case 'set_hud_protocol': {
@@ -69,7 +50,7 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       if (protocol !== 'mark7' && protocol !== 'stealth' && protocol !== 'combat') {
         return { status: 'failed', detail: `unknown protocol "${protocol}"` };
       }
-      setHudTheme(protocol);
+      setHudTheme(protocol as 'mark7' | 'stealth' | 'combat');
       return { status: 'executed', protocol };
     }
     case 'toggle_subsystem': {
@@ -95,25 +76,31 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       if (level !== 'nominal' && level !== 'caution' && level !== 'critical') {
         return { status: 'failed', detail: `unknown alert level "${level}"` };
       }
-      triggerAlert(level, reason);
+      triggerAlert(level as 'nominal' | 'caution' | 'critical', reason);
       return { status: 'executed', level, reason };
+    }
+    case 'create_project': {
+      const project = createProject(String(args.name ?? ''), String(args.note ?? ''));
+      logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
+      return { status: 'executed', project: project.name };
+    }
+    case 'switch_project': {
+      const project = switchProject(String(args.name ?? ''));
+      if (!project) return { status: 'failed', detail: `no project matching "${args.name ?? ''}"` };
+      logTerminal(`PROJECT LINK: ${project.name.toUpperCase()}`, 'info');
+      return { status: 'executed', project: project.name, fact: `${project.facts.length} memory entries` };
+    }
+    case 'remember_fact': {
+      const fact = rememberFact(String(args.text ?? ''), args.project ? String(args.project) : undefined);
+      if (!fact) return { status: 'failed', detail: 'no project selected or empty fact' };
+      logTerminal(`MEMORY WRITTEN: ${fact.text}`, 'info');
+      return { status: 'executed', fact: fact.text };
+    }
+    case 'list_projects': {
+      const names = listProjects().map((project) => `${project.name} (${project.facts.length})`);
+      return { status: 'executed', projects: names.join('; ') || 'no projects yet' };
     }
     default:
       return { status: 'failed', detail: `unregistered tool "${name}"` };
   }
-}
-
-export function liveConfig() {
-  return {
-    responseModalities: [Modality.AUDIO],
-    speechConfig: {
-      voiceConfig: {
-        prebuiltVoiceConfig: { voiceName: JARVIS_VOICE },
-      },
-    },
-    systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-    tools: [{ functionDeclarations: functionDeclarations as unknown as FunctionDeclaration[] }],
-    inputAudioTranscription: {},
-    outputAudioTranscription: {},
-  };
 }
