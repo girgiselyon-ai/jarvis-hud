@@ -18,6 +18,7 @@ export function SonarPanel(_props: { showTerminal?: boolean }) {
   const blips = useRef<RadarBlip[]>([]);
   const [st, setSt] = useState<Stats>(EMPTY);
   const [err, setErr] = useState('');
+  const [audit, setAudit] = useState<Array<{ at: string; type: string; target: string; detail: string }>>([]);
 
   useEffect(() => {
     const load = async () => {
@@ -52,6 +53,7 @@ export function SonarPanel(_props: { showTerminal?: boolean }) {
           lastRoutine: ran ? `${ran.name} ${ago(ran.at)}` : 'none yet',
           contacts: b.length,
         });
+        setAudit((n.audit ?? []).slice(0, 6));
         setErr('');
       } catch {
         setErr('gateway unreachable');
@@ -92,6 +94,13 @@ export function SonarPanel(_props: { showTerminal?: boolean }) {
           {row('LAST ERROR', st.lastErr, st.lastErr !== 'none' && st.lastErr !== '')}
           {row('LAST ROUTINE', st.lastRoutine)}
         </div>
+      </div>
+      <div className="terminal-scroll max-h-[120px] overflow-y-auto bg-black/45 p-2 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[10px] space-y-0.5">
+        <div className="text-[var(--text-dim)]">REAL AUDIT LOG</div>
+        {audit.map((a, i) => (
+          <div key={i} className="truncate"><span className="text-[var(--text-dim)]">{a.at.slice(11, 16)}</span> <span className="text-[var(--primary)]">{a.type}</span> {a.target}</div>
+        ))}
+        {!audit.length && <div className="text-[var(--text-dim)]">no entries yet</div>}
       </div>
       <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">inner ring providers . middle agents (approved) . outer running tasks</div>
     </div>
