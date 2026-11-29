@@ -102,12 +102,12 @@ export function CosmosChart() {
   }, []);
 
   return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2 flex-1">
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">04 // NEURAL COSMOS</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">live from gateway</span>
       </div>
-      <canvas ref={cv} className="w-full flex-1 min-h-[300px] block" aria-label="Providers and agents orbiting JARVIS" />
+      <canvas ref={cv} className="w-full h-[340px] block" aria-label="Providers and agents orbiting JARVIS" />
       <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
         <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>
       </div>
