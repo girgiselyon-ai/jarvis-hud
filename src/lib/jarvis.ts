@@ -50,7 +50,7 @@ export async function toggleMicrophone(): Promise<void> {
   const status = await fetchServerStatus();
   serverConfigured = status.configured;
   if (!serverConfigured) {
-    logTerminal('GEMINI LINK OFFLINE: NO API KEY BOUND TO THIS DEPLOYMENT. TEXT CONSOLE IN SIMULATION ONLY.', 'alert');
+    logTerminal('GROQ LINK OFFLINE: NO API KEY BOUND TO THIS DEPLOYMENT. TEXT CONSOLE IN SIMULATION ONLY.', 'alert');
     return;
   }
 
@@ -136,7 +136,7 @@ async function runTextCommand(raw: string): Promise<void> {
     serverConfigured = status.configured;
   }
   if (!serverConfigured) {
-    logTerminal('GEMINI LINK OFFLINE: NO API KEY BOUND TO THIS DEPLOYMENT.', 'warn');
+    logTerminal('GROQ LINK OFFLINE: NO API KEY BOUND TO THIS DEPLOYMENT.', 'warn');
     return;
   }
   try {
@@ -238,7 +238,7 @@ export function bootSequence(): void {
     if (status.configured) {
       logTerminal('GEMINI LINK BOUND: SERVER-SIDE KEY, EPHEMERAL LIVE TOKENS.', 'info');
     } else {
-      logTerminal('GEMINI CREDENTIALS ABSENT — RUNNING IN SIMULATION. BIND API_KEY TO ENABLE THE VOICE CORE.', 'warn');
+      logTerminal('GROQ CREDENTIALS ABSENT — RUNNING IN SIMULATION. BIND API_KEY TO ENABLE THE VOICE CORE.', 'warn');
     }
   });
   logTerminal('READY FOR DIRECTIVES, SIR. CLICK CORE OR TYPE "HELP".', 'jarvis');
