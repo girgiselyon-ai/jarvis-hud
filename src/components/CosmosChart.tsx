@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
+import { renderArcCore } from '../lib/renderers';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft';
 interface Node { id: string; name: string; kind: 'provider' | 'agent'; tone: Tone; r: number; speed: number; phase: number; raw: any }
@@ -23,6 +24,7 @@ export function CosmosChart() {
   const busy = useRef(false);
   const selRef = useRef<string | null>(null);
   const screen = useRef<Array<{ id: string; x: number; y: number }>>([]);
+  const arcRef = useRef<HTMLCanvasElement | null>(null);
   const cam = useRef({ z: 1, fx: 0, fy: 0 });
   const [sel, setSel] = useState<string | null>(null);
   const [tasks, setTasks] = useState<TaskLite[]>([]);
@@ -69,7 +71,12 @@ export function CosmosChart() {
   useEffect(() => {
     const c = cv.current;
     if (!c) return;
-    return addRenderer((now) => {
+    // Off-screen copy of the central arc reactor, drawn by the same renderer and scaled down here.
+    const arc = document.createElement('canvas');
+    arc.style.cssText = 'position:fixed;left:-9999px;top:0;width:240px;height:240px;pointer-events:none';
+    document.body.appendChild(arc);
+    arcRef.current = arc;
+    const stop = addRenderer((now) => {
       const dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = c.clientWidth, h = c.clientHeight;
       if (c.width !== w * dpr || c.height !== h * dpr) { c.width = w * dpr; c.height = h * dpr; }
@@ -78,7 +85,6 @@ export function CosmosChart() {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
-      const pulse = 0.5 + 0.5 * Math.sin(now / 500);
       const pos = nodes.current.map((n) => {
         const a = n.phase + now * n.speed;
         return { n, x: cx + Math.cos(a) * R * n.r * 1.15, y: cy + Math.sin(a) * R * n.r * 0.78 };
@@ -116,12 +122,12 @@ export function CosmosChart() {
         g.beginPath(); g.arc(core.x + (s.x - core.x) * f, core.y + (s.y - core.y) * f, busy.current ? 2.6 : 1.6, 0, Math.PI * 2); g.fill();
       });
       screen.current = sp;
-      const cr = (30 + pulse * 6) * Math.min(cm.z, 1.6);
-      const gr = g.createRadialGradient(core.x, core.y, 2, core.x, core.y, cr);
-      gr.addColorStop(0, 'rgba(190,170,255,0.95)'); gr.addColorStop(1, 'rgba(120,90,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(core.x, core.y, cr, 0, Math.PI * 2); g.fill();
-      g.fillStyle = '#fff'; g.font = '9px Orbitron, monospace'; g.textAlign = 'center';
-      g.fillText('J.A.R.V.I.S', core.x, core.y + 3);
+      const arc = arcRef.current;
+      if (arc) {
+        renderArcCore(arc, now);
+        const sz = 120 * Math.min(cm.z, 1.5);
+        g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
+      }
       g.font = '9px monospace';
       pos.forEach(({ n }, i) => {
         const s = sp[i + 1];
@@ -139,6 +145,11 @@ export function CosmosChart() {
         g.fillText(n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name, s.x, s.y + 16 * k);
       });
     });
+    return () => {
+      stop();
+      arc.remove();
+      arcRef.current = null;
+    };
   }, []);
 
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
@@ -147,7 +158,7 @@ export function CosmosChart() {
     let best: { id: string; d: number } | null = null;
     for (const p of screen.current) {
       const d = Math.hypot(p.x - x, p.y - y);
-      if (d < 22 && (!best || d < best.d)) best = { id: p.id, d };
+      if (d < (p.id === 'core' ? 50 : 22) && (!best || d < best.d)) best = { id: p.id, d };
     }
     select(best && best.id !== selRef.current ? best.id : null);
   };
