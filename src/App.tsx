@@ -24,6 +24,7 @@ import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
+import { CompanionPanel } from './components/CompanionPanel';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
@@ -37,6 +38,7 @@ const TABS = [
   { id: 'tasks', label: 'TASKS' },
   { id: 'agents', label: 'AGENTS & SKILLS' },
   { id: 'providers', label: 'PROVIDERS' },
+  { id: 'companion', label: 'COMPANION' },
   { id: 'activity', label: 'ACTIVITY' },
   { id: 'settings', label: 'SETTINGS' },
 ] as const;
@@ -147,6 +149,7 @@ function Shell() {
             <LadderPanel />
           </>
         )}
+        {tab === 'companion' && <CompanionPanel />}
         {tab === 'activity' && <ActivityPanel />}
         {tab === 'settings' && <SettingsPanel />}
       </main>
