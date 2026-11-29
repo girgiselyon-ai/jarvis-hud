@@ -45,6 +45,8 @@ const readTab = (): TabId => {
   return (TABS.find((t) => t.id === h)?.id ?? 'home') as TabId;
 };
 
+const CENTER = new URLSearchParams(window.location.search).get('cosmos') === 'center';
+
 function Shell() {
   const [tab, setTab] = useState<TabId>(readTab);
   useEffect(() => {
@@ -86,6 +88,22 @@ function Shell() {
       </nav>
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {tab === 'home' && (
+          CENTER ? (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+              <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+                <HomeActivity />
+                <HomeTasks />
+              </section>
+              <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+                <CosmosChart big />
+              </section>
+              <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+                <SonarPanel showTerminal={false} />
+                <HomeChat />
+                <ProvidersCard />
+              </section>
+            </div>
+          ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
               <CosmosChart />
@@ -101,6 +119,7 @@ function Shell() {
               <ProvidersCard />
             </section>
           </div>
+          )
         )}
         {tab === 'chat' && <ConversationsPanel />}
         {tab === 'projects' && <ProjectsPanel />}

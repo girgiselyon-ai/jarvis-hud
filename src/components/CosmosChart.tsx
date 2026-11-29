@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
+import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft';
-interface Node { id: string; name: string; kind: 'provider' | 'agent'; tone: Tone; r: number; speed: number; phase: number; raw: any }
+interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
 const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8' };
@@ -18,7 +19,11 @@ const ago = (iso?: string | null) => {
 };
 const LIVE = ['queued', 'running'];
 
-export function CosmosChart() {
+export function CosmosChart({ big = false }: { big?: boolean }) {
+  const act = useActivity();
+  const bigRef = useRef(big);
+  bigRef.current = big;
+  const actNodes = useRef<Node[]>([]);
   const cv = useRef<HTMLCanvasElement>(null);
   const nodes = useRef<Node[]>([]);
   const busy = useRef(false);
@@ -37,6 +42,16 @@ export function CosmosChart() {
   };
 
   useEffect(() => {
+    if (!bigRef.current) { actNodes.current = []; return; }
+    const st = act.steps.slice(-5);
+    actNodes.current = st.map((x, i) => ({
+      id: 'act:' + x.id, name: x.label.slice(0, 14), kind: 'activity' as const, raw: x, tone: x.status === 'warn' ? 'draft' : 'mock',
+      r: 1.0, speed: 0.00007, phase: Math.PI + (i / 6) * Math.PI * 2,
+    }));
+    nodes.current = [...nodes.current.filter((n) => n.kind !== 'activity'), ...actNodes.current];
+  }, [act.steps]);
+
+  useEffect(() => {
     const load = async () => {
       try {
         const [n, t] = await Promise.all([
@@ -48,14 +63,19 @@ export function CosmosChart() {
         const provs: Node[] = pl.map((p: any, i: number) => ({
           id: p.id, name: p.name, kind: 'provider' as const, raw: p,
           tone: !p.policy.enabled ? 'off' : p.state === 'ready' ? 'live' : p.state === 'mock_ready' ? 'mock' : 'off',
-          r: 0.52, speed: 0.00018, phase: (i / Math.max(1, pl.length)) * Math.PI * 2,
+          r: bigRef.current ? 0.46 : 0.52, speed: 0.00018, phase: (i / Math.max(1, pl.length)) * Math.PI * 2,
         }));
         const ags: Node[] = al.map((a: any, i: number) => ({
           id: 'agent:' + a.id, name: a.name, kind: 'agent' as const, raw: a,
-          tone: a.status === 'approved' ? 'live' : 'draft', r: 0.84, speed: -0.00011, phase: (i / Math.max(1, al.length)) * Math.PI * 2 + 0.6,
+          tone: a.status === 'approved' ? 'live' : 'draft', r: bigRef.current ? 0.72 : 0.84, speed: -0.00011, phase: (i / Math.max(1, al.length)) * Math.PI * 2 + 0.6,
         }));
         busy.current = (t.tasks ?? []).some((x: any) => LIVE.includes(x.status));
-        nodes.current = [...provs, ...ags];
+        const tl: any[] = (t.tasks ?? []).slice(0, 6);
+        const tks: Node[] = bigRef.current ? tl.map((x, i) => ({
+          id: 'task:' + x.id, name: String(x.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 14), kind: 'task' as const, raw: x,
+          tone: LIVE.includes(x.status) ? 'live' : 'draft', r: 1.0, speed: 0.00007, phase: (i / Math.max(1, tl.length + 5)) * Math.PI * 2 + 0.2,
+        })) : [];
+        nodes.current = [...provs, ...ags, ...tks, ...actNodes.current];
         setList(nodes.current);
         setTasks(t.tasks ?? []);
         setStatus(`${provs.length} providers . ${ags.length} agents`);
@@ -99,7 +119,7 @@ export function CosmosChart() {
       cm.fy += (ty - (cm.fy || cy)) * 0.12 + (cm.fy ? 0 : cy - cm.fy);
       const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z, y: cy + (y - cm.fy) * cm.z });
       g.lineWidth = 1;
-      for (const k of [0.52, 0.84]) {
+      for (const k of (bigRef.current ? [0.46, 0.72, 1.0] : [0.52, 0.84])) {
         g.strokeStyle = 'rgba(167,139,250,0.16)';
         const o = P(cx, cy);
         g.beginPath(); g.ellipse(o.x, o.y, R * k * 1.15 * cm.z, R * k * 0.78 * cm.z, 0, 0, Math.PI * 2); g.stroke();
@@ -138,6 +158,8 @@ export function CosmosChart() {
         g.fillStyle = col;
         g.beginPath();
         if (n.kind === 'provider') g.arc(s.x, s.y, 5 * k, 0, Math.PI * 2);
+        else if (n.kind === 'task') g.rect(s.x - 5 * k, s.y - 4 * k, 10 * k, 8 * k);
+        else if (n.kind === 'activity') g.arc(s.x, s.y, 3 * k, 0, Math.PI * 2);
         else { g.moveTo(s.x, s.y - 6 * k); g.lineTo(s.x + 6 * k, s.y); g.lineTo(s.x, s.y + 6 * k); g.lineTo(s.x - 6 * k, s.y); g.closePath(); }
         g.fill();
         g.shadowBlur = 0;
@@ -183,15 +205,24 @@ export function CosmosChart() {
     rows.push(['status', a.status === 'approved' ? 'APPROVED' : 'DRAFT (not approved, cannot run)'], ['type', 'Markdown agent']);
     if (a.description) rows.push(['about', String(a.description).slice(0, 140)]);
   }
-  const doing = sel ? work(node) : [];
+  if (node?.kind === 'task') {
+    const x = node.raw;
+    title = 'TASK'; tone = node.tone;
+    rows.push(['goal', String(x.goal).slice(0, 120)], ['status', `${String(x.status).toUpperCase()}${x.outcome ? ' . ' + String(x.outcome).toUpperCase() : ''}`], ['via', `${x.provider ?? 'groq'}${x.agentName ? ' . agent ' + x.agentName : ''}`], ['steps', String((x.steps ?? []).length)], ['budget', `$${(x.usedUsd ?? 0).toFixed(3)} of $${x.maxUsd ?? '?'}`]);
+  } else if (node?.kind === 'activity') {
+    const x = node.raw;
+    title = 'ACTIVITY'; tone = node.tone;
+    rows.push(['step', String(x.label)], ['at', String(x.at)], ['detail', String(x.detail ?? '').slice(0, 140)]);
+  }
+  const doing = sel && node && (node.kind === 'provider' || node.kind === 'agent') ? work(node) : sel === 'core' ? work() : node?.kind === 'task' && LIVE.includes(node.raw.status) ? [node.raw] : [];
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // NEURAL COSMOS</span>
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEURAL COSMOS</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node</span>
       </div>
-      <canvas ref={cv} onClick={onClick} className="w-full h-[340px] block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
+      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
       {sel ? (
         <div className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1">
           <div className="flex items-center justify-between">
@@ -210,7 +241,7 @@ export function CosmosChart() {
         </div>
       ) : (
         <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
-          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>
+          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▭ task</span><span>· activity</span></>}
         </div>
       )}
     </div>
