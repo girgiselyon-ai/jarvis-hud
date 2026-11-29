@@ -94,8 +94,24 @@ async function overview(db: any): Promise<Doc> {
     db.collection('net_credentials').find({}).toArray(),
     db.collection('net_policy').find({}).toArray(),
     db.collection('net_policy').findOne({ _id: 'global' }),
-    db.collection('net_audit').find({}).sort({ at: -1 }).limit(40).toArray(),
+    db.collection('net_audit').find({}).sort({ at: -1 }).limit(200).toArray(),
   ]);
+  const since = Date.now() - 24 * 3600 * 1000;
+  const healthOf = (id: string) => {
+    const rows = (auditRows as Doc[]).filter((a) => a.target === id);
+    const okT = ['dispatch_ok', 'dispatch_mock', 'credential_verified', 'mock_reply'];
+    const badT = ['dispatch_failed', 'dispatch_aborted', 'brain_fallback', 'credential_verification_failed'];
+    const lastOk = rows.find((a) => okT.includes(a.type));
+    const lastErr = rows.find((a) => badT.includes(a.type));
+    const recent = rows.filter((a) => new Date(a.at).getTime() >= since);
+    return {
+      lastSeen: rows[0]?.at ?? null,
+      lastOk: lastOk?.at ?? null,
+      lastError: lastErr ? { at: lastErr.at, detail: lastErr.detail } : null,
+      ok24h: recent.filter((a) => okT.includes(a.type)).length,
+      fail24h: recent.filter((a) => badT.includes(a.type)).length,
+    };
+  };
   const providers = PROVIDERS.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
@@ -104,6 +120,7 @@ async function overview(db: any): Promise<Doc> {
       id: p.id, name: p.name, category: p.category, docs: p.docs,
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
       policy: pol,
+      health: healthOf(p.id),
       state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
@@ -115,7 +132,7 @@ async function overview(db: any): Promise<Doc> {
     brain: ['openai', 'gemini'].includes(brainDoc?.brain) ? brainDoc!.brain : 'groq',
     global,
     providers,
-    audit: auditRows.map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
+    audit: auditRows.slice(0, 40).map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
   };
 }
 
