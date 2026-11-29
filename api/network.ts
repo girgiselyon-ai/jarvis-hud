@@ -1,0 +1,228 @@
+import crypto from 'node:crypto';
+import { getDb, resetDb } from './_lib/db.js';
+import { requireSession } from './_lib/session.js';
+
+type Doc = Record<string, any>;
+
+const PROVIDERS = [
+  { id: 'gemini', name: 'Google Gemini', category: 'direct_llm', docs: 'https://ai.google.dev/gemini-api/docs/pricing' },
+  { id: 'anthropic', name: 'Anthropic Claude', category: 'direct_llm', docs: 'https://www.anthropic.com/pricing#api' },
+  { id: 'openai', name: 'OpenAI', category: 'direct_llm', docs: 'https://openai.com/api/pricing/' },
+  { id: 'openrouter', name: 'OpenRouter', category: 'aggregator', docs: 'https://openrouter.ai/docs' },
+  { id: 'groq', name: 'Groq (secondary slot)', category: 'direct_llm', docs: 'https://console.groq.com/docs/rate-limits' },
+  { id: 'manus', name: 'Manus', category: 'agent_platform', docs: 'https://manus.im' },
+] as const;
+const IDS: string[] = PROVIDERS.map((p) => p.id);
+const SENS = ['public', 'internal', 'confidential', 'highly_sensitive'];
+
+const GLOBAL_DEFAULT = {
+  networkEnabled: false,
+  killSwitch: { active: false, at: null as string | null, reason: '' },
+  globalDailyLimitUsd: 1,
+  globalMonthlyLimitUsd: 10,
+  maxProvidersPerRequest: 1,
+  paidExecutionRequiresApproval: true,
+  approvalThresholdUsd: 0.5,
+  noSilentFallback: true,
+};
+const PROVIDER_DEFAULT = {
+  enabled: false,
+  allowAutomaticRouting: false,
+  allowedModels: [] as string[],
+  dailySpendLimitUsd: 0,
+  monthlySpendLimitUsd: 0,
+  maxSensitivityAllowed: 'internal',
+  privacyPolicyAccepted: false,
+  pricingKnown: false,
+};
+
+function masterKey(): Buffer | null {
+  const raw = process.env.JARVIS_MASTER_KEY;
+  if (!raw || raw.length < 32) return null;
+  return crypto.scryptSync(raw, 'jarvis-net-v1', 32);
+}
+
+function seal(provider: string, secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from(provider));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+}
+
+function open(provider: string, rec: Doc, key: Buffer): string {
+  const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
+  d.setAAD(Buffer.from(provider));
+  d.setAuthTag(Buffer.from(rec.tag, 'base64'));
+  return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+}
+
+const num = (v: unknown, lo: number, hi: number, d: number): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d;
+};
+
+async function audit(db: any, type: string, target: string, detail = ''): Promise<void> {
+  const col = db.collection('net_audit');
+  await col.insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });
+  const old = await col.find({}, { projection: { _id: 1 } }).sort({ at: -1 }).skip(200).toArray();
+  if (old.length) await col.deleteMany({ _id: { $in: old.map((d: any) => d._id) } });
+}
+
+async function verifyKey(provider: string, secret: string): Promise<'verified' | 'failed' | 'unverified'> {
+  const get = async (url: string, headers: Record<string, string>): Promise<'verified' | 'failed'> => {
+    try {
+      const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
+      return r.ok ? 'verified' : 'failed';
+    } catch {
+      return 'failed';
+    }
+  };
+  switch (provider) {
+    case 'openai': return get('https://api.openai.com/v1/models', { Authorization: `Bearer ${secret}` });
+    case 'groq': return get('https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${secret}` });
+    case 'openrouter': return get('https://openrouter.ai/api/v1/auth/key', { Authorization: `Bearer ${secret}` });
+    case 'anthropic': return get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
+    case 'gemini': return get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret });
+    default: return 'unverified';
+  }
+}
+
+async function overview(db: any): Promise<Doc> {
+  const [creds, pols, gl, auditRows] = await Promise.all([
+    db.collection('net_credentials').find({}).toArray(),
+    db.collection('net_policy').find({}).toArray(),
+    db.collection('net_policy').findOne({ _id: 'global' }),
+    db.collection('net_audit').find({}).sort({ at: -1 }).limit(40).toArray(),
+  ]);
+  const providers = PROVIDERS.map((p) => {
+    const c = creds.find((x: Doc) => x._id === p.id);
+    const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
+    delete (pol as Doc)._id;
+    return {
+      id: p.id, name: p.name, category: p.category, docs: p.docs,
+      credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
+      policy: pol,
+      state: !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+    };
+  });
+  const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
+  delete (global as Doc)._id;
+  return {
+    masterKey: { configured: !!masterKey() },
+    global,
+    providers,
+    audit: auditRows.map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
+  };
+}
+
+export default async function handler(req: any, res: any): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!(await requireSession(req, res))) return;
+  try {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: 'Store not configured' });
+      return;
+    }
+    if (req.method === 'GET') {
+      res.status(200).json(await overview(db));
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'method not allowed' });
+      return;
+    }
+    const b = req.body ?? {};
+    const action = String(b.action ?? '');
+    const provider = String(b.provider ?? '');
+    const policies = db.collection('net_policy') as any;
+    const creds = db.collection('net_credentials') as any;
+
+    if (action === 'kill_switch') {
+      const active = b.active === true;
+      const reason = String(b.reason ?? '').slice(0, 120);
+      await policies.updateOne({ _id: 'global' }, { $set: { killSwitch: { active, at: new Date().toISOString(), reason } } }, { upsert: true });
+      await audit(db, active ? 'kill_switch_activated' : 'kill_switch_deactivated', 'global', reason);
+    } else if (action === 'set_global') {
+      const patch: Doc = {
+        networkEnabled: b.networkEnabled === true,
+        globalDailyLimitUsd: num(b.globalDailyLimitUsd, 0, 1000, GLOBAL_DEFAULT.globalDailyLimitUsd),
+        globalMonthlyLimitUsd: num(b.globalMonthlyLimitUsd, 0, 10000, GLOBAL_DEFAULT.globalMonthlyLimitUsd),
+        maxProvidersPerRequest: num(b.maxProvidersPerRequest, 1, 3, 1),
+        approvalThresholdUsd: num(b.approvalThresholdUsd, 0, 1000, GLOBAL_DEFAULT.approvalThresholdUsd),
+        paidExecutionRequiresApproval: b.paidExecutionRequiresApproval !== false,
+      };
+      await policies.updateOne({ _id: 'global' }, { $set: patch }, { upsert: true });
+      await audit(db, 'network_policy_updated', 'global', JSON.stringify(patch).slice(0, 140));
+    } else if (IDS.includes(provider)) {
+      if (action === 'set_provider') {
+        const patch: Doc = {
+          enabled: b.enabled === true,
+          allowAutomaticRouting: b.allowAutomaticRouting === true,
+          allowedModels: (Array.isArray(b.allowedModels) ? b.allowedModels : []).map((m: unknown) => String(m).trim().slice(0, 80)).filter(Boolean).slice(0, 20),
+          dailySpendLimitUsd: num(b.dailySpendLimitUsd, 0, 1000, 0),
+          monthlySpendLimitUsd: num(b.monthlySpendLimitUsd, 0, 10000, 0),
+          maxSensitivityAllowed: SENS.includes(String(b.maxSensitivityAllowed)) ? String(b.maxSensitivityAllowed) : 'internal',
+          privacyPolicyAccepted: b.privacyPolicyAccepted === true,
+          pricingKnown: b.pricingKnown === true,
+        };
+        if (patch.enabled && !(await creds.findOne({ _id: provider }))) {
+          res.status(400).json({ error: 'Add a credential before enabling this provider' });
+          return;
+        }
+        await policies.updateOne({ _id: provider }, { $set: patch }, { upsert: true });
+        await audit(db, patch.enabled ? 'provider_enabled' : 'provider_disabled', provider, `limits d${patch.dailySpendLimitUsd}/m${patch.monthlySpendLimitUsd}`);
+      } else if (action === 'set_credential') {
+        const key = masterKey();
+        if (!key) {
+          res.status(409).json({ error: 'Master key is not configured on the server' });
+          return;
+        }
+        const secret = String(b.secret ?? '').trim();
+        if (secret.length < 8 || secret.length > 300 || /\s/.test(secret)) {
+          res.status(400).json({ error: 'That does not look like an API key' });
+          return;
+        }
+        const existed = !!(await creds.findOne({ _id: provider }));
+        const now = new Date().toISOString();
+        await creds.replaceOne({ _id: provider }, { _id: provider, ...seal(provider, secret, key), last4: secret.slice(-4), keyVersion: 'v1', status: 'unverified', createdAt: now, updatedAt: now }, { upsert: true });
+        await audit(db, existed ? 'credential_replaced' : 'credential_added', provider, `ending ${secret.slice(-4)}`);
+      } else if (action === 'remove_credential') {
+        await creds.deleteOne({ _id: provider });
+        await policies.updateOne({ _id: provider }, { $set: { enabled: false } }, { upsert: true });
+        await audit(db, 'credential_removed', provider);
+      } else if (action === 'verify_credential') {
+        const gl: any = await policies.findOne({ _id: 'global' });
+        if (gl?.killSwitch?.active) {
+          res.status(423).json({ error: 'Kill switch is active' });
+          return;
+        }
+        const key = masterKey();
+        const rec = await creds.findOne({ _id: provider });
+        if (!key || !rec) {
+          res.status(400).json({ error: 'No credential to verify' });
+          return;
+        }
+        let status: 'verified' | 'failed' | 'unverified' = 'failed';
+        try {
+          status = await verifyKey(provider, open(provider, rec, key));
+        } catch {
+          status = 'failed';
+        }
+        await creds.updateOne({ _id: provider }, { $set: { status, verifiedAt: new Date().toISOString() } });
+        await audit(db, status === 'verified' ? 'credential_verified' : 'credential_verification_failed', provider, status);
+      } else {
+        res.status(400).json({ error: 'unknown action' });
+        return;
+      }
+    } else {
+      res.status(400).json({ error: 'unknown provider or action' });
+      return;
+    }
+    res.status(200).json(await overview(db));
+  } catch (e: any) {
+    await resetDb();
+    res.status(502).json({ error: 'Network store unreachable', detail: String(e?.message ?? e).slice(0, 100) });
+  }
+}

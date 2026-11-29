@@ -7,6 +7,7 @@ import { Header } from './components/Header';
 import { SonarPanel } from './components/SonarPanel';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { LockGate } from './components/LockGate';
+import { NetworkPanel } from './components/NetworkPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { MemoryPanel } from './components/MemoryPanel';
 import { RegistryPanel } from './components/RegistryPanel';
@@ -57,6 +58,9 @@ function Shell() {
         </section>
         <section className="lg:col-span-6">
           <SettingsPanel />
+        </section>
+        <section className="lg:col-span-12">
+          <NetworkPanel />
         </section>
       </main>
       <CommandConsole />
