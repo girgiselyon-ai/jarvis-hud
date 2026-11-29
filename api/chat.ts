@@ -435,6 +435,24 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
+  const brain = String(req.body?.brain ?? 'groq');
+  if (brain === 'openai_mock' || brain === 'gemini_mock') {
+    const label = brain === 'openai_mock' ? 'OpenAI' : 'Gemini';
+    const q = String(req.body?.query ?? '').slice(0, 120);
+    const text = `[MOCK ${label}] Simulated reply, no real model was called. You said: "${q}". Real ${label} replies need a real API key.`;
+    const mockRoute = { requested: brain, resolved: 'standard', model: `MOCK/${label.toLowerCase()}`, reason: 'mock brain selected, no real model called, no spend', classified: false, mock: true };
+    if (req.body?.stream === true) {
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.write(`data: ${JSON.stringify({ d: text })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, text, functionCalls: [], route: mockRoute })}\n\n`);
+      res.end();
+    } else {
+      res.status(200).json({ text, functionCalls: [], route: mockRoute });
+    }
+    return;
+  }
   const wantStream = req.body?.stream === true;
   const route = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
   const callGroq = (model: string, deep: boolean): Promise<Response> =>

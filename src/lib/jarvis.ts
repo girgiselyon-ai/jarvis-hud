@@ -4,7 +4,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { getAutoTitle, getBrain, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -123,6 +123,7 @@ export interface RouteTrace {
   reason: string;
   classified: boolean;
   fallback?: string;
+  mock?: boolean;
 }
 interface ChatReply {
   route?: RouteTrace;
@@ -158,7 +159,7 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void):
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents) }),
+    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), brain: getBrain(), query: lastUserText(contents) }),
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
@@ -241,7 +242,7 @@ async function runTextCommand(raw: string): Promise<void> {
     }
 
     if (text) {
-      const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
+      const routeLabel = route?.mock ? `MOCK > ${route.model}: ${route.reason}` : route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
       appendMessage('jarvis', text, routeLabel);
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);

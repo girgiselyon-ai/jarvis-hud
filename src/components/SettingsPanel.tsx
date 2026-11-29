@@ -4,6 +4,9 @@ import {
   exportWorkspace,
   fetchHealth,
   getAutoTitle,
+  getBrain,
+  setBrain,
+  type Brain,
   getCaptureMode,
   getIdleMinutes,
   getOpMode,
@@ -36,6 +39,18 @@ export function SettingsPanel() {
         <div>MEMORY CAPTURE<div className="text-[var(--text-main)] mt-0.5">{getCaptureMode().replace('_', ' ').toUpperCase()}</div></div>
       </div>
 
+      <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+        <span>Brain provider{getBrain() !== 'groq' && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}</span>
+        <select
+          value={getBrain()}
+          onChange={(e) => setBrain(e.target.value as Brain)}
+          className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
+        >
+          <option value="groq">Groq (real)</option>
+          <option value="openai_mock">OpenAI (MOCK)</option>
+          <option value="gemini_mock">Gemini (MOCK)</option>
+        </select>
+      </label>
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
         <span>Lock after idle (minutes)</span>
         <select

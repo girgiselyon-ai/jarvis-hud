@@ -627,6 +627,24 @@ export async function fetchHealth(): Promise<HealthReport | null> {
   }
 }
 
+export type Brain = 'groq' | 'openai_mock' | 'gemini_mock';
+const BRAIN_KEY = 'jarvis.brain.v1';
+export function getBrain(): Brain {
+  try {
+    const v = window.localStorage.getItem(BRAIN_KEY);
+    return v === 'openai_mock' || v === 'gemini_mock' ? v : 'groq';
+  } catch {
+    return 'groq';
+  }
+}
+export function setBrain(b: Brain): void {
+  try {
+    window.localStorage.setItem(BRAIN_KEY, b);
+  } catch {
+    /* ignore */
+  }
+  emit();
+}
 export function getOpMode(): OpMode {
   return opMode;
 }
