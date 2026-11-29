@@ -1,0 +1,21 @@
+name: routines
+# Free external scheduler: asks JARVIS to start due routines even when the HUD is closed.
+# The secret lives in the repository's Actions secrets. GitHub may delay scheduled runs by several minutes.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch: {}
+permissions: {}
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Ask JARVIS to run due routines
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          set -euo pipefail
+          code=$(curl -sS -m 60 -o out.json -w '%{http_code}' -H "x-cron-secret: ${CRON_SECRET}" "https://jarvis-hud-sigma-hazel.vercel.app/api/tasks?cron=1")
+          cat out.json; echo
+          test "$code" = "200"
