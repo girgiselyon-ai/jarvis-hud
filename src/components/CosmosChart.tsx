@@ -1,16 +1,38 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
 
-interface Node { id: string; name: string; kind: 'provider' | 'agent'; tone: 'live' | 'mock' | 'off' | 'draft'; r: number; speed: number; phase: number }
+type Tone = 'live' | 'mock' | 'off' | 'draft';
+interface Node { id: string; name: string; kind: 'provider' | 'agent'; tone: Tone; r: number; speed: number; phase: number; raw: any }
+interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
-const COLORS: Record<Node['tone'], string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8' };
+const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8' };
+const STATE_LABEL: Record<string, string> = {
+  mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
+};
+const ago = (iso?: string | null) => {
+  if (!iso) return 'never';
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+const LIVE = ['queued', 'running'];
 
 export function CosmosChart() {
   const cv = useRef<HTMLCanvasElement>(null);
   const nodes = useRef<Node[]>([]);
   const busy = useRef(false);
-  const label = useRef('loading');
+  const selRef = useRef<string | null>(null);
+  const screen = useRef<Array<{ id: string; x: number; y: number }>>([]);
+  const cam = useRef({ z: 1, fx: 0, fy: 0 });
+  const [sel, setSel] = useState<string | null>(null);
+  const [tasks, setTasks] = useState<TaskLite[]>([]);
+  const [list, setList] = useState<Node[]>([]);
+  const [status, setStatus] = useState('loading');
+
+  const select = (id: string | null) => {
+    selRef.current = id;
+    setSel(id);
+  };
 
   useEffect(() => {
     const load = async () => {
@@ -19,24 +41,28 @@ export function CosmosChart() {
           fetch('/api/network', { headers: authHeaders() }).then((r) => r.json()),
           fetch('/api/tasks', { headers: authHeaders() }).then((r) => r.json()),
         ]);
-        const provs: Node[] = (n.providers ?? []).map((p: any, i: number) => ({
-          id: p.id, name: p.name, kind: 'provider' as const,
+        const pl = n.providers ?? [];
+        const al = t.agents ?? [];
+        const provs: Node[] = pl.map((p: any, i: number) => ({
+          id: p.id, name: p.name, kind: 'provider' as const, raw: p,
           tone: !p.policy.enabled ? 'off' : p.state === 'ready' ? 'live' : p.state === 'mock_ready' ? 'mock' : 'off',
-          r: 0.52, speed: 0.00018, phase: (i / Math.max(1, (n.providers ?? []).length)) * Math.PI * 2,
+          r: 0.52, speed: 0.00018, phase: (i / Math.max(1, pl.length)) * Math.PI * 2,
         }));
-        const ags: Node[] = (t.agents ?? []).map((a: any, i: number) => ({
-          id: a.id, name: a.name, kind: 'agent' as const,
-          tone: a.status === 'approved' ? 'live' : 'draft', r: 0.84, speed: -0.00011, phase: (i / Math.max(1, (t.agents ?? []).length)) * Math.PI * 2 + 0.6,
+        const ags: Node[] = al.map((a: any, i: number) => ({
+          id: 'agent:' + a.id, name: a.name, kind: 'agent' as const, raw: a,
+          tone: a.status === 'approved' ? 'live' : 'draft', r: 0.84, speed: -0.00011, phase: (i / Math.max(1, al.length)) * Math.PI * 2 + 0.6,
         }));
-        busy.current = (t.tasks ?? []).some((x: any) => ['queued', 'running'].includes(x.status));
+        busy.current = (t.tasks ?? []).some((x: any) => LIVE.includes(x.status));
         nodes.current = [...provs, ...ags];
-        label.current = `${provs.length} providers . ${ags.length} agents`;
+        setList(nodes.current);
+        setTasks(t.tasks ?? []);
+        setStatus(`${provs.length} providers . ${ags.length} agents`);
       } catch {
-        label.current = 'link unavailable';
+        setStatus('link unavailable');
       }
     };
     void load();
-    const timer = setInterval(() => void load(), 15000);
+    const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
   }, []);
 
@@ -53,64 +79,129 @@ export function CosmosChart() {
       g.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
       const pulse = 0.5 + 0.5 * Math.sin(now / 500);
-      // orbit rings
+      const pos = nodes.current.map((n) => {
+        const a = n.phase + now * n.speed;
+        return { n, x: cx + Math.cos(a) * R * n.r * 1.15, y: cy + Math.sin(a) * R * n.r * 0.78 };
+      });
+      // camera: ease toward the selected node (or back to full view)
+      const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
+      const cm = cam.current;
+      const tz = target ? 2.3 : 1;
+      const tx = target ? target.x : cx, ty = target ? target.y : cy;
+      cm.z += (tz - cm.z) * 0.12;
+      cm.fx += (tx - (cm.fx || cx)) * 0.12 + (cm.fx ? 0 : cx - cm.fx);
+      cm.fy += (ty - (cm.fy || cy)) * 0.12 + (cm.fy ? 0 : cy - cm.fy);
+      const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z, y: cy + (y - cm.fy) * cm.z });
       g.lineWidth = 1;
       for (const k of [0.52, 0.84]) {
         g.strokeStyle = 'rgba(167,139,250,0.16)';
-        g.beginPath(); g.ellipse(cx, cy, R * k * 1.15, R * k * 0.78, 0, 0, Math.PI * 2); g.stroke();
+        const o = P(cx, cy);
+        g.beginPath(); g.ellipse(o.x, o.y, R * k * 1.15 * cm.z, R * k * 0.78 * cm.z, 0, 0, Math.PI * 2); g.stroke();
       }
-      // stars
       for (let i = 0; i < 26; i++) {
         const a = i * 2.4 + now / 9000, d = ((i * 37) % 100) / 100;
         g.fillStyle = `rgba(200,190,255,${0.15 + 0.2 * Math.sin(now / 700 + i)})`;
         g.fillRect(cx + Math.cos(a) * R * (0.25 + d) * 1.1, cy + Math.sin(a) * R * (0.25 + d) * 0.75, 1.4, 1.4);
       }
-      const pos = nodes.current.map((n) => {
-        const a = n.phase + now * n.speed;
-        return { n, x: cx + Math.cos(a) * R * n.r * 1.15, y: cy + Math.sin(a) * R * n.r * 0.78 };
-      });
-      // links with traveling pulses
+      const core = P(cx, cy);
+      const sp: Array<{ id: string; x: number; y: number }> = [{ id: 'core', x: core.x, y: core.y }];
       pos.forEach(({ n, x, y }, i) => {
+        const s = P(x, y);
+        sp.push({ id: n.id, x: s.x, y: s.y });
         if (n.tone === 'off') return;
         g.strokeStyle = `${COLORS[n.tone]}33`;
-        g.beginPath(); g.moveTo(cx, cy); g.lineTo(x, y); g.stroke();
+        g.beginPath(); g.moveTo(core.x, core.y); g.lineTo(s.x, s.y); g.stroke();
         const f = busy.current ? ((now / 900 + i * 0.23) % 1) : ((now / 2600 + i * 0.37) % 1);
         g.fillStyle = COLORS[n.tone];
-        g.beginPath(); g.arc(cx + (x - cx) * f, cy + (y - cy) * f, busy.current ? 2.6 : 1.6, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(core.x + (s.x - core.x) * f, core.y + (s.y - core.y) * f, busy.current ? 2.6 : 1.6, 0, Math.PI * 2); g.fill();
       });
-      // core
-      const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 30 + pulse * 6);
+      screen.current = sp;
+      const cr = (30 + pulse * 6) * Math.min(cm.z, 1.6);
+      const gr = g.createRadialGradient(core.x, core.y, 2, core.x, core.y, cr);
       gr.addColorStop(0, 'rgba(190,170,255,0.95)'); gr.addColorStop(1, 'rgba(120,90,255,0)');
-      g.fillStyle = gr; g.beginPath(); g.arc(cx, cy, 30 + pulse * 6, 0, Math.PI * 2); g.fill();
+      g.fillStyle = gr; g.beginPath(); g.arc(core.x, core.y, cr, 0, Math.PI * 2); g.fill();
       g.fillStyle = '#fff'; g.font = '9px Orbitron, monospace'; g.textAlign = 'center';
-      g.fillText('J.A.R.V.I.S', cx, cy + 3);
-      // nodes
+      g.fillText('J.A.R.V.I.S', core.x, core.y + 3);
       g.font = '9px monospace';
-      pos.forEach(({ n, x, y }) => {
+      pos.forEach(({ n }, i) => {
+        const s = sp[i + 1];
+        const isSel = selRef.current === n.id;
         const col = COLORS[n.tone];
-        g.shadowColor = col; g.shadowBlur = n.tone === 'off' ? 0 : 10;
+        const k = isSel ? 1.8 : Math.min(cm.z, 1.3);
+        g.shadowColor = col; g.shadowBlur = n.tone === 'off' ? 0 : isSel ? 22 : 10;
         g.fillStyle = col;
         g.beginPath();
-        if (n.kind === 'provider') g.arc(x, y, 5, 0, Math.PI * 2);
-        else { g.moveTo(x, y - 6); g.lineTo(x + 6, y); g.lineTo(x, y + 6); g.lineTo(x - 6, y); g.closePath(); }
+        if (n.kind === 'provider') g.arc(s.x, s.y, 5 * k, 0, Math.PI * 2);
+        else { g.moveTo(s.x, s.y - 6 * k); g.lineTo(s.x + 6 * k, s.y); g.lineTo(s.x, s.y + 6 * k); g.lineTo(s.x - 6 * k, s.y); g.closePath(); }
         g.fill();
         g.shadowBlur = 0;
         g.fillStyle = n.tone === 'off' || n.tone === 'draft' ? '#8b86a8' : '#e7e2ff';
-        g.fillText(n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name, x, y + 16);
+        g.fillText(n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name, s.x, s.y + 16 * k);
       });
     });
   }, []);
 
+  const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    let best: { id: string; d: number } | null = null;
+    for (const p of screen.current) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < 22 && (!best || d < best.d)) best = { id: p.id, d };
+    }
+    select(best && best.id !== selRef.current ? best.id : null);
+  };
+
+  const node = list.find((n) => n.id === sel);
+  const liveTasks = tasks.filter((t) => LIVE.includes(t.status));
+  const work = (n?: Node) =>
+    (n ? liveTasks.filter((t) => (n.kind === 'provider' ? t.provider === n.raw.id : t.agentName === n.raw.name)) : liveTasks);
+  const rows: Array<[string, string]> = [];
+  let title = 'J.A.R.V.I.S CORE';
+  let tone: Tone = 'live';
+  if (sel === 'core') {
+    rows.push(['role', 'orchestrator. every call goes through the gateway'], ['providers', String(list.filter((n) => n.kind === 'provider').length)], ['agents', `${list.filter((n) => n.kind === 'agent' && n.tone === 'live').length} approved / ${list.filter((n) => n.kind === 'agent').length}`]);
+  } else if (node?.kind === 'provider') {
+    const p = node.raw;
+    title = p.name; tone = node.tone;
+    rows.push(['status', `${STATE_LABEL[p.state] ?? p.state} . ${p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'}`], ['type', p.category], ['key', p.credential ? `...${p.credential.last4} (${p.credential.status})` : 'none'], ['last ok', ago(p.health?.lastOk)], ['24h', `${p.health?.ok24h ?? 0} ok / ${p.health?.fail24h ?? 0} fail`], ['limits', `$${p.policy.dailySpendLimitUsd ?? '?'}/day . $${p.policy.monthlySpendLimitUsd ?? '?'}/mo . max data: ${p.policy.maxSensitivityAllowed}`]);
+    if (p.health?.lastError) rows.push(['last error', String(p.health.lastError.detail).slice(0, 90)]);
+  } else if (node?.kind === 'agent') {
+    const a = node.raw;
+    title = a.name; tone = node.tone;
+    rows.push(['status', a.status === 'approved' ? 'APPROVED' : 'DRAFT (not approved, cannot run)'], ['type', 'Markdown agent']);
+    if (a.description) rows.push(['about', String(a.description).slice(0, 140)]);
+  }
+  const doing = sel ? work(node) : [];
+
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">04 // NEURAL COSMOS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">live from gateway</span>
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // NEURAL COSMOS</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node</span>
       </div>
-      <canvas ref={cv} className="w-full h-[340px] block" aria-label="Providers and agents orbiting JARVIS" />
-      <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
-        <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>
-      </div>
+      <canvas ref={cv} onClick={onClick} className="w-full h-[340px] block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
+      {sel ? (
+        <div className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1">
+          <div className="flex items-center justify-between">
+            <span className="font-orbitron text-[11px] tracking-widest" style={{ color: COLORS[tone] }}>{title}</span>
+            <button type="button" onClick={() => select(null)} className="hud-btn px-2 py-0.5 text-[10px]">BACK</button>
+          </div>
+          {rows.map(([k, v]) => (
+            <div key={k} className="flex gap-2"><span className="text-[var(--text-dim)] w-16 shrink-0">{k}</span><span className="text-[var(--text-main)] break-words">{v}</span></div>
+          ))}
+          <div className="flex gap-2">
+            <span className="text-[var(--text-dim)] w-16 shrink-0">now</span>
+            <span className="text-[var(--text-main)]">
+              {doing.length ? doing.map((t) => <div key={t.id} className="text-[var(--accent)]">{t.status.toUpperCase()}: {t.goal.slice(0, 70)}</div>) : 'idle, nothing running'}
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
+          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>
+        </div>
+      )}
     </div>
   );
 }

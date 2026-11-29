@@ -70,20 +70,16 @@ export function ProvidersCard() {
           {err || (killed ? 'KILL SWITCH ACTIVE' : `${provs.filter((p) => (p.id in draft ? draft[p.id] : p.policy.enabled)).length}/${provs.length} ENABLED`)}
         </span>
       </div>
-      <div className="flex flex-col gap-2 font-mono-tech text-xs">
+      <div className="flex flex-col gap-1 font-mono-tech text-xs">
         {provs.map((p) => {
           const on = p.id in draft ? draft[p.id] : p.policy.enabled;
           const h = p.health;
           return (
-            <div key={p.id} className="flex items-center justify-between bg-black/30 px-2.5 py-2 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
+            <div key={p.id} className="flex items-center justify-between bg-black/30 px-2.5 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
               <div className="flex flex-col min-w-0">
                 <span className={`font-semibold tracking-wider ${on ? 'text-[var(--text-main)]' : 'text-[var(--text-dim)]'}`}>{p.name}</span>
                 <span className="text-[10px] text-[var(--text-dim)] truncate">
-                  {p.category} // {LABEL[p.state] ?? p.state} // {p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'}
-                  {p.credential ? ` // key ...${p.credential.last4}` : ''}
-                </span>
-                <span className="text-[10px] text-[var(--text-dim)] truncate">
-                  last ok {ago(h?.lastOk)} // 24h {h?.ok24h ?? 0} ok / {h?.fail24h ?? 0} fail
+                  {LABEL[p.state] ?? p.state} // {p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'} // ok {ago(h?.lastOk)} // {h?.ok24h ?? 0}/{h?.fail24h ?? 0}
                 </span>
               </div>
               <button

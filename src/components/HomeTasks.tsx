@@ -25,7 +25,7 @@ export function HomeTasks() {
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // CURRENT TASKS</span>
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">03 // CURRENT TASKS</span>
         <span className="font-mono-tech text-[10px] text-[var(--primary)]">{err || `${live} LIVE`}</span>
       </div>
       <div className="flex flex-col gap-1.5 font-mono-tech text-[11px]">

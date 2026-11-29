@@ -21,7 +21,7 @@ export function HomeChat() {
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">02 // JARVIS CHAT</span>
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // JARVIS CHAT</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">commands and questions</span>
       </div>
       <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] space-y-1 leading-relaxed">

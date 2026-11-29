@@ -5,8 +5,8 @@ import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { CoreStage } from './components/CoreStage';
-import { GatewayView } from './components/GatewayView';
 import { HomeChat } from './components/HomeChat';
+import { HomeActivity } from './components/HomeActivity';
 import { HomeTasks } from './components/HomeTasks';
 import { CosmosChart } from './components/CosmosChart';
 import { ProvidersCard } from './components/ProvidersCard';
@@ -36,7 +36,6 @@ const TABS = [
   { id: 'agents', label: 'AGENTS & SKILLS' },
   { id: 'providers', label: 'PROVIDERS' },
   { id: 'activity', label: 'ACTIVITY' },
-  { id: 'gateway', label: 'GATEWAY MAP' },
   { id: 'settings', label: 'SETTINGS' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
@@ -89,16 +88,17 @@ function Shell() {
         {tab === 'home' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <HomeTasks />
               <CosmosChart />
+              <HomeActivity />
+              <HomeTasks />
             </section>
             <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
               <CoreStage />
             </section>
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+              <SonarPanel showTerminal={false} />
               <HomeChat />
               <ProvidersCard />
-              <SonarPanel showTerminal={false} />
             </section>
           </div>
         )}
@@ -119,7 +119,6 @@ function Shell() {
         )}
         {tab === 'providers' && <NetworkPanel />}
         {tab === 'activity' && <ActivityPanel />}
-        {tab === 'gateway' && <GatewayView />}
         {tab === 'settings' && <SettingsPanel />}
       </main>
       <ConfirmBanner />
