@@ -49,7 +49,10 @@ const HANDLERS = {
     const p = os.platform();
     if (p === 'darwin') return { ...(await run('osascript', ['-e', `display notification ${JSON.stringify(text)} with title "JARVIS"`])), result: 'shown' };
     if (p === 'linux') return { ...(await run('notify-send', ['JARVIS', text])), result: 'shown' };
-    if (p === 'win32') return { ...(await run('msg', ['*', text])), result: 'shown' };
+    if (p === 'win32') {
+      const ps = "Add-Type -AssemblyName PresentationFramework; [System.Windows.MessageBox]::Show($env:JARVIS_TXT,'JARVIS') | Out-Null";
+      return new Promise((res) => execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 60000, env: { ...process.env, JARVIS_TXT: text } }, (e) => res({ ok: !e, result: e ? String(e.message) : 'shown' })));
+    }
     return { ok: false, result: 'unsupported platform' };
   },
   open_url: async (a) => {
