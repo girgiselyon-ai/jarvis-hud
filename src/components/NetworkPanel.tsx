@@ -48,6 +48,9 @@ export function NetworkPanel() {
   const [secret, setSecret] = useState('');
   const [models, setModels] = useState('');
   const [showAudit, setShowAudit] = useState(false);
+  const [gDraft, setGDraft] = useState<Record<string, unknown>>({});
+  const [pDraft, setPDraft] = useState<Record<string, Partial<Policy>>>({});
+  const dirty = Object.keys(gDraft).length > 0 || Object.keys(pDraft).length > 0;
 
   const call = useCallback(async (body?: Record<string, unknown>) => {
     try {
@@ -78,8 +81,26 @@ export function NetworkPanel() {
   const g = ov.global;
   const killed = g.killSwitch.active;
 
-  const saveProvider = (p: Provider, patch: Partial<Policy>) =>
-    call({ action: 'set_provider', provider: p.id, ...p.policy, ...patch });
+  const editProvider = (p: Provider, patch: Partial<Policy>) =>
+    setPDraft((d) => ({ ...d, [p.id]: { ...(d[p.id] ?? {}), ...patch } }));
+  const editGlobal = (patch: Record<string, unknown>) => setGDraft((d) => ({ ...d, ...patch }));
+  const gv = <K extends keyof Overview['global']>(k: K) => (k in gDraft ? gDraft[k as string] : g[k]) as Overview['global'][K];
+  const pol = (p: Provider): Policy => ({ ...p.policy, ...(pDraft[p.id] ?? {}) });
+  const saveAll = async () => {
+    if (Object.keys(gDraft).length) await call({ action: 'set_global', ...g, ...gDraft });
+    for (const id of Object.keys(pDraft)) {
+      const p = ov.providers.find((x) => x.id === id);
+      if (p) await call({ action: 'set_provider', provider: id, ...p.policy, ...pDraft[id] });
+    }
+    await call({ action: 'log_settings_save', scope: 'network', detail: `global:${Object.keys(gDraft).join('+') || '-'} providers:${Object.keys(pDraft).join('+') || '-'}` });
+    setGDraft({});
+    setPDraft({});
+  };
+  const discard = () => {
+    setGDraft({});
+    setPDraft({});
+    setModels('');
+  };
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
@@ -94,34 +115,43 @@ export function NetworkPanel() {
         </button>
       </div>
 
+      {dirty && (
+        <div className="flex items-center justify-between rounded-lg border border-[var(--alert)] px-2.5 py-1.5 font-mono-tech text-[10px] tracking-widest">
+          <span className="text-[var(--alert)]">UNSAVED CHANGES</span>
+          <span className="flex gap-2">
+            <button type="button" className={btn} onClick={() => void saveAll()}>SAVE</button>
+            <button type="button" className="px-2.5 py-1 text-[var(--text-dim)]" onClick={discard}>DISCARD</button>
+          </span>
+        </div>
+      )}
       {!ov.masterKey.configured && <div className="font-mono-tech text-[11px] text-[var(--alert)]">Master key missing on the server: credentials cannot be stored.</div>}
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
         <label className="flex flex-col gap-1">NETWORK
-          <button type="button" className={`${btn} ${g.networkEnabled ? '' : 'opacity-60'}`} onClick={() => call({ action: 'set_global', ...g, networkEnabled: !g.networkEnabled })}>{g.networkEnabled ? 'ENABLED' : 'DISABLED'}</button>
+          <button type="button" className={`${btn} ${gv('networkEnabled') ? '' : 'opacity-60'}`} onClick={() => editGlobal({ networkEnabled: !gv('networkEnabled') })}>{gv('networkEnabled') ? 'ENABLED' : 'DISABLED'}</button>
         </label>
         <label className="flex flex-col gap-1">DAILY LIMIT USD
-          <input className={input} type="number" min={0} defaultValue={g.globalDailyLimitUsd} onBlur={(e) => call({ action: 'set_global', ...g, globalDailyLimitUsd: e.target.value })} />
+          <input className={input} type="number" min={0} value={String(gv('globalDailyLimitUsd'))} onChange={(e) => editGlobal({ globalDailyLimitUsd: e.target.value })} />
         </label>
         <label className="flex flex-col gap-1">MONTHLY LIMIT USD
-          <input className={input} type="number" min={0} defaultValue={g.globalMonthlyLimitUsd} onBlur={(e) => call({ action: 'set_global', ...g, globalMonthlyLimitUsd: e.target.value })} />
+          <input className={input} type="number" min={0} value={String(gv('globalMonthlyLimitUsd'))} onChange={(e) => editGlobal({ globalMonthlyLimitUsd: e.target.value })} />
         </label>
         <label className="flex flex-col gap-1">ASK ABOVE USD
-          <input className={input} type="number" min={0} step="0.1" defaultValue={g.approvalThresholdUsd} onBlur={(e) => call({ action: 'set_global', ...g, approvalThresholdUsd: e.target.value })} />
+          <input className={input} type="number" min={0} step="0.1" value={String(gv('approvalThresholdUsd'))} onChange={(e) => editGlobal({ approvalThresholdUsd: e.target.value })} />
         </label>
       </div>
 
       <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
         {ov.providers.map((p) => (
           <div key={p.id} className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30">
-            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); setModels(p.policy.allowedModels.join(', ')); }}>
+            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); setModels(pol(p).allowedModels.join(', ')); }}>
               <span className="text-[var(--text-main)] tracking-wider">{p.name}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
-                {p.policy.mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
+                {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
                 <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : 'NO KEY'}</span>
                 <span className={chip(p.credential?.status === 'verified')}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
-                <span className={chip(p.policy.enabled)}>{p.policy.enabled ? 'ON' : 'OFF'}</span>
+                <span className={chip(pol(p).enabled)}>{pol(p).enabled ? 'ON' : 'OFF'}</span>
               </span>
             </button>
             {open === p.id && (
@@ -138,20 +168,20 @@ export function NetworkPanel() {
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2 text-[10px] tracking-widest text-[var(--text-dim)]">
-                  <label className="flex flex-col gap-1">DAILY USD<input className={input} type="number" min={0} defaultValue={p.policy.dailySpendLimitUsd} onBlur={(e) => saveProvider(p, { dailySpendLimitUsd: Number(e.target.value) })} /></label>
-                  <label className="flex flex-col gap-1">MONTHLY USD<input className={input} type="number" min={0} defaultValue={p.policy.monthlySpendLimitUsd} onBlur={(e) => saveProvider(p, { monthlySpendLimitUsd: Number(e.target.value) })} /></label>
+                  <label className="flex flex-col gap-1">DAILY USD<input className={input} type="number" min={0} value={pol(p).dailySpendLimitUsd} onChange={(e) => editProvider(p, { dailySpendLimitUsd: Number(e.target.value) })} /></label>
+                  <label className="flex flex-col gap-1">MONTHLY USD<input className={input} type="number" min={0} value={pol(p).monthlySpendLimitUsd} onChange={(e) => editProvider(p, { monthlySpendLimitUsd: Number(e.target.value) })} /></label>
                   <label className="flex flex-col gap-1">MAX SENSITIVITY
-                    <select className={input} value={p.policy.maxSensitivityAllowed} onChange={(e) => saveProvider(p, { maxSensitivityAllowed: e.target.value })}>{SENS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+                    <select className={input} value={pol(p).maxSensitivityAllowed} onChange={(e) => editProvider(p, { maxSensitivityAllowed: e.target.value })}>{SENS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
                   </label>
                   <label className="flex flex-col gap-1">ALLOWED MODELS
-                    <input className={input} value={models} onChange={(e) => setModels(e.target.value)} onBlur={() => saveProvider(p, { allowedModels: models.split(',').map((m) => m.trim()).filter(Boolean) })} placeholder="comma separated" />
+                    <input className={input} value={p.id in pDraft && pDraft[p.id].allowedModels ? models : pol(p).allowedModels.join(', ')} onChange={(e) => { setModels(e.target.value); editProvider(p, { allowedModels: e.target.value.split(',').map((m) => m.trim()).filter(Boolean) }); }} placeholder="comma separated" />
                   </label>
                 </div>
                 <div className="flex flex-wrap gap-4 text-[11px] text-[var(--text-main)]">
-                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.privacyPolicyAccepted} onChange={(e) => saveProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>
-                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.allowAutomaticRouting} onChange={(e) => saveProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
-                  <label className="flex items-center gap-1.5 text-[var(--alert)]"><input type="checkbox" checked={p.policy.mode === 'mock'} onChange={(e) => saveProvider(p, { mode: e.target.checked ? 'mock' : 'real' })} />MOCK mode (simulated replies, no key, no spend)</label>
-                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.enabled} onChange={(e) => saveProvider(p, { enabled: e.target.checked })} />enabled</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).privacyPolicyAccepted} onChange={(e) => editProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).allowAutomaticRouting} onChange={(e) => editProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
+                  <label className="flex items-center gap-1.5 text-[var(--alert)]"><input type="checkbox" checked={pol(p).mode === 'mock'} onChange={(e) => editProvider(p, { mode: e.target.checked ? 'mock' : 'real' })} />MOCK mode (simulated replies, no key, no spend)</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).enabled} onChange={(e) => editProvider(p, { enabled: e.target.checked })} />enabled</label>
                 </div>
               </div>
             )}

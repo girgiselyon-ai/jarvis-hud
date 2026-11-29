@@ -147,6 +147,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       const reason = String(b.reason ?? '').slice(0, 120);
       await policies.updateOne({ _id: 'global' }, { $set: { killSwitch: { active, at: new Date().toISOString(), reason } } }, { upsert: true });
       await audit(db, active ? 'kill_switch_activated' : 'kill_switch_deactivated', 'global', reason);
+    } else if (action === 'log_settings_save') {
+      await audit(db, 'settings_saved', String(b.scope ?? 'settings').slice(0, 20), String(b.detail ?? ''));
     } else if (action === 'set_brain') {
       const brain = String(b.brain ?? '');
       if (!['groq', 'openai', 'gemini'].includes(brain)) {

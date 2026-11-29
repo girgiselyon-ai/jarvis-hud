@@ -44,7 +44,23 @@ export function SettingsPanel() {
   useEffect(() => {
     void loadBrain();
   }, [loadBrain]);
-  const brainState = brain === 'groq' ? 'real' : brainInfo[brain] ?? '';
+  const [dIdle, setDIdle] = useState<number | null>(null);
+  const [dTitle, setDTitle] = useState<boolean | null>(null);
+  const [dBrain, setDBrain] = useState<string | null>(null);
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null;
+  const idleV = dIdle ?? getIdleMinutes();
+  const titleV = dTitle ?? getAutoTitle();
+  const saveSettings = async () => {
+    const changed: string[] = [];
+    if (dIdle !== null) { setIdleMinutes(dIdle); changed.push(`idle=${dIdle}`); }
+    if (dTitle !== null) { setAutoTitle(dTitle); changed.push(`autoTitle=${dTitle}`); }
+    if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
+    await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
+    setDIdle(null); setDTitle(null); setDBrain(null);
+  };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); };
+  const brainSel = dBrain ?? brain;
+  const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
 
@@ -54,16 +70,25 @@ export function SettingsPanel() {
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">08 // SETTINGS</span>
       </div>
 
+      {dirty && (
+        <div className="flex items-center justify-between rounded-lg border border-[var(--alert)] px-2.5 py-1.5 font-mono-tech text-[10px] tracking-widest">
+          <span className="text-[var(--alert)]">UNSAVED CHANGES</span>
+          <span className="flex gap-2">
+            <button type="button" className={btn} onClick={() => void saveSettings()}>SAVE</button>
+            <button type="button" className="px-2.5 py-1 text-[var(--text-dim)]" onClick={discardSettings}>DISCARD</button>
+          </span>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
         <div>BRAIN MODE<div className="text-[var(--text-main)] mt-0.5">{getOpMode().replace('_', ' ').toUpperCase()}</div></div>
         <div>MEMORY CAPTURE<div className="text-[var(--text-main)] mt-0.5">{getCaptureMode().replace('_', ' ').toUpperCase()}</div></div>
       </div>
 
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brain !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> FALLS BACK TO GROQ</b>}</span>
+        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brainSel !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> FALLS BACK TO GROQ</b>}</span>
         <select
-          value={brain}
-          onChange={(e) => void loadBrain({ action: 'set_brain', brain: e.target.value })}
+          value={brainSel}
+          onChange={(e) => setDBrain(e.target.value === brain ? null : e.target.value)}
           className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
         >
           <option value="groq">Groq (real)</option>
@@ -74,8 +99,8 @@ export function SettingsPanel() {
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
         <span>Lock after idle (minutes)</span>
         <select
-          value={getIdleMinutes()}
-          onChange={(e) => setIdleMinutes(Number(e.target.value))}
+          value={idleV}
+          onChange={(e) => setDIdle(Number(e.target.value) === getIdleMinutes() ? null : Number(e.target.value))}
           className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
         >
           {[5, 15, 30, 60, 120, 240].map((m) => <option key={m} value={m}>{m}</option>)}
@@ -83,7 +108,7 @@ export function SettingsPanel() {
       </label>
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
         <span>Auto-title conversations</span>
-        <input type="checkbox" checked={getAutoTitle()} onChange={(e) => setAutoTitle(e.target.checked)} />
+        <input type="checkbox" checked={titleV} onChange={(e) => setDTitle(e.target.checked === getAutoTitle() ? null : e.target.checked)} />
       </label>
 
       <div className="flex flex-wrap gap-2">
