@@ -26,3 +26,13 @@ test('rejects unsupported types and builds a fixed redirect uri', async () => {
     assert.equal(DRIVE_MIMES.has('text/html'), false);
     assert.equal(redirectUri('h.app'), 'https://h.app/oauth/drive');
 });
+import { driveHash, DRIVE_ACTIONS } from '../api/_lib/drive';
+test('drive action hash binds id, type and every arg', () => {
+  const h = driveHash('dra-1', 'trash', { fileId: 'abcdefghijk' });
+  assert.equal(h, driveHash('dra-1', 'trash', { fileId: 'abcdefghijk' }));
+  assert.notEqual(h, driveHash('dra-1', 'trash', { fileId: 'abcdefghijl' }));
+  assert.notEqual(h, driveHash('dra-2', 'trash', { fileId: 'abcdefghijk' }));
+  assert.notEqual(h, driveHash('dra-1', 'move', { fileId: 'abcdefghijk' }));
+  assert.equal(DRIVE_ACTIONS.trash.risk, 'high');
+  assert.equal(DRIVE_ACTIONS.overwrite_text.risk, 'high');
+});

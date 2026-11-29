@@ -1,6 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { driveCallback, driveDelete, driveDisconnect, driveFinish, driveInline, driveList, driveMockSave, driveStart, driveStatus, driveUploadSession } from './_lib/drive.js';
+import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, DRIVE_ACTIONS } from './_lib/drive.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -53,10 +53,17 @@ export default async function handler(req: any, res: any): Promise<void> {
         const host = String(req.headers.host);
         if (a === 'drive_start') { const r = await driveStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_disconnect') { res.status(200).json({ ...(await driveDisconnect(db)), status: await driveStatus(db) }); return; }
-        if (a === 'drive_upload_session') { const r = await driveUploadSession(db, host, b.name, b.mime, b.size); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_upload_session') { const r = await driveUploadSession(db, host, b.name, b.mime, b.size, b.parentId); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_finish') { const r = await driveFinish(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
         if (a === 'drive_mock_save') { const r = await driveMockSave(db, b.name, b.mime, b.size); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
-        if (a === 'drive_delete') { const r = await driveDelete(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
+        if (a === 'drive_delete') {
+          const id = String(b.id ?? '');
+          const r = id.startsWith('mock-') ? { ok: await driveMockDelete(db, id), note: '' } : await driveUserTrash(db, id);
+          res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) });
+          return;
+        }
+        if (a === 'drive_queue') { const r = await queueDriveAction(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_decide') { const r = await decideDriveAction(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, actions: await listDriveActions(db) }); return; }
         res.status(400).json({ error: 'unknown action' });
         return;
       }
@@ -91,6 +98,17 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
     } else if (req.method === 'GET' && req.query?.drivestatus) {
       res.status(200).json(await driveStatus(db));
+      return;
+    } else if (req.method === 'GET' && req.query?.drivels) {
+      const r = await driveLs(db, req.query.drivels === '1' ? undefined : String(req.query.drivels));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.driveread) {
+      const r = await driveReadForModel(db, String(req.query.driveread));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.driveactions) {
+      res.status(200).json({ actions: await listDriveActions(db), types: DRIVE_ACTIONS });
       return;
     } else if (req.method === 'GET' && req.query?.drivefile) {
       const r = await driveInline(db, String(req.query.drivefile));

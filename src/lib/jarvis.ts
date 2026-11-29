@@ -231,15 +231,15 @@ async function runTextCommand(raw: string): Promise<void> {
       const modelParts = first.functionCalls.map((call) => ({
         functionCall: { name: call.name, args: call.args, id: call.id },
       }));
-      const responseParts = first.functionCalls.map((call) => {
-        const result = executeToolCall(call.name, call.args);
+      const responseParts = await Promise.all(first.functionCalls.map(async (call) => {
+        const result = await executeToolCall(call.name, call.args);
         addStep(`Tool: ${call.name}`, result.outcome ? `${result.status} / ${result.outcome}` : result.status, result.status === 'executed' && result.outcome !== 'unverified' ? 'done' : 'warn');
         logTerminal(
           `TOOL EXEC // ${call.name} ${JSON.stringify(call.args)} -> ${result.status.toUpperCase()}`,
           result.status === 'failed' ? 'alert' : 'info',
         );
         return { functionResponse: { name: call.name, id: call.id, response: result } };
-      });
+      }));
       const second = await postChat([
         ...past,
         { role: 'user', parts: [{ text: raw }] },

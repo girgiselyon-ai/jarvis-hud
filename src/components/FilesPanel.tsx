@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
+import { DriveBrowser } from './DriveBrowser';
 
 interface Art { id: string; name: string; kind: 'image' | 'text'; mime: string; size: number; source: string; createdAt: string }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
@@ -22,7 +23,6 @@ export function FilesPanel() {
   const [items, setItems] = useState<Art[]>([]);
   const [dfiles, setDfiles] = useState<DFile[]>([]);
   const [dst, setDst] = useState<DStatus | null>(null);
-  const [prog, setProg] = useState('');
   const [err, setErr] = useState('');
   const [sure, setSure] = useState('');
 
@@ -60,32 +60,8 @@ export function FilesPanel() {
     const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
     const mime = f.type || TEXT_EXT[ext] || '';
     setErr('');
-    if (!dst?.connected) {
-      const r = await dpost({ action: 'drive_mock_save', name: f.name, mime, size: f.size });
-      if (!r.ok) setErr(String(r.j.error ?? 'refused')); else setDfiles(r.j.drive ?? []);
-      return;
-    }
-    setProg(`asking Drive for an upload slot...`);
-    const s = await dpost({ action: 'drive_upload_session', name: f.name, mime, size: f.size });
-    if (!s.ok) { setProg(''); setErr(String(s.j.error ?? 'refused')); return; }
-    setProg(`uploading ${f.name} straight to Drive...`);
-    try {
-      const put = await fetch(String(s.j.url), { method: 'PUT', headers: { 'content-type': mime }, body: f });
-      const meta = await put.json();
-      if (!put.ok || !meta.id) throw new Error();
-      const fin = await dpost({ action: 'drive_finish', id: meta.id });
-      if (!fin.ok) throw new Error(String(fin.j.error ?? ''));
-      setDfiles(fin.j.drive ?? []);
-    } catch (e) { setErr(`upload failed${e instanceof Error && e.message ? ': ' + e.message : ''}`); }
-    setProg('');
-  };
-  const viewDrive = async (d: DFile) => {
-    if (d.mock) { setErr('MOCK entry: nothing was stored. Connect Drive in Settings to keep real files.'); return; }
-    const r = await fetch(`/api/companion?drivefile=${encodeURIComponent(d.id)}`, { headers: authHeaders() });
-    const j = await r.json();
-    if (r.ok) openViewer({ kind: j.kind, name: j.name, mime: j.mime, data: j.data, link: d.link });
-    else if (d.link) window.open(d.link, '_blank', 'noopener,noreferrer');
-    else setErr(String(j.error ?? 'could not open'));
+    const r = await dpost({ action: 'drive_mock_save', name: f.name, mime, size: f.size });
+    if (!r.ok) setErr(String(r.j.error ?? 'refused')); else setDfiles(r.j.drive ?? []);
   };
   const upload = async (f: File | undefined) => {
     if (!f) return;
@@ -109,25 +85,24 @@ export function FilesPanel() {
         <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.json,.csv" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
       </label>
       <div className="flex flex-col gap-1.5 border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
-        <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
-          <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE {dst?.connected ? <b className="text-[var(--primary)]">CONNECTED{dst.email ? ` . ${dst.email}` : ''}</b> : <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b>}</span>
-          <label className={btn + ' cursor-pointer'}>
-            ADD BIG FILE (images, PDF, video, audio, up to 200 MB)
-            <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-        </div>
-        {!dst?.connected && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is off, so big files only create a MOCK placeholder and nothing is stored. Turn Drive on in Settings (SAVE) to keep them for real.</div>}
-        {prog && <div className="font-mono-tech text-[11px] text-[var(--primary)]">{prog}</div>}
-        {dfiles.map((d) => (
-          <div key={d.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-            <span>{d.mock ? <b className="text-[var(--alert)]">MOCK </b> : '☁ '}{d.name} . {fmtSize(d.size)} . {d.mime.split('/')[1]} . {d.createdAt.slice(0, 16).replace('T', ' ')}</span>
-            <span className="flex gap-1.5">
-              <button className={btn} onClick={() => void viewDrive(d)}>{d.mock ? 'INFO' : 'VIEW'}</button>
-              {d.link && <a className={btn} href={d.link} target="_blank" rel="noopener noreferrer">OPEN IN DRIVE</a>}
-              <button className={btn} onClick={() => { if (sure === d.id) { setSure(''); void dpost({ action: 'drive_delete', id: d.id }).then((r) => { setDfiles(r.j.drive ?? dfiles); if (r.j.note) setErr(String(r.j.note)); }); } else setSure(d.id); }}>{sure === d.id ? 'SURE? DELETE' : 'DELETE'}</button>
-            </span>
-          </div>
-        ))}
+        {dst?.connected ? <DriveBrowser email={dst.email} /> : (
+          <>
+            <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
+              <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b></span>
+              <label className={btn + ' cursor-pointer'}>
+                ADD BIG FILE (images, PDF, video, audio, up to 200 MB)
+                <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
+              </label>
+            </div>
+            <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is off, so big files only create a MOCK placeholder and nothing is stored. Turn Drive on in Settings (SAVE) to keep them for real, browse folders and let JARVIS use it as its disk.</div>
+            {dfiles.map((d) => (
+              <div key={d.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
+                <span><b className="text-[var(--alert)]">MOCK </b>{d.name} . {fmtSize(d.size)} . {d.mime.split('/')[1]}</span>
+                <button className={btn} onClick={() => { if (sure === d.id) { setSure(''); void dpost({ action: 'drive_delete', id: d.id }).then((r) => setDfiles(r.j.drive ?? dfiles)); } else setSure(d.id); }}>{sure === d.id ? 'SURE? DELETE' : 'DELETE'}</button>
+              </div>
+            ))}
+          </>
+        )}
       </div>
       <div className="flex flex-col gap-1.5">
         {items.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no files yet. Add one here, or press SAVE on a device screenshot or output in the COMPANION tab.</div>}

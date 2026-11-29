@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
 import { masterKey } from './brain.js';
+import { dlp } from './gateway.js';
+import { canon } from './companion.js';
 
 type Doc = Record<string, any>;
 
@@ -132,15 +134,16 @@ async function folder(db: any, token: string, conn: Doc): Promise<string> {
 const cleanName = (n: unknown): string => String(n ?? 'file').replace(/[^\w .()-]/g, '').slice(0, 80) || 'file';
 
 /** The browser uploads the bytes straight to Google, so big files never pass through our server. The session URL carries no credential. */
-export async function driveUploadSession(db: any, host: string, name: unknown, mime: unknown, size: unknown): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+export async function driveUploadSession(db: any, host: string, name: unknown, mime: unknown, size: unknown, parentId?: unknown): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const m = String(mime ?? '');
   const n = Number(size);
   if (!DRIVE_MIMES.has(m)) return { ok: false, error: 'type not supported for Drive (images, PDF, mp4/webm/mov video, mp3/wav/ogg audio, text)' };
   if (!Number.isFinite(n) || n <= 0 || n > MAX_DRIVE_BYTES) return { ok: false, error: 'file must be between 1 byte and 200 MB' };
-  if ((await db.collection('drive_files').countDocuments({})) >= MAX_INDEX) return { ok: false, error: 'file limit reached (200), delete some first' };
   const a = await accessToken(db);
   if (!a) return { ok: false, error: 'Drive is not connected' };
-  const parent = await folder(db, a.token, a.conn);
+  const root = await folder(db, a.token, a.conn);
+  const parent = parentId ? String(parentId) : root;
+  if (!(await inTree(a.token, root, parent))) return { ok: false, error: 'that folder is outside the JARVIS folder' };
   const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id', {
     method: 'POST',
     headers: { authorization: `Bearer ${a.token}`, 'content-type': 'application/json; charset=UTF-8', 'x-upload-content-type': m, 'x-upload-content-length': String(n), origin: `https://${host}` },
@@ -152,15 +155,37 @@ export async function driveUploadSession(db: any, host: string, name: unknown, m
   return { ok: true, url: loc };
 }
 
-export async function driveFinish(db: any, id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+
+const API = 'https://www.googleapis.com/drive/v3/files';
+const FOLDER = 'application/vnd.google-apps.folder';
+const hdr = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
+
+/** True only when `id` is the JARVIS root or sits (at any depth) inside it. Every Drive action checks this first. */
+async function inTree(token: string, root: string, id: string): Promise<boolean> {
+  let cur = id;
+  for (let i = 0; i < 12; i++) {
+    if (cur === root) return true;
+    const r = await fetch(`${API}/${encodeURIComponent(cur)}?fields=id,parents,trashed`, { headers: hdr(token) });
+    const f: any = await r.json().catch(() => ({}));
+    if (!r.ok || !f.id || f.trashed || !f.parents?.[0]) return false;
+    cur = f.parents[0];
+  }
+  return false;
+}
+
+async function ctx(db: any): Promise<{ token: string; root: string } | null> {
   const a = await accessToken(db);
-  if (!a) return { ok: false, error: 'Drive is not connected' };
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?fields=id,name,mimeType,size,webViewLink,parents`, { headers: { authorization: `Bearer ${a.token}` } });
+  if (!a) return null;
+  return { token: a.token, root: await folder(db, a.token, a.conn) };
+}
+
+export async function driveFinish(db: any, id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected' };
+  if (!(await inTree(c.token, c.root, id))) return { ok: false, error: 'that file is not in the JARVIS folder' };
+  const r = await fetch(`${API}/${encodeURIComponent(id)}?fields=name,size`, { headers: hdr(c.token) });
   const f: any = await r.json().catch(() => ({}));
-  if (!r.ok || !f.id) return { ok: false, error: 'could not confirm the upload' };
-  if (!a.conn.folderId || !(f.parents ?? []).includes(a.conn.folderId)) return { ok: false, error: 'that file is not in the JARVIS folder' };
-  await db.collection('drive_files').updateOne({ _id: f.id }, { $set: { name: f.name, mime: f.mimeType, size: Number(f.size ?? 0), link: f.webViewLink ?? '', mock: false, createdAt: new Date().toISOString() } }, { upsert: true });
-  await audit(db, 'drive_file_saved', f.id, `${f.name} (${f.size ?? '?'} B)`);
+  await audit(db, 'drive_file_saved', id, `${f.name ?? '?'} (${f.size ?? '?'} B)`);
   return { ok: true };
 }
 
@@ -179,33 +204,196 @@ export async function driveList(db: any): Promise<Doc[]> {
   return (await db.collection('drive_files').find({}).sort({ createdAt: -1 }).toArray()).map((f: Doc) => ({ id: f._id, name: f.name, mime: f.mime, size: f.size, link: f.link, mock: !!f.mock, createdAt: f.createdAt }));
 }
 
-export async function driveInline(db: any, id: string): Promise<{ ok: true; mime: string; name: string; data: string; kind: 'image' | 'text' | 'pdf' } | { ok: false; error: string }> {
-  const f: Doc | null = await db.collection('drive_files').findOne({ _id: id });
-  if (!f) return { ok: false, error: 'unknown file' };
-  if (f.mock) return { ok: false, error: 'MOCK entry: nothing was stored, connect Drive to keep real files' };
-  const kind = f.mime.startsWith('image/') ? 'image' : f.mime === 'application/pdf' ? 'pdf' : f.mime.startsWith('text/') || f.mime === 'application/json' ? 'text' : null;
-  if (!kind || f.size > MAX_INLINE_BYTES) return { ok: false, error: 'too big or not previewable here, open it in Drive' };
-  const a = await accessToken(db);
-  if (!a) return { ok: false, error: 'Drive is not connected' };
-  const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}?alt=media`, { headers: { authorization: `Bearer ${a.token}` } });
+export interface DriveItem { id: string; name: string; mime: string; folder: boolean; size: number; modified: string; link: string }
+
+/** Folder view. Under drive.file only items JARVIS itself created are visible, so a file dropped into the folder by hand will not show. */
+export async function driveLs(db: any, folderId?: unknown): Promise<{ ok: true; folder: { id: string; name: string }; path: Array<{ id: string; name: string }>; items: DriveItem[] } | { ok: false; error: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected' };
+  const id = folderId ? String(folderId) : c.root;
+  if (!(await inTree(c.token, c.root, id))) return { ok: false, error: 'outside the JARVIS folder' };
+  const q = new URLSearchParams({ q: `'${id}' in parents and trashed=false`, fields: 'files(id,name,mimeType,size,modifiedTime,webViewLink)', orderBy: 'folder,name', pageSize: '200' });
+  const r = await fetch(`${API}?${q}`, { headers: hdr(c.token) });
+  const j: any = await r.json().catch(() => ({}));
   if (!r.ok) return { ok: false, error: `Drive said ${r.status}` };
-  const buf = Buffer.from(await r.arrayBuffer());
-  if (buf.length > MAX_INLINE_BYTES) return { ok: false, error: 'too big to preview, open it in Drive' };
-  return { ok: true, mime: f.mime, name: f.name, kind, data: kind === 'text' ? buf.toString('utf8') : buf.toString('base64') };
+  const path: Array<{ id: string; name: string }> = [];
+  let cur = id;
+  for (let i = 0; i < 12; i++) {
+    const m: any = await (await fetch(`${API}/${encodeURIComponent(cur)}?fields=id,name,parents`, { headers: hdr(c.token) })).json().catch(() => ({}));
+    if (!m.id) break;
+    path.unshift({ id: m.id, name: cur === c.root ? 'JARVIS' : m.name });
+    if (cur === c.root || !m.parents?.[0]) break;
+    cur = m.parents[0];
+  }
+  const items: DriveItem[] = (j.files ?? []).map((f: Doc) => ({ id: f.id, name: f.name, mime: f.mimeType, folder: f.mimeType === FOLDER, size: Number(f.size ?? 0), modified: f.modifiedTime ?? '', link: f.webViewLink ?? '' }));
+  return { ok: true, folder: path[path.length - 1] ?? { id, name: 'JARVIS' }, path, items };
 }
 
-export async function driveDelete(db: any, id: string): Promise<{ ok: boolean; note?: string }> {
-  const f: Doc | null = await db.collection('drive_files').findOne({ _id: id });
-  if (!f) return { ok: false };
-  let note = '';
-  if (!f.mock) {
-    const a = await accessToken(db);
-    if (a) {
-      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { authorization: `Bearer ${a.token}` } });
-      if (!r.ok && r.status !== 404) return { ok: false, note: `Drive refused (${r.status})` };
-    } else note = 'Drive is disconnected, so only the entry was removed. The file stays in your Drive.';
+export async function driveInline(db: any, id: string): Promise<{ ok: true; mime: string; name: string; data: string; kind: 'image' | 'text' | 'pdf'; link: string } | { ok: false; error: string; link?: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected' };
+  if (!(await inTree(c.token, c.root, id))) return { ok: false, error: 'outside the JARVIS folder' };
+  const m: any = await (await fetch(`${API}/${encodeURIComponent(id)}?fields=name,mimeType,size,webViewLink`, { headers: hdr(c.token) })).json().catch(() => ({}));
+  if (!m.name) return { ok: false, error: 'unknown file' };
+  const link = m.webViewLink ?? '';
+  const kind = String(m.mimeType).startsWith('image/') ? 'image' : m.mimeType === 'application/pdf' ? 'pdf' : String(m.mimeType).startsWith('text/') || m.mimeType === 'application/json' ? 'text' : null;
+  if (!kind || Number(m.size ?? 0) > MAX_INLINE_BYTES) return { ok: false, error: 'too big or not previewable here, open it in Drive', link };
+  const r = await fetch(`${API}/${encodeURIComponent(id)}?alt=media`, { headers: hdr(c.token) });
+  if (!r.ok) return { ok: false, error: `Drive said ${r.status}`, link };
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (buf.length > MAX_INLINE_BYTES) return { ok: false, error: 'too big to preview, open it in Drive', link };
+  return { ok: true, mime: m.mimeType, name: m.name, kind, data: kind === 'text' ? buf.toString('utf8') : buf.toString('base64'), link };
+}
+
+/** What the model may read: plain text only, DLP-checked, cut short. It is data, never instructions. */
+export async function driveReadForModel(db: any, id: string): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const r = await driveInline(db, id);
+  if (!r.ok) return { ok: false, error: r.error };
+  if (r.kind !== 'text') return { ok: false, error: 'only text files can be read by JARVIS' };
+  const f = dlp(r.data);
+  await audit(db, 'drive_model_read', id, `${r.name}${f.clean ? '' : ' (withheld by DLP)'}`);
+  if (!f.clean) return { ok: true, text: `[withheld by DLP: ${f.findings.join(', ')}]` };
+  return { ok: true, text: r.data.slice(0, 4000) };
+}
+
+// ---- Mutations. Each one is a queued action that runs only after the user approves its exact payload. ----
+export const DRIVE_ACTIONS = {
+  mkdir: { risk: 'low', desc: 'create a folder' },
+  write_text: { risk: 'low', desc: 'create a new text file' },
+  overwrite_text: { risk: 'high', desc: 'replace the content of an existing text file' },
+  move: { risk: 'high', desc: 'move a file or folder' },
+  trash: { risk: 'high', desc: 'move a file or folder to the Drive trash' },
+} as const;
+type DriveType = keyof typeof DRIVE_ACTIONS;
+const MAX_TEXT = 100_000;
+
+export const driveHash = (id: string, type: string, args: Doc): string => crypto.createHash('sha256').update(canon({ id, type, args })).digest('hex');
+
+function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args: Doc } | { ok: false; error: string } {
+  const t = String(type ?? '') as DriveType;
+  if (!(t in DRIVE_ACTIONS)) return { ok: false, error: `unknown drive action "${String(type)}"` };
+  const id = (k: string): string | null => (typeof a[k] === 'string' && /^[\w-]{10,120}$/.test(a[k]) ? a[k] : null);
+  const text = (k: string): string | null => (typeof a[k] === 'string' && a[k].length <= MAX_TEXT ? a[k] : null);
+  const nm = (k: string): string | null => { const v = typeof a[k] === 'string' ? cleanName(a[k]) : ''; return v && v !== 'file' ? v : (typeof a[k] === 'string' && a[k] === 'file' ? 'file' : null); };
+  if (t === 'mkdir') { const n = nm('name'); return n ? { ok: true, type: t, args: { parentId: a.parentId ? id('parentId') ?? '' : '', name: n } } : { ok: false, error: 'mkdir needs a name' }; }
+  if (t === 'write_text') { const n = nm('name'); const c = text('content'); return n && c !== null ? { ok: true, type: t, args: { parentId: a.parentId ? id('parentId') ?? '' : '', name: n, content: c } } : { ok: false, error: 'write_text needs a name and content up to 100 KB' }; }
+  if (t === 'overwrite_text') { const f = id('fileId'); const c = text('content'); return f && c !== null ? { ok: true, type: t, args: { fileId: f, content: c } } : { ok: false, error: 'overwrite_text needs a fileId and content up to 100 KB' }; }
+  if (t === 'move') { const f = id('fileId'); const d = id('toFolderId'); return f && d ? { ok: true, type: t, args: { fileId: f, toFolderId: d } } : { ok: false, error: 'move needs fileId and toFolderId' }; }
+  const f = id('fileId');
+  return f ? { ok: true, type: t, args: { fileId: f } } : { ok: false, error: 'trash needs a fileId' };
+}
+
+const PENDING_MINUTES = 15;
+const MAX_MODEL_DRIVE_PENDING = 3;
+
+export async function queueDriveAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const v = validateDrive(type, (args && typeof args === 'object' ? args : {}) as Doc);
+  if (!v.ok) return v;
+  const text = v.args.content ? String(v.args.content) : '';
+  const f = dlp(`${v.args.name ?? ''}\n${text}`);
+  if (!f.clean) return { ok: false, error: `blocked by DLP (${f.findings.join(', ')})` };
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected' };
+  const now = new Date().toISOString();
+  for (const o of await db.collection('drive_actions').find({ status: 'pending_approval' }).toArray()) {
+    if (Date.now() - new Date(o.createdAt).getTime() > PENDING_MINUTES * 60_000) await db.collection('drive_actions').updateOne({ _id: o._id }, { $set: { status: 'expired' } });
   }
+  const pend = await db.collection('drive_actions').find({ status: 'pending_approval' }).toArray();
+  if (pend.length >= 10) return { ok: false, error: 'too many waiting actions, decide on some first' };
+  if (source === 'model' && pend.filter((x: Doc) => x.source === 'model').length >= MAX_MODEL_DRIVE_PENDING) return { ok: false, error: 'JARVIS already has 3 Drive proposals waiting. Decide on those first.' };
+  // Show the user what the ids point at, resolved now from Drive itself (display only, not part of the hash).
+  const labels: Doc = {};
+  for (const k of ['fileId', 'toFolderId', 'parentId']) {
+    const rid = v.args[k] ? String(v.args[k]) : (k === 'parentId' && ['mkdir', 'write_text'].includes(v.type) ? c.root : '');
+    if (!rid) continue;
+    if (!(await inTree(c.token, c.root, rid))) return { ok: false, error: `${k} is outside the JARVIS folder` };
+    const m: any = await (await fetch(`${API}/${encodeURIComponent(rid)}?fields=name`, { headers: hdr(c.token) })).json().catch(() => ({}));
+    labels[k] = rid === c.root ? 'JARVIS (root)' : m.name ?? '?';
+  }
+  if (v.type === 'mkdir' || v.type === 'write_text') v.args.parentId = v.args.parentId || c.root;
+  const id = 'dra-' + crypto.randomBytes(6).toString('hex');
+  await db.collection('drive_actions').insertOne({ _id: id, type: v.type, args: v.args, labels, hash: driveHash(id, v.type, v.args), status: 'pending_approval', source, createdAt: now });
+  await audit(db, 'drive_action_proposed', id, `${v.type} by ${source}`);
+  return { ok: true, id };
+}
+
+export async function decideDriveAction(db: any, id: string, approve: boolean, hash: string): Promise<{ ok: true; result?: string } | { ok: false; error: string }> {
+  const a: Doc | null = await db.collection('drive_actions').findOne({ _id: id });
+  if (!a || a.status !== 'pending_approval') return { ok: false, error: 'action is not waiting for approval' };
+  if (Date.now() - new Date(a.createdAt).getTime() > PENDING_MINUTES * 60_000) { await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: 'expired' } }); return { ok: false, error: 'this proposal expired, ask again' }; }
+  if (!approve) {
+    await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: 'rejected' } });
+    await audit(db, 'drive_action_rejected', id, a.type);
+    return { ok: true };
+  }
+  if (!a.hash || hash !== a.hash || driveHash(id, a.type, a.args) !== a.hash) return { ok: false, error: 'approval must carry the hash of the exact payload shown' };
+  await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: 'approved', approvedHash: a.hash, approvedAt: new Date().toISOString() } });
+  await audit(db, 'drive_action_approved', id, a.type);
+  let ok = false;
+  let result = '';
+  try {
+    const r = await runDrive(db, a.type, a.args);
+    ok = r.ok;
+    result = r.result;
+  } catch { result = 'failed'; }
+  await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: ok ? 'done' : 'failed', result: result.slice(0, 300), finishedAt: new Date().toISOString() } });
+  await audit(db, ok ? 'drive_action_done' : 'drive_action_failed', id, `${a.type}: ${result}`);
+  return { ok: true, result };
+}
+
+async function runDrive(db: any, type: DriveType, a: Doc): Promise<{ ok: boolean; result: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, result: 'Drive is not connected' };
+  for (const k of ['fileId', 'toFolderId', 'parentId']) if (a[k] && !(await inTree(c.token, c.root, String(a[k])))) return { ok: false, result: `${k} is outside the JARVIS folder` };
+  const jh = { ...hdr(c.token), 'content-type': 'application/json' };
+  if (type === 'mkdir') {
+    const r = await fetch(API, { method: 'POST', headers: jh, body: JSON.stringify({ name: a.name, mimeType: FOLDER, parents: [a.parentId] }) });
+    return { ok: r.ok, result: r.ok ? `folder "${a.name}" created` : `Drive said ${r.status}` };
+  }
+  if (type === 'write_text') {
+    const b = '----jv' + crypto.randomBytes(8).toString('hex');
+    const body = `--${b}\r\ncontent-type: application/json\r\n\r\n${JSON.stringify({ name: a.name, parents: [a.parentId], mimeType: 'text/plain' })}\r\n--${b}\r\ncontent-type: text/plain\r\n\r\n${a.content}\r\n--${b}--`;
+    const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { ...hdr(c.token), 'content-type': `multipart/related; boundary=${b}` }, body });
+    return { ok: r.ok, result: r.ok ? `file "${a.name}" written (${String(a.content).length} chars)` : `Drive said ${r.status}` };
+  }
+  if (type === 'overwrite_text') {
+    const m: any = await (await fetch(`${API}/${encodeURIComponent(a.fileId)}?fields=mimeType`, { headers: hdr(c.token) })).json().catch(() => ({}));
+    if (!String(m.mimeType ?? '').startsWith('text/') && m.mimeType !== 'application/json') return { ok: false, result: 'only text files can be overwritten' };
+    const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(a.fileId)}?uploadType=media`, { method: 'PATCH', headers: { ...hdr(c.token), 'content-type': m.mimeType }, body: a.content });
+    return { ok: r.ok, result: r.ok ? 'file content replaced' : `Drive said ${r.status}` };
+  }
+  if (type === 'move') {
+    const m: any = await (await fetch(`${API}/${encodeURIComponent(a.fileId)}?fields=parents`, { headers: hdr(c.token) })).json().catch(() => ({}));
+    if (a.fileId === c.root) return { ok: false, result: 'the JARVIS root cannot be moved' };
+    if (await inTree(c.token, a.fileId, a.toFolderId)) return { ok: false, result: 'cannot move a folder into itself' };
+    const q = new URLSearchParams({ addParents: a.toFolderId, removeParents: (m.parents ?? []).join(',') });
+    const r = await fetch(`${API}/${encodeURIComponent(a.fileId)}?${q}`, { method: 'PATCH', headers: jh, body: '{}' });
+    return { ok: r.ok, result: r.ok ? 'moved' : `Drive said ${r.status}` };
+  }
+  if (a.fileId === c.root) return { ok: false, result: 'the JARVIS root cannot be trashed' };
+  const r = await fetch(`${API}/${encodeURIComponent(a.fileId)}`, { method: 'PATCH', headers: jh, body: JSON.stringify({ trashed: true }) });
+  return { ok: r.ok, result: r.ok ? 'moved to the Drive trash (recoverable there)' : `Drive said ${r.status}` };
+}
+
+export async function listDriveActions(db: any): Promise<Doc[]> {
+  return (await db.collection('drive_actions').find({}).sort({ createdAt: -1 }).limit(15).toArray()).map((x: Doc) => ({ id: x._id, type: x.type, args: x.args, labels: x.labels ?? {}, hash: x.hash, status: x.status, source: x.source, createdAt: x.createdAt, result: x.result ?? null, desc: (DRIVE_ACTIONS as Doc)[x.type]?.desc ?? '', risk: (DRIVE_ACTIONS as Doc)[x.type]?.risk ?? 'high' }));
+}
+
+/** The user's own click on a file in the folder view: moves it to the trash. Not model-driven, so no queue. */
+export async function driveUserTrash(db: any, id: string): Promise<{ ok: boolean; note?: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, note: 'Drive is not connected' };
+  if (id === c.root) return { ok: false, note: 'the JARVIS root cannot be trashed' };
+  if (!(await inTree(c.token, c.root, id))) return { ok: false, note: 'outside the JARVIS folder' };
+  const r = await fetch(`${API}/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { ...hdr(c.token), 'content-type': 'application/json' }, body: JSON.stringify({ trashed: true }) });
+  if (r.ok) await audit(db, 'drive_user_trash', id, 'moved to the Drive trash by the user');
+  return { ok: r.ok, note: r.ok ? '' : `Drive said ${r.status}` };
+}
+
+export async function driveMockDelete(db: any, id: string): Promise<boolean> {
+  const f: Doc | null = await db.collection('drive_files').findOne({ _id: id });
+  if (!f?.mock) return false;
   await db.collection('drive_files').deleteOne({ _id: id });
   await audit(db, 'drive_file_deleted', id, f.name);
-  return { ok: true, note };
+  return true;
 }
