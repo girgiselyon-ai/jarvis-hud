@@ -5,6 +5,7 @@ import { CoreStage } from './components/CoreStage';
 import { HardwarePanel } from './components/HardwarePanel';
 import { Header } from './components/Header';
 import { SonarPanel } from './components/SonarPanel';
+import { RegistryPanel } from './components/RegistryPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { SubsystemMatrix } from './components/SubsystemMatrix';
 import { startFrameLoop } from './lib/frameLoop';
@@ -40,6 +41,9 @@ export default function App() {
           <ProjectsPanel />
           <SubsystemMatrix />
           <SonarPanel />
+        </section>
+        <section className="lg:col-span-12">
+          <RegistryPanel />
         </section>
       </main>
       <CommandConsole />

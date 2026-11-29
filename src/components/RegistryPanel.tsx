@@ -1,0 +1,137 @@
+import { useState } from 'react';
+import {
+  draftItem,
+  listRegistry,
+  removeItem,
+  setItemStatus,
+  useProjects,
+  type RegistryKind,
+} from '../lib/projects';
+import { logTerminal } from '../lib/store';
+
+const KINDS: { kind: RegistryKind; label: string }[] = [
+  { kind: 'skill', label: 'SKILLS' },
+  { kind: 'agent', label: 'AGENTS' },
+  { kind: 'plugin', label: 'PLUGINS' },
+];
+
+export function RegistryPanel() {
+  useProjects();
+  const [tab, setTab] = useState<RegistryKind>('skill');
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [provider, setProvider] = useState('');
+  const [model, setModel] = useState('');
+  const [endpoint, setEndpoint] = useState('');
+  const [authRef, setAuthRef] = useState('');
+  const items = listRegistry().filter((item) => item.kind === tab);
+  const withConnection = tab !== 'skill';
+  const field =
+    'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
+
+  return (
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+      <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">
+          05 // SKILLS . AGENTS . PLUGINS
+        </span>
+        <div className="flex gap-1.5">
+          {KINDS.map(({ kind, label }) => (
+            <button
+              key={kind}
+              type="button"
+              onClick={() => setTab(kind)}
+              className={`px-2.5 py-1 rounded-lg border font-mono-tech text-[10px] tracking-widest ${
+                tab === kind
+                  ? 'border-[rgba(var(--primary-rgb),0.6)] text-[var(--primary)] bg-[rgba(var(--primary-rgb),0.1)]'
+                  : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-dim)]'
+              }`}
+            >
+              {label} {listRegistry().filter((item) => item.kind === kind).length}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {items.length === 0 ? (
+        <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">
+          Nothing here yet. JARVIS drafts {tab}s with you; each one stays DRAFT until you approve it.
+        </p>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+          {items.map((item) => (
+            <div key={item.id} className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30 p-2.5 flex flex-col gap-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold tracking-wider text-xs text-[var(--text-main)] truncate">{item.name}</span>
+                <span
+                  className={`font-mono-tech text-[9px] tracking-widest px-1.5 py-0.5 rounded border ${
+                    item.status === 'approved'
+                      ? 'border-[rgba(var(--primary-rgb),0.6)] text-[var(--primary)]'
+                      : 'border-[var(--alert)] text-[var(--alert)]'
+                  }`}
+                >
+                  {item.status.toUpperCase()}
+                </span>
+              </div>
+              {item.description && <p className="text-[11px] text-[var(--text-dim)] leading-snug">{item.description}</p>}
+              {(item.provider || item.model) && (
+                <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">
+                  {[item.provider, item.model].filter(Boolean).join(' / ')}
+                </p>
+              )}
+              <div className="flex gap-3 font-mono-tech text-[10px] tracking-widest mt-0.5">
+                {item.status !== 'approved' ? (
+                  <button type="button" className="text-[var(--primary)]" onClick={() => { setItemStatus(item.id, 'approved'); logTerminal(`${item.kind.toUpperCase()} ${item.name.toUpperCase()} APPROVED.`, 'info'); }}>
+                    APPROVE
+                  </button>
+                ) : (
+                  <button type="button" className="text-[var(--text-dim)]" onClick={() => setItemStatus(item.id, 'disabled')}>
+                    DISABLE
+                  </button>
+                )}
+                <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => removeItem(item.id)}>
+                  REMOVE
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <form
+        className="grid grid-cols-1 md:grid-cols-6 gap-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!name.trim()) return;
+          draftItem({
+            kind: tab,
+            name,
+            description,
+            ...(withConnection ? { provider: provider.trim(), model: model.trim(), endpoint: endpoint.trim(), authRef: authRef.trim() } : {}),
+          });
+          logTerminal(`${tab.toUpperCase()} DRAFTED: ${name.trim().toUpperCase()}`, 'info');
+          setName('');
+          setDescription('');
+          setProvider('');
+          setModel('');
+          setEndpoint('');
+          setAuthRef('');
+        }}
+      >
+        <input className={`${field} md:col-span-2`} value={name} onChange={(e) => setName(e.target.value)} placeholder={`new ${tab} name`} />
+        <input className={`${field} md:col-span-3`} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="what it does" />
+        <button type="submit" className="rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)] py-1.5">
+          DRAFT
+        </button>
+        {withConnection && (
+          <>
+            <input className={`${field} md:col-span-1`} value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="provider" />
+            <input className={`${field} md:col-span-2`} value={model} onChange={(e) => setModel(e.target.value)} placeholder="model" />
+            <input className={`${field} md:col-span-2`} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="endpoint" />
+            <input className={`${field} md:col-span-1`} value={authRef} onChange={(e) => setAuthRef(e.target.value)} placeholder="authRef (env name)" />
+          </>
+        )}
+      </form>
+    </div>
+  );
+}

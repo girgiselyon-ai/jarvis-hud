@@ -22,6 +22,25 @@ export interface Project {
 const STORAGE_KEY = 'jarvis.projects.v1';
 const ACTIVE_KEY = 'jarvis.active-project.v1';
 
+export type RegistryKind = 'skill' | 'agent' | 'plugin';
+export type RegistryStatus = 'draft' | 'approved' | 'disabled';
+export interface RegistryItem {
+  id: string;
+  kind: RegistryKind;
+  name: string;
+  description: string;
+  status: RegistryStatus;
+  /** Agents and plugins only: provider-agnostic connection details. authRef names a server-side secret, never the key. */
+  provider?: string;
+  model?: string;
+  endpoint?: string;
+  authRef?: string;
+  createdAt: string;
+  approvedAt?: string;
+}
+const REGISTRY_KEY = 'jarvis.registry.v1';
+let registry: RegistryItem[] = [];
+
 let projects: Project[] = [];
 let activeId: string | null = null;
 const listeners = new Set<() => void>();
@@ -80,7 +99,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId } }),
+      body: JSON.stringify({ data: { projects, activeId, registry } }),
     })
       .then((r) => {
         if (r.status === 503 || r.status === 401) remoteAvailable = false;
@@ -99,8 +118,17 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[] } | null };
     const remote = j.data;
+    if (remote && Array.isArray(remote.registry) && remote.registry.length > 0) {
+      registry = remote.registry;
+      try {
+        window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry));
+      } catch {
+        /* ignore */
+      }
+      emit();
+    }
     if (remote && Array.isArray(remote.projects) && remote.projects.length > 0) {
       projects = remote.projects;
       activeId = projects.some((p) => p.id === remote.activeId) ? (remote.activeId ?? null) : (projects[0]?.id ?? null);
@@ -122,6 +150,7 @@ export async function syncProjects(): Promise<void> {
 function persist(): void {
   pushRemote();
   try {
+    window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry));
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
     window.localStorage.setItem(ACTIVE_KEY, activeId ?? '');
   } catch {
@@ -138,6 +167,8 @@ export function loadProjects(): void {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Project[]) : [];
     projects = Array.isArray(parsed) ? parsed : [];
+    const reg = window.localStorage.getItem(REGISTRY_KEY);
+    registry = reg ? (JSON.parse(reg) as RegistryItem[]) : [];
     const stored = window.localStorage.getItem(ACTIVE_KEY) ?? '';
     activeId = projects.some((project) => project.id === stored) ? stored : (projects[0]?.id ?? null);
   } catch {
@@ -244,11 +275,47 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
 export function useProjects(): { projects: Project[]; active: Project | null } {
   useSyncExternalStore(subscribeProjects, snapshot, snapshot);
   return { projects: listProjects(), active: getActiveProject() };
+}
+
+export function listRegistry(): RegistryItem[] {
+  return registry;
+}
+
+/** New items always start as drafts; only the user approves them. */
+export function draftItem(input: Omit<RegistryItem, 'id' | 'status' | 'createdAt' | 'approvedAt'>): RegistryItem {
+  const item: RegistryItem = {
+    ...input,
+    name: input.name.trim() || `Untitled ${input.kind}`,
+    description: input.description.trim(),
+    id: newId(input.kind.slice(0, 3)),
+    status: 'draft',
+    createdAt: new Date().toISOString(),
+  };
+  registry = [...registry, item];
+  persist();
+  emit();
+  return item;
+}
+
+export function setItemStatus(id: string, status: RegistryStatus): void {
+  registry = registry.map((item) =>
+    item.id === id
+      ? { ...item, status, approvedAt: status === 'approved' ? new Date().toISOString() : item.approvedAt }
+      : item,
+  );
+  persist();
+  emit();
+}
+
+export function removeItem(id: string): void {
+  registry = registry.filter((item) => item.id !== id);
+  persist();
+  emit();
 }
