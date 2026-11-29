@@ -247,7 +247,7 @@ export function bootSequence(): void {
   void fetchServerStatus().then((status) => {
     serverConfigured = status.configured;
     if (status.configured) {
-      logTerminal('GEMINI LINK BOUND: SERVER-SIDE KEY, EPHEMERAL LIVE TOKENS.', 'info');
+      logTerminal('GROQ LINK BOUND: SERVER-SIDE KEY.', 'info');
     } else {
       logTerminal('GROQ CREDENTIALS ABSENT — RUNNING IN SIMULATION. BIND API_KEY TO ENABLE THE VOICE CORE.', 'warn');
     }
