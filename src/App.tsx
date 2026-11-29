@@ -47,12 +47,14 @@ const readTab = (): TabId => {
   return (TABS.find((t) => t.id === h)?.id ?? 'home') as TabId;
 };
 
-const CENTER = new URLSearchParams(window.location.search).get('cosmos') === 'center';
+// Cosmos in the centre is the default; ?layout=classic restores the old arc-reactor panel layout.
+const CENTER = new URLSearchParams(window.location.search).get('layout') !== 'classic';
 
 function Shell() {
   const [tab, setTab] = useState<TabId>(readTab);
   useEffect(() => {
-    document.body.setAttribute('data-theme', 'astral');
+    // The brain selector owns the theme; only set a default if it has not.
+    if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'astral');
     syncThemeColors();
     loadProjects();
     void syncProjects();
