@@ -19,6 +19,30 @@
             --text-dim: rgba(165, 230, 245, 0.55);
             --border-glow: rgba(0, 240, 255, 0.35);
             --scanline-opacity: 0.08;
+            /* 3 / 6 / 9 — the build's base rhythm: spacing steps and beat lengths */
+            --u3: 3px;
+            --u6: 6px;
+            --u9: 9px;
+            --beat-3: 3s;
+            --beat-6: 6s;
+            --beat-9: 9s;
+        }
+
+        /* ASTRAL: cosmic energy — deep indigo void, violet core, gold starlight. */
+        [data-theme="astral"] {
+            --bg-deep: #05030f;
+            --bg-panel: rgba(16, 10, 38, 0.7);
+            --primary: #9d6bff;
+            --primary-rgb: 157, 107, 255;
+            --secondary: #5b6bff;
+            --secondary-rgb: 91, 107, 255;
+            --accent: #f5c542;
+            --accent-rgb: 245, 197, 66;
+            --danger: #ff5a7a;
+            --text-main: #ece6ff;
+            --text-dim: rgba(200, 185, 255, 0.58);
+            --border-glow: rgba(157, 107, 255, 0.42);
+            --scanline-opacity: 0.05;
         }
 
         [data-theme="stealth"] {

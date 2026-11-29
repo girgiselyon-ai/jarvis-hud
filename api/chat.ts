@@ -60,7 +60,7 @@ const functionDeclarations: ToolDeclaration[] = [
       properties: {
         protocol: {
           type: 'STRING' as const,
-          enum: ['mark7', 'stealth', 'combat'],
+          enum: ['astral', 'mark7', 'stealth', 'combat'],
           description: 'Target HUD protocol.',
         },
       },

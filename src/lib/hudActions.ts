@@ -2,6 +2,7 @@ import { getHudState, logTerminal, setHudState, type AlertLevel, type ThemeName 
 import { runtime, syncThemeColors } from './runtime';
 
 const THEME_LABEL: Record<ThemeName, string> = {
+  astral: 'ASTRAL COSMIC FIELD',
   mark7: 'MARK VII STANDARD CYAN',
   stealth: 'STEALTH RECON EMERALD',
   combat: 'TACTICAL COMBAT CRIMSON',

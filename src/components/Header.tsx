@@ -3,6 +3,7 @@ import { useHud } from '../lib/store';
 import type { ThemeName } from '../lib/store';
 
 const THEMES: Array<{ id: ThemeName; label: string }> = [
+  { id: 'astral', label: 'ASTRAL' },
   { id: 'mark7', label: 'MARK VII' },
   { id: 'stealth', label: 'STEALTH' },
   { id: 'combat', label: 'COMBAT' },

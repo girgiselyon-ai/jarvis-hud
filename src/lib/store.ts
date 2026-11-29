@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type TerminalLevel = 'info' | 'warn' | 'alert' | 'jarvis';
-export type ThemeName = 'mark7' | 'stealth' | 'combat';
+export type ThemeName = 'astral' | 'mark7' | 'stealth' | 'combat';
 export type AlertLevel = 'nominal' | 'caution' | 'critical';
 export type MicState = 'DISCONNECTED' | 'INITIALIZING...' | 'LIVE LINK ACTIVE';
 export type AudioMode = 'simulation' | 'live';
@@ -60,7 +60,7 @@ const initialSubsystems: Subsystem[] = [
 ];
 
 const initialState: HudState = {
-  theme: 'mark7',
+  theme: 'astral',
   alertLevel: 'nominal',
   alertReason: '',
   subsystems: initialSubsystems,

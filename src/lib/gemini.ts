@@ -47,10 +47,10 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
   switch (name) {
     case 'set_hud_protocol': {
       const protocol = String(args.protocol ?? '').toLowerCase();
-      if (protocol !== 'mark7' && protocol !== 'stealth' && protocol !== 'combat') {
+      if (!['astral', 'mark7', 'stealth', 'combat'].includes(protocol)) {
         return { status: 'failed', detail: `unknown protocol "${protocol}"` };
       }
-      setHudTheme(protocol as 'mark7' | 'stealth' | 'combat');
+      setHudTheme(protocol as 'astral' | 'mark7' | 'stealth' | 'combat');
       return { status: 'executed', protocol };
     }
     case 'toggle_subsystem': {

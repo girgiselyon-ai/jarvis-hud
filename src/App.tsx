@@ -15,7 +15,7 @@ import { startTelemetry } from './lib/telemetry';
 
 export default function App() {
   useEffect(() => {
-    document.body.setAttribute('data-theme', 'mark7');
+    document.body.setAttribute('data-theme', 'astral');
     syncThemeColors();
     loadProjects();
     startFrameLoop();
