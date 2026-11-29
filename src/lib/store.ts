@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type TerminalLevel = 'info' | 'warn' | 'alert' | 'jarvis';
-export type ThemeName = 'astral' | 'mark7' | 'stealth' | 'combat';
+export type ThemeName = 'astral';
 export type AlertLevel = 'nominal' | 'caution' | 'critical';
 export type MicState = 'DISCONNECTED' | 'INITIALIZING...' | 'LIVE LINK ACTIVE';
 export type AudioMode = 'simulation' | 'live';
@@ -53,7 +53,6 @@ export interface HudState {
 
 const initialSubsystems: Subsystem[] = [
   { id: 'neural', name: 'NEURAL NET', code: 'SYN-01', active: true },
-  { id: 'radar', name: 'SONAR / RADAR', code: 'RDR-04', active: true },
   { id: 'thermal', name: 'THERMAL OPTICS', code: 'OPT-09', active: false },
   { id: 'defense', name: 'DEFENSE GRID', code: 'SHD-07', active: true },
   { id: 'comms', name: 'COMMS UPLINK', code: 'SAT-12', active: true },

@@ -45,33 +45,9 @@
             --scanline-opacity: 0.05;
         }
 
-        [data-theme="stealth"] {
-            --bg-deep: #020a07;
-            --bg-panel: rgba(5, 24, 16, 0.72);
-            --primary: #00ff9d;
-            --primary-rgb: 0, 255, 157;
-            --secondary: #00a86b;
-            --secondary-rgb: 0, 168, 107;
-            --accent: #7cffcb;
-            --accent-rgb: 124, 255, 203;
-            --text-main: #d4ffed;
-            --text-dim: rgba(145, 235, 195, 0.55);
-            --border-glow: rgba(0, 255, 157, 0.35);
-        }
+        
 
-        [data-theme="combat"] {
-            --bg-deep: #0d0306;
-            --bg-panel: rgba(32, 7, 13, 0.74);
-            --primary: #ff2a55;
-            --primary-rgb: 255, 42, 85;
-            --secondary: #ffaa00;
-            --secondary-rgb: 255, 170, 0;
-            --accent: #ffd000;
-            --accent-rgb: 255, 208, 0;
-            --text-main: #ffe3e8;
-            --text-dim: rgba(255, 165, 180, 0.6);
-            --border-glow: rgba(255, 42, 85, 0.42);
-        }
+        
 
         /* ==========================================================================
            2. BASE & HOLOGRAPHIC BACKGROUND LAYERS
@@ -337,3 +313,14 @@
 @media (min-width: 1024px) {
     #root { padding: 1.25rem; }
 }
+
+/* Gateway redesign: no HUD brackets, scan beams or scanlines. */
+.corner-brackets::before, .corner-brackets::after { display: none !important; }
+.scan-beam, .scanlines, .holo-hex-bg, .scan-flash { display: none !important; }
+.hud-panel { border-radius: 18px; }
+@keyframes orbBreath { 0%,100% { transform: scale(1); opacity: .92 } 50% { transform: scale(1.04); opacity: 1 } }
+@keyframes orbitSpin { to { transform: rotate(360deg) } }
+@keyframes flowDash { to { stroke-dashoffset: -24 } }
+.orb-idle { animation: orbBreath 9s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.orb-think { animation: orbBreath 3s ease-in-out infinite; transform-origin: center; transform-box: fill-box; }
+.flow-line { stroke-dasharray: 6 6; animation: flowDash 1.2s linear infinite; }

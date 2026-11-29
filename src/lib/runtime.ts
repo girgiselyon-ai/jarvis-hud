@@ -1,9 +1,3 @@
-export interface RadarContact {
-  angle: number;
-  dist: number;
-  label: string;
-}
-
 export interface HudColors {
   primary: string;
   primaryRgb: string;
@@ -36,20 +30,6 @@ export const runtime = {
     secondary: '#0088ff',
     accent: '#ffaa00',
   } as HudColors,
-  radarContacts: [
-    { angle: 0.8, dist: 0.45, label: 'UAV-01' },
-    { angle: 2.6, dist: 0.72, label: 'SAT-LINK' },
-    { angle: 4.7, dist: 0.34, label: 'DRONE-X' },
-  ] as RadarContact[],
-  /** Extra sweep speed after a tactical scan, decays each frame. */
-  sweepBoost: 0,
-  particles: Array.from({ length: 44 }, (): CoreParticle => ({
-    angle: Math.random() * Math.PI * 2,
-    radiusOffset: 0.65 + Math.random() * 0.55,
-    speed: (0.002 + Math.random() * 0.006) * (Math.random() > 0.5 ? 1 : -1),
-    size: 1 + Math.random() * 2.2,
-    alpha: 0.25 + Math.random() * 0.65,
-  })),
 };
 
 /** Read live CSS theme variables into JS for Canvas rendering. */

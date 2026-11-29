@@ -2,9 +2,9 @@ import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
-import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
+import { beginRun, addStep, endRun } from './activity';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { getActiveProject, getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -110,7 +110,7 @@ function speakText(text: string): void {
 }
 
 export function speakBriefing(customText?: string): void {
-  const defaultReport = `All systems nominal, Sir. Arc reactor output is stable at 98.4 percent. Optical frame rate locked at ${getHudState().fps} frames per second, and perimeter sonar shows zero hostile anomalies. How may I assist you?`;
+  const defaultReport = 'JARVIS is online and ready. Ask me anything, or tell me which project to work on.';
   const textToSpeak = customText ?? defaultReport;
   logTerminal(`J.A.R.V.I.S.: "${textToSpeak}"`, 'jarvis');
   speakText(textToSpeak);
@@ -207,7 +207,10 @@ async function runTextCommand(raw: string): Promise<void> {
     return;
   }
   try {
+    beginRun(raw);
     const past = recentTurns();
+    addStep('Request received', raw.slice(0, 60), 'done');
+    { const ap = getActiveProject(); addStep('Memory recalled', ap ? `${ap.facts.length} facts in ${ap.name}` : 'no active project', 'done'); }
     appendMessage('user', raw);
     let liveId = 0;
     const live = (soFar: string): void => {
@@ -218,6 +221,10 @@ async function runTextCommand(raw: string): Promise<void> {
     const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live);
     let text = first.text;
     let route = first.route;
+    if (route) {
+      addStep(route.mock ? 'Mock brain (no real model called)' : `Route: ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'}`, `${route.model.split('/').pop()}: ${route.reason}`, route.mock ? 'warn' : 'done');
+      if (route.fallback) addStep('Fallback', route.fallback, 'warn');
+    }
 
     if (first.functionCalls.length > 0) {
       const modelParts = first.functionCalls.map((call) => ({
@@ -225,6 +232,7 @@ async function runTextCommand(raw: string): Promise<void> {
       }));
       const responseParts = first.functionCalls.map((call) => {
         const result = executeToolCall(call.name, call.args);
+        addStep(`Tool: ${call.name}`, result.status, result.status === 'executed' ? 'done' : 'warn');
         logTerminal(
           `TOOL EXEC // ${call.name} ${JSON.stringify(call.args)} -> ${result.status.toUpperCase()}`,
           result.status === 'executed' ? 'info' : 'alert',
@@ -247,6 +255,7 @@ async function runTextCommand(raw: string): Promise<void> {
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
+      addStep('Reply composed', `${text.length} chars`, 'done');
       speakText(text);
       const convo = activeConversation();
       if (getAutoTitle() && convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
@@ -260,6 +269,9 @@ async function runTextCommand(raw: string): Promise<void> {
     }
   } catch (err) {
     logTerminal(`TEXT LINK ERROR: ${errorMessage(err)}`, 'alert');
+    addStep('Error', errorMessage(err), 'warn');
+  } finally {
+    endRun();
   }
 }
 
@@ -272,39 +284,13 @@ export function executeCommand(rawCmd: string): void {
     if (fact) {
       logTerminal(`MEMORY WRITTEN: ${fact.text}`, 'info');
     } else {
-      logTerminal('NO ACTIVE PROJECT FOLDER — CREATE ONE FIRST, SIR.', 'warn');
+      logTerminal('NO ACTIVE PROJECT FOLDER — CREATE ONE FIRST.', 'warn');
     }
     return;
   }
 
   if (cmd === 'status') {
-    const state = getHudState();
-    const activeCount = state.subsystems.filter((s) => s.active).length;
-    speakBriefing(
-      `Diagnostics complete. ${activeCount} of ${state.subsystems.length} subsystems online. Render throughput at ${state.fps} FPS.`,
-    );
-    return;
-  }
-  if (cmd === 'scan') {
-    triggerScanEffect();
-    refreshRadarContacts();
-    logTerminal('FULL-SPECTRUM DIAGNOSTIC & PERIMETER SWEEP INITIATED...', 'info');
-    speakBriefing('Executing full-spectrum perimeter scan. Three non-hostile signatures tracked.');
-    return;
-  }
-  if (cmd === 'protocol house party' || cmd === 'house party') {
-    triggerScanEffect();
-    setHudState({ subsystems: getHudState().subsystems.map((sys) => ({ ...sys, active: true })) });
-    logTerminal('PROTOCOL HOUSE PARTY ENGAGED: ALL AUXILIARY SUITS & SUBSYSTEMS ONLINE.', 'warn');
-    speakBriefing('Initiating House Party Protocol, Sir. All auxiliary subsystems and defense grids are now online.');
-    return;
-  }
-  if (cmd === 'alert') {
-    setHudTheme('combat', true);
-    triggerScanEffect();
-    setHudState({ alertLevel: 'critical', alertReason: 'TACTICAL OVERRIDE' });
-    logTerminal('WARNING: HIGH-ALERT TACTICAL OVERRIDE ENGAGED.', 'alert');
-    speakBriefing('Alert status confirmed. Switching HUD to tactical combat configuration.');
+    speakBriefing('JARVIS is online. Open the status panel for agent health and the latest activity.');
     return;
   }
   if (cmd === 'clear') {
@@ -313,8 +299,8 @@ export function executeCommand(rawCmd: string): void {
     return;
   }
   if (cmd === 'help') {
-    logTerminal('LOCAL DIRECTIVES: STATUS | SCAN | PROTOCOL HOUSE PARTY | ALERT | CLEAR | HELP', 'info');
-    logTerminal('ANY OTHER LINE GOES TO J.A.R.V.I.S. — SPEAK OR TYPE NATURALLY, SIR.', 'info');
+    logTerminal('LOCAL DIRECTIVES: STATUS | CLEAR | HELP | REMEMBER <fact>', 'info');
+    logTerminal('ANY OTHER LINE GOES TO JARVIS. SPEAK OR TYPE NATURALLY.', 'info');
     return;
   }
 
@@ -330,8 +316,7 @@ export function executeCommand(rawCmd: string): void {
 }
 
 export function bootSequence(): void {
-  logTerminal('J.A.R.V.I.S. KERNEL v7.4 INITIALIZED.', 'info');
-  logTerminal('BIOMETRIC & HARDWARE TELEMETRY BRIDGES LOCKED.', 'info');
+  logTerminal('JARVIS STARTED.', 'info');
   void fetchServerStatus().then((status) => {
     serverConfigured = status.configured;
     if (status.configured) {
@@ -340,7 +325,7 @@ export function bootSequence(): void {
       logTerminal('GROQ CREDENTIALS ABSENT — RUNNING IN SIMULATION. BIND API_KEY TO ENABLE THE VOICE CORE.', 'warn');
     }
   });
-  logTerminal('READY FOR DIRECTIVES, SIR. CLICK CORE OR TYPE "HELP".', 'jarvis');
+  logTerminal('READY. TYPE A REQUEST OR "HELP".', 'jarvis');
 }
 
 if ('speechSynthesis' in window) {
