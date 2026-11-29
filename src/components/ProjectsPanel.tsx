@@ -15,6 +15,7 @@ import {
   switchProject,
   useProjects,
 } from '../lib/projects';
+import { ProjectDetails } from './ProjectDetails';
 import { logTerminal } from '../lib/store';
 
 export function ProjectsPanel() {
@@ -138,7 +139,7 @@ export function ProjectsPanel() {
                 }}
               >
                 <span className="font-semibold tracking-wider text-[var(--text-main)]">{project.name}</span>
-                <span className="text-[10px] text-[var(--text-dim)]">{project.facts.length} memory entries</span>
+                <span className="text-[10px] text-[var(--text-dim)]">{project.facts.length} memory entries{project.status && project.status !== 'active' ? ` // ${project.status.toUpperCase()}` : ''}</span>
               </button>
               <button
                 type="button"
@@ -154,6 +155,8 @@ export function ProjectsPanel() {
           ))}
         </div>
       )}
+
+      {active && <ProjectDetails project={active} />}
 
       <form
         className="flex gap-1.5"

@@ -1,5 +1,5 @@
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { captureFromBrain, createProject, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
+import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -81,8 +81,25 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       return { status: 'executed', level, reason };
     }
     case 'create_project': {
-      const project = createProject(String(args.name ?? ''), String(args.note ?? ''));
+      const project = createProject(String(args.name ?? ''), String(args.note ?? ''), {
+        contextSummary: args.context ? String(args.context) : undefined,
+        techStack: Array.isArray(args.tech_stack) ? (args.tech_stack as string[]) : undefined,
+        goals: Array.isArray(args.goals) ? (args.goals as string[]) : undefined,
+      });
       logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
+      return { status: 'executed', project: project.name };
+    }
+    case 'update_project': {
+      const ref = args.name ? String(args.name) : (getActiveProject()?.id ?? '');
+      const project = ref ? updateProject(ref, {
+        note: args.note !== undefined ? String(args.note) : undefined,
+        status: args.status as ProjectStatus | undefined,
+        contextSummary: args.context !== undefined ? String(args.context) : undefined,
+        techStack: Array.isArray(args.tech_stack) ? (args.tech_stack as string[]) : undefined,
+        goals: Array.isArray(args.goals) ? (args.goals as string[]) : undefined,
+      }, 'jarvis') : null;
+      if (!project) return { status: 'failed', detail: 'no matching project' };
+      logTerminal(`PROJECT UPDATED: ${project.name.toUpperCase()}`, 'info');
       return { status: 'executed', project: project.name };
     }
     case 'switch_project': {

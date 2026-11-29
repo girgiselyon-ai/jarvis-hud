@@ -106,8 +106,27 @@ const functionDeclarations: ToolDeclaration[] = [
       properties: {
         name: { type: 'STRING' as const, description: 'Short project name.' },
         note: { type: 'STRING' as const, description: 'One line describing the project.' },
+        context: { type: 'STRING' as const, description: 'Short context summary: what it is and where it stands.' },
+        tech_stack: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Technologies used.' },
+        goals: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Goals of the project.' },
       },
       required: ['name'],
+    },
+  },
+  {
+    name: 'update_project',
+    description: 'Update a project description, status, context summary, tech stack or goals. Use when the user says the project changed, paused, or finished.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Project to update; defaults to the active one if empty.' },
+        note: { type: 'STRING' as const },
+        status: { type: 'STRING' as const, description: 'active, paused or archived.' },
+        context: { type: 'STRING' as const },
+        tech_stack: { type: 'ARRAY' as const, items: { type: 'STRING' as const } },
+        goals: { type: 'ARRAY' as const, items: { type: 'STRING' as const } },
+      },
+      required: [],
     },
   },
   {
@@ -323,8 +342,14 @@ function systemPrompt(project: any): string {
   }
   const facts: string[] = Array.isArray(project.facts) ? project.facts.filter((f: any) => typeof f === 'string') : [];
   const note = typeof project.note === 'string' && project.note ? ` Project note: ${project.note}.` : '';
+  const extra = [
+    project.status ? ` Status: ${project.status}.` : '',
+    project.contextSummary ? ` Context: ${project.contextSummary}.` : '',
+    Array.isArray(project.techStack) && project.techStack.length ? ` Tech stack: ${project.techStack.join(', ')}.` : '',
+    Array.isArray(project.goals) && project.goals.length ? ` Goals: ${project.goals.join('; ')}.` : '',
+  ].join('');
   const memory = facts.length > 0 ? ` Known facts: ${facts.join(' | ')}.` : ' Its memory is empty.';
-  return `${SYSTEM_INSTRUCTION} Active project: ${project.name}.${note}${memory} Keep answers scoped to this project.`;
+  return `${SYSTEM_INSTRUCTION} Active project: ${project.name}.${note}${extra}${memory} Keep answers scoped to this project.`;
 }
 
 export default async function handler(req: any, res: any): Promise<void> {

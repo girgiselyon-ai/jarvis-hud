@@ -38,7 +38,14 @@ export interface FactMeta {
   tags?: string[];
 }
 
-export interface Project {
+export type ProjectStatus = 'active' | 'paused' | 'archived';
+export interface ProjectDetails {
+  status?: ProjectStatus;
+  contextSummary?: string;
+  techStack?: string[];
+  goals?: string[];
+}
+export interface Project extends ProjectDetails {
   id: string;
   name: string;
   note: string;
@@ -358,7 +365,7 @@ export function getActiveProject(): Project | null {
   return projects.find((project) => project.id === activeId) ?? null;
 }
 
-export function createProject(name: string, note = ''): Project {
+export function createProject(name: string, note = '', details: ProjectDetails = {}): Project {
   const trimmed = name.trim();
   const project: Project = {
     id: newId('prj'),
@@ -366,12 +373,43 @@ export function createProject(name: string, note = ''): Project {
     note: note.trim(),
     createdAt: new Date().toISOString(),
     facts: [],
+    status: 'active',
+    ...cleanDetails(details),
   };
   projects = [...projects, project];
   activeId = project.id;
   persist();
   emit();
   return project;
+}
+
+function cleanList(v: unknown, max: number): string[] {
+  return Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : [];
+}
+function cleanDetails(d: ProjectDetails): ProjectDetails {
+  const out: ProjectDetails = {};
+  if (d.status === 'active' || d.status === 'paused' || d.status === 'archived') out.status = d.status;
+  if (typeof d.contextSummary === 'string') out.contextSummary = d.contextSummary.trim().slice(0, 600);
+  if (d.techStack) out.techStack = cleanList(d.techStack, 12);
+  if (d.goals) out.goals = cleanList(d.goals, 10);
+  return out;
+}
+
+/** Edits a project's description and details. Logged in the audit trail. */
+export function updateProject(reference: string, patch: ProjectDetails & { name?: string; note?: string }, actor: 'user' | 'jarvis' = 'user'): Project | null {
+  const target = findProject(reference);
+  if (!target) return null;
+  const next: Project = {
+    ...target,
+    ...cleanDetails(patch),
+    ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
+    ...(typeof patch.note === 'string' ? { note: patch.note.trim() } : {}),
+  };
+  projects = projects.map((p) => (p.id === target.id ? next : p));
+  log(actor, 'project.update', next.name);
+  persist();
+  emit();
+  return next;
 }
 
 /** Finds a project by id or by name (case-insensitive). */
@@ -453,14 +491,14 @@ function score(fact: ProjectFact, words: string[]): number {
 const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
-export function projectContext(query = ''): { name: string; note: string; facts: string[] } | null {
+export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[] } | null {
   const project = getActiveProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
   const top = ranked.slice(0, 12);
   for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
-  return { name: project.name, note: project.note, facts: top.map(label) };
+  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals };
 }
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {
