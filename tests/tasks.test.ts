@@ -177,3 +177,27 @@ test('due routines start a task; interval waits out quiet hours, exact-time stil
   assert.equal(db.collection('tasks').rows.length, 1);
   assert.equal((await db.collection('routines').findOne({ _id: a.id })).nextRunAt, '2026-01-11T05:00:00.000Z');
 });
+
+import { cronAuthorized } from '../api/tasks.ts';
+import { advanceTasks } from '../api/_lib/tasks.ts';
+test('cron door: wrong, missing or short secret is rejected; right one passes', () => {
+  const S = 'a'.repeat(40);
+  assert.equal(cronAuthorized(S, S), true);
+  assert.equal(cronAuthorized(`Bearer ${S}`, S), true);
+  assert.equal(cronAuthorized('b'.repeat(40), S), false);
+  assert.equal(cronAuthorized(undefined, S), false);
+  assert.equal(cronAuthorized('', ''), false);
+  assert.equal(cronAuthorized('short', 'short'), false);
+  assert.equal(cronAuthorized(S, undefined), false);
+});
+
+test('scheduler run: due routine starts a task and the task finishes without the HUD', async () => {
+  const db = await setup();
+  const a = (await saveRoutine(db, { name: 'Nightly', goal: 'tidy', schedule: { type: 'daily', at: '09:00' } })) as any;
+  await db.collection('routines').updateOne({ _id: a.id }, { $set: { nextRunAt: new Date(Date.now() - 1000).toISOString() } });
+  const r = await runDue(db);
+  assert.deepEqual(r.started, ['Nightly']);
+  await advanceTasks(db, 20);
+  const t = db.collection('tasks').rows[0];
+  assert.equal(t.status, 'done');
+});

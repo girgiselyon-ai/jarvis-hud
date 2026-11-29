@@ -1,11 +1,42 @@
+import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { deleteAgent, listAgents, saveAgent, setAgentStatus } from './_lib/agents.js';
 import { listRoutines, runDue, saveQuiet, saveRoutine, setRoutine } from './_lib/routines.js';
-import { control, createTask, listTasks, tick } from './_lib/tasks.js';
+import { advanceTasks, control, createTask, listTasks, tick } from './_lib/tasks.js';
+
+/** Constant-time check of the external scheduler's secret. No secret configured means the cron door is shut. */
+export function cronAuthorized(header: unknown, secret: string | undefined): boolean {
+  if (!secret || secret.length < 24) return false;
+  const given = String(header ?? '').replace(/^Bearer\s+/i, '');
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(secret).digest();
+  return crypto.timingSafeEqual(a, b);
+}
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
+  // External scheduler door: one action only (start due routines). Everything else needs a normal session.
+  if (req.headers?.['x-cron-secret'] !== undefined || req.query?.cron !== undefined) {
+    if (!cronAuthorized(req.headers?.['x-cron-secret'], process.env.CRON_SECRET)) {
+      res.status(401).json({ error: 'unauthorized' });
+      return;
+    }
+    try {
+      const db = await getDb();
+      if (!db) {
+        res.status(503).json({ error: 'Store not configured' });
+        return;
+      }
+      const out = await runDue(db);
+      // Also advance any live task a few steps so scheduled routines finish with the HUD closed.
+      res.status(200).json({ ...out, advanced: await advanceTasks(db) });
+    } catch (e: any) {
+      await resetDb();
+      res.status(502).json({ error: 'store unreachable' });
+    }
+    return;
+  }
   if (!(await requireSession(req, res))) return;
   try {
     const db = await getDb();

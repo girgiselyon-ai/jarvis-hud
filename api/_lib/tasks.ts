@@ -178,3 +178,17 @@ export async function listTasks(db: any): Promise<Doc[]> {
   const rows: Doc[] = await db.collection('tasks').find({}).sort({ createdAt: -1 }).limit(30).toArray();
   return rows.map((r) => ({ ...r, id: r._id }));
 }
+
+/** Used by the scheduler door: advance live tasks by a few checkpointed steps (bounded, one task at a time per call). */
+export async function advanceTasks(db: any, maxSteps = 6): Promise<number> {
+  const live: Doc[] = await db.collection('tasks').find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).limit(3).toArray();
+  let n = 0;
+  for (const t of live) {
+    while (n < maxSteps) {
+      const r = await tick(db, t._id);
+      if (r.idle) break;
+      n++;
+    }
+  }
+  return n;
+}
