@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
-import { canon, payloadHash, WHITELIST, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, validateCommand } from '../api/_lib/companion.ts';
+import { deleteArtifact, listArtifacts, saveArtifact, canon, payloadHash, WHITELIST, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, validateCommand } from '../api/_lib/companion.ts';
 
 const approve = async (db: any, id: string) => decideCommand(db, id, true, (await db.collection('dev_commands').findOne({ _id: id })).hash);
 const setup = async () => {
@@ -157,4 +157,20 @@ test('model proposals are capped and flagged, and device output is DLP-checked a
   await pollCommands(db, dev);
   await reportResult(db, dev, q2.id, true, 'a'.repeat(5000));
   assert.equal((await db.collection('dev_commands').findOne({ _id: q2.id })).result.length, 2000);
+});
+
+test('artifacts: only inert types, size and DLP limits, listing hides data, delete works', async () => {
+  const db = fakeDb();
+  assert.equal((await saveArtifact(db, { name: 'x.html', mime: 'text/html', data: '<script>1</script>' })).ok, false);
+  assert.equal((await saveArtifact(db, { name: 'x.svg', mime: 'image/svg+xml', data: 'PHN2Zz4=' })).ok, false);
+  assert.equal((await saveArtifact(db, { name: 'p.png', mime: 'image/png', data: 'not base64!!' })).ok, false);
+  assert.equal((await saveArtifact(db, { name: 'big.txt', mime: 'text/plain', data: 'a'.repeat(800000) })).ok, false);
+  assert.equal((await saveArtifact(db, { name: 'k.txt', mime: 'text/plain', data: 'key ghp_abcdefghijklmnopqrstuvwxyz1234' })).ok, false);
+  const ok: any = await saveArtifact(db, { name: 'note.txt', mime: 'text/plain', data: 'hello' });
+  assert.ok(ok.ok);
+  const list = await listArtifacts(db);
+  assert.equal(list.length, 1);
+  assert.equal((list[0] as any).data, undefined);
+  assert.ok(await deleteArtifact(db, ok.id));
+  assert.equal((await listArtifacts(db)).length, 0);
 });

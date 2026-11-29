@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { openViewer } from './Viewer';
 
 interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
 interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
@@ -20,12 +21,17 @@ const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> =
 };
 const RISK_CLASS = { low: 'text-[var(--primary)]', read: 'text-[var(--accent)]', high: 'text-[#ff2a55] font-bold' } as const;
 
-function Shot({ id }: { id: string }) {
+function Shot({ id, onSave }: { id: string; onSave: () => void }) {
   const [img, setImg] = useState('');
   useEffect(() => {
     void fetch(`/api/companion?image=${encodeURIComponent(id)}`, { headers: authHeaders() }).then((r) => r.json()).then((j) => setImg(j.image ?? ''));
   }, [id]);
-  return img ? <img alt="device screenshot (private, shown to you only)" src={`data:image/jpeg;base64,${img}`} className="max-w-full rounded border border-[rgba(var(--primary-rgb),0.3)]" /> : <span className="text-[var(--text-dim)]">loading image...</span>;
+  return img ? (
+    <div className="flex flex-col gap-1">
+      <img alt="device screenshot (private, shown to you only)" src={`data:image/jpeg;base64,${img}`} className="max-w-full max-h-64 rounded border border-[rgba(var(--primary-rgb),0.3)] cursor-zoom-in" onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: 'image/jpeg', data: img })} />
+      <span className="flex gap-1.5"><button className={btn} onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: 'image/jpeg', data: img })}>VIEW</button><button className={btn} onClick={onSave}>SAVE TO FILES</button></span>
+    </div>
+  ) : <span className="text-[var(--text-dim)]">loading image...</span>;
 }
 
 const input = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
@@ -147,8 +153,9 @@ export function CompanionPanel() {
               </div>
               <pre className="whitespace-pre-wrap break-all bg-black/40 rounded p-1.5 max-h-48 overflow-auto text-[var(--text-main)]">{Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${String(v)}`).join('\n') || '(no arguments)'}</pre>
               <span className="text-[var(--text-dim)]">payload hash {c.hash.slice(0, 16)} . exactly this runs and nothing else{types[c.type]?.risk === 'high' ? ' . HIGH RISK: read all of it before approving' : ''}</span>
+              {c.result && c.status === 'done' && !c.hasImage && <span className="flex gap-1.5"><button className={btn} onClick={() => openViewer({ kind: 'text', name: `${c.type} output`, data: c.result ?? '' })}>VIEW</button><button className={btn} onClick={() => void post({ action: 'artifact_save', fromCommand: c.id })}>SAVE TO FILES</button></span>}
               {c.result && <pre className="whitespace-pre-wrap break-all bg-black/30 rounded p-1.5 max-h-40 overflow-auto text-[var(--text-dim)]">{'device output (untrusted data): '}{c.result}</pre>}
-              {c.hasImage && <Shot id={c.id} />}
+              {c.hasImage && <Shot id={c.id} onSave={() => void post({ action: 'artifact_save', fromCommand: c.id })} />}
             </div>
           ))}
         </div>

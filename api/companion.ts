@@ -1,6 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
+import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -38,6 +38,23 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json(await createPairCode(db));
         return;
       }
+      if (a === 'artifact_save') {
+        let input: any = { name: b.name, mime: b.mime, data: b.data, source: 'upload' };
+        if (b.fromCommand) {
+          const c: any = await db.collection('dev_commands').findOne({ _id: String(b.fromCommand) });
+          if (!c || (c.status !== 'done')) { res.status(400).json({ error: 'that command has no saved output' }); return; }
+          input = c.image ? { name: `${c.type}-${c.id ?? c._id}.jpg`, mime: 'image/jpeg', data: c.image, source: 'device' } : { name: `${c.type}-${c._id}.txt`, mime: 'text/plain', data: c.result ?? '', source: 'device' };
+        }
+        const r = await saveArtifact(db, input);
+        if (!r.ok) { res.status(400).json({ error: r.error }); return; }
+        res.status(200).json({ ok: true, id: r.id, artifacts: await listArtifacts(db) });
+        return;
+      }
+      if (a === 'artifact_delete') {
+        if (!(await deleteArtifact(db, String(b.id ?? '')))) { res.status(400).json({ error: 'unknown file' }); return; }
+        res.status(200).json({ ok: true, artifacts: await listArtifacts(db) });
+        return;
+      }
       if (a === 'queue') {
         const r = await queueCommand(db, String(b.deviceId ?? ''), b.type, b.args, b.source === 'model' ? 'model' : 'user');
         if (!r.ok) { res.status(400).json({ error: r.error }); return; }
@@ -50,6 +67,13 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+    } else if (req.method === 'GET' && req.query?.artifacts) {
+      res.status(200).json({ artifacts: await listArtifacts(db) });
+      return;
+    } else if (req.method === 'GET' && req.query?.artifact) {
+      const x: any = await db.collection('artifacts').findOne({ _id: String(req.query.artifact) });
+      res.status(x ? 200 : 404).json(x ? { id: x._id, name: x.name, kind: x.kind, mime: x.mime, data: x.data } : { error: 'unknown file' });
+      return;
     } else if (req.method === 'GET' && req.query?.image) {
       const c: any = await db.collection('dev_commands').findOne({ _id: String(req.query.image) });
       res.status(200).json({ image: c?.image ?? null });

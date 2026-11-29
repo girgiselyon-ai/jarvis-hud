@@ -234,3 +234,43 @@ export async function reportResult(db: any, dev: Doc, id: string, ok: boolean, r
   await audit(db, ok ? 'device_command_done' : 'device_command_failed', id, c.type);
   return true;
 }
+
+// ---- Files / viewer artifacts: things the user chose to keep. Shown as inert pixels or plain text, never executed. ----
+export const ARTIFACT_MIMES: Record<string, 'image' | 'text'> = {
+  'image/png': 'image', 'image/jpeg': 'image', 'image/webp': 'image', 'image/gif': 'image',
+  'text/plain': 'text', 'text/markdown': 'text', 'application/json': 'text', 'text/csv': 'text',
+};
+export const MAX_ARTIFACT = 700_000;
+const MAX_ARTIFACTS = 50;
+
+export async function saveArtifact(db: any, input: { name: unknown; mime: unknown; data: unknown; source?: string }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const mime = String(input.mime ?? '');
+  const kind = ARTIFACT_MIMES[mime];
+  if (!kind) return { ok: false, error: 'type not supported (png, jpeg, webp, gif, plain text, markdown, json, csv)' };
+  const name = String(input.name ?? 'file').replace(/[^\w .()-]/g, '').slice(0, 60) || 'file';
+  const data = String(input.data ?? '');
+  if (!data || data.length > MAX_ARTIFACT) return { ok: false, error: `empty or over ${Math.round(MAX_ARTIFACT / 1000)} KB` };
+  if (kind === 'image') {
+    if (!/^[A-Za-z0-9+/=]+$/.test(data)) return { ok: false, error: 'image data must be base64' };
+  } else {
+    const f = dlp(data);
+    if (!f.clean) return { ok: false, error: `blocked by DLP (${f.findings.join(', ')})` };
+  }
+  if ((await db.collection('artifacts').find({}).toArray()).length >= MAX_ARTIFACTS) return { ok: false, error: 'file limit reached (50), delete some first' };
+  const id = 'art-' + crypto.randomBytes(6).toString('hex');
+  await db.collection('artifacts').insertOne({ _id: id, name, kind, mime, data, size: data.length, source: input.source ?? 'upload', createdAt: new Date().toISOString() });
+  await audit(db, 'artifact_saved', id, `${kind} ${name} (${data.length} B, ${input.source ?? 'upload'})`);
+  return { ok: true, id };
+}
+
+export async function listArtifacts(db: any): Promise<Doc[]> {
+  return (await db.collection('artifacts').find({}).sort({ createdAt: -1 }).toArray()).map((a: Doc) => ({ id: a._id, name: a.name, kind: a.kind, mime: a.mime, size: a.size, source: a.source, createdAt: a.createdAt }));
+}
+
+export async function deleteArtifact(db: any, id: string): Promise<boolean> {
+  const a: Doc | null = await db.collection('artifacts').findOne({ _id: id });
+  if (!a) return false;
+  await db.collection('artifacts').deleteOne({ _id: id });
+  await audit(db, 'artifact_deleted', id, a.name);
+  return true;
+}

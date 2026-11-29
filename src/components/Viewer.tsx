@@ -1,0 +1,37 @@
+import { useEffect, useState } from 'react';
+
+export interface ViewItem { kind: 'image' | 'text'; name: string; mime?: string; data: string }
+export const openViewer = (item: ViewItem): void => {
+  window.dispatchEvent(new CustomEvent('jarvis:view', { detail: item }));
+};
+
+/** Glass viewer. Images are drawn as inert pixels, text as plain text. Nothing here is ever run or parsed as HTML. */
+export function Viewer() {
+  const [item, setItem] = useState<ViewItem | null>(null);
+  useEffect(() => {
+    const on = (e: Event) => setItem((e as CustomEvent<ViewItem>).detail);
+    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') setItem(null); };
+    window.addEventListener('jarvis:view', on);
+    window.addEventListener('keydown', key);
+    return () => { window.removeEventListener('jarvis:view', on); window.removeEventListener('keydown', key); };
+  }, []);
+  if (!item) return null;
+  return (
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/55" onClick={() => setItem(null)} role="dialog" aria-label={`Viewer: ${item.name}`}>
+      <div className="glass-card w-[min(900px,96vw)] max-h-[88vh] flex flex-col gap-2 overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between gap-2 font-mono-tech text-[11px]">
+          <span className="font-orbitron tracking-widest text-[var(--primary)] truncate">VIEWER . {item.name}</span>
+          <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => setItem(null)}>CLOSE</button>
+        </div>
+        <div className="overflow-auto flex-1 min-h-[120px]">
+          {item.kind === 'image' ? (
+            <img alt={item.name} src={`data:${item.mime ?? 'image/png'};base64,${item.data}`} className="max-w-full mx-auto rounded" />
+          ) : (
+            <pre className="whitespace-pre-wrap break-words font-mono-tech text-[12px] text-[var(--text-main)] bg-black/40 rounded p-2">{item.data}</pre>
+          )}
+        </div>
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">view only . nothing in this file is executed . Esc closes</div>
+      </div>
+    </div>
+  );
+}

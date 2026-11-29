@@ -25,6 +25,8 @@ import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { CompanionPanel } from './components/CompanionPanel';
+import { FilesPanel } from './components/FilesPanel';
+import { Viewer } from './components/Viewer';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
@@ -39,6 +41,7 @@ const TABS = [
   { id: 'agents', label: 'AGENTS & SKILLS' },
   { id: 'providers', label: 'PROVIDERS' },
   { id: 'companion', label: 'COMPANION' },
+  { id: 'files', label: 'FILES' },
   { id: 'activity', label: 'ACTIVITY' },
   { id: 'settings', label: 'SETTINGS' },
 ] as const;
@@ -168,9 +171,11 @@ function Shell() {
           </>
         )}
         {tab === 'companion' && <CompanionPanel />}
+        {tab === 'files' && <FilesPanel />}
         {tab === 'activity' && <ActivityPanel />}
         {tab === 'settings' && <SettingsPanel />}
       </main>
+      <Viewer />
       <ConfirmBanner />
       {tab !== 'home' && <CommandConsole />}
     </>
