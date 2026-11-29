@@ -34,6 +34,7 @@ const PROVIDER_DEFAULT = {
   maxSensitivityAllowed: 'internal',
   privacyPolicyAccepted: false,
   pricingKnown: false,
+  mode: 'real' as string,
 };
 
 function masterKey(): Buffer | null {
@@ -103,7 +104,7 @@ async function overview(db: any): Promise<Doc> {
       id: p.id, name: p.name, category: p.category, docs: p.docs,
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
       policy: pol,
-      state: !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+      state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
@@ -166,13 +167,14 @@ export default async function handler(req: any, res: any): Promise<void> {
           maxSensitivityAllowed: SENS.includes(String(b.maxSensitivityAllowed)) ? String(b.maxSensitivityAllowed) : 'internal',
           privacyPolicyAccepted: b.privacyPolicyAccepted === true,
           pricingKnown: b.pricingKnown === true,
+          mode: b.mode === 'mock' ? 'mock' : 'real',
         };
-        if (patch.enabled && !(await creds.findOne({ _id: provider }))) {
+        if (patch.enabled && patch.mode !== 'mock' && !(await creds.findOne({ _id: provider }))) {
           res.status(400).json({ error: 'Add a credential before enabling this provider' });
           return;
         }
         await policies.updateOne({ _id: provider }, { $set: patch }, { upsert: true });
-        await audit(db, patch.enabled ? 'provider_enabled' : 'provider_disabled', provider, `limits d${patch.dailySpendLimitUsd}/m${patch.monthlySpendLimitUsd}`);
+        await audit(db, patch.enabled ? 'provider_enabled' : 'provider_disabled', provider, `${patch.mode === 'mock' ? 'MOCK ' : ''}limits d${patch.dailySpendLimitUsd}/m${patch.monthlySpendLimitUsd}`);
       } else if (action === 'set_credential') {
         const key = masterKey();
         if (!key) {

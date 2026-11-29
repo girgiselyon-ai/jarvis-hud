@@ -10,6 +10,7 @@ interface Policy {
   maxSensitivityAllowed: string;
   privacyPolicyAccepted: boolean;
   pricingKnown: boolean;
+  mode: string;
 }
 interface Provider {
   id: string;
@@ -117,6 +118,7 @@ export function NetworkPanel() {
             <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); setModels(p.policy.allowedModels.join(', ')); }}>
               <span className="text-[var(--text-main)] tracking-wider">{p.name}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
+                {p.policy.mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
                 <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : 'NO KEY'}</span>
                 <span className={chip(p.credential?.status === 'verified')}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
                 <span className={chip(p.policy.enabled)}>{p.policy.enabled ? 'ON' : 'OFF'}</span>
@@ -148,6 +150,7 @@ export function NetworkPanel() {
                 <div className="flex flex-wrap gap-4 text-[11px] text-[var(--text-main)]">
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.privacyPolicyAccepted} onChange={(e) => saveProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.allowAutomaticRouting} onChange={(e) => saveProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
+                  <label className="flex items-center gap-1.5 text-[var(--alert)]"><input type="checkbox" checked={p.policy.mode === 'mock'} onChange={(e) => saveProvider(p, { mode: e.target.checked ? 'mock' : 'real' })} />MOCK mode (simulated replies, no key, no spend)</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={p.policy.enabled} onChange={(e) => saveProvider(p, { enabled: e.target.checked })} />enabled</label>
                 </div>
               </div>
