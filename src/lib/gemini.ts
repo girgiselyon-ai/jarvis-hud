@@ -1,5 +1,5 @@
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { createProject, draftItem, listProjects, proposeFact, switchProject } from './projects';
+import { captureFromBrain, createProject, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -92,10 +92,32 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       return { status: 'executed', project: project.name, fact: `${project.facts.length} memory entries` };
     }
     case 'remember_fact': {
-      const proposal = proposeFact(String(args.text ?? ''), args.project ? String(args.project) : undefined);
-      if (!proposal) return { status: 'failed', detail: 'no project selected or empty fact' };
-      logTerminal(`MEMORY PROPOSED (AWAITING YOUR APPROVAL): ${proposal.text}`, 'info');
-      return { status: 'executed', fact: proposal.text, detail: 'proposed only; saved after the user approves it in the Projects panel' };
+      const meta = {
+        category: args.category as MemoryCategory | undefined,
+        importance: args.importance as number | undefined,
+        tags: Array.isArray(args.tags) ? (args.tags as string[]) : undefined,
+      };
+      const r = captureFromBrain(String(args.text ?? ''), args.project ? String(args.project) : undefined, meta);
+      if (r.outcome === 'refused') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to add it in the Memory panel' };
+      if (r.outcome === 'failed') return { status: 'failed', detail: 'no project selected or empty fact' };
+      logTerminal(r.outcome === 'saved' ? `MEMORY SAVED: ${r.text}` : `MEMORY PROPOSED (AWAITING YOUR APPROVAL): ${r.text}`, 'info');
+      return { status: 'executed', fact: r.text, detail: r.outcome === 'saved' ? 'saved and undoable' : 'proposed only; saved after the user approves it' };
+    }
+    case 'search_memory': {
+      const results = searchMemory(String(args.query ?? ''));
+      return { status: 'executed', detail: `${results.length} found: ` + (results.map((x) => `[${x.id}] (${x.project}${x.category ? `/${x.category}` : ''}) ${x.text}`).join(' | ') || 'nothing') };
+    }
+    case 'update_memory': {
+      const r = updateFromBrain(String(args.match ?? ''), {
+        text: args.text ? String(args.text) : undefined,
+        category: args.category as MemoryCategory | undefined,
+        importance: args.importance as number | undefined,
+        tags: Array.isArray(args.tags) ? (args.tags as string[]) : undefined,
+      });
+      if (r.outcome === 'refused') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to edit it in the Memory panel' };
+      if (r.outcome === 'failed') return { status: 'failed', detail: 'no memory entry matched' };
+      logTerminal(r.outcome === 'saved' ? `MEMORY UPDATED: ${r.text}` : `MEMORY EDIT PROPOSED: ${r.text}`, 'info');
+      return { status: 'executed', detail: r.outcome === 'saved' ? 'updated and undoable' : 'edit proposed; applied after the user approves it' };
     }
     case 'list_projects': {
       const names = listProjects().map((project) => `${project.name} (${project.facts.length})`);

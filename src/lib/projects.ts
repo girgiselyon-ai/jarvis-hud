@@ -5,10 +5,37 @@
  */
 import { useSyncExternalStore } from 'react';
 
+export type MemoryCategory =
+  | 'personal_context'
+  | 'preferences'
+  | 'projects'
+  | 'technical_decisions'
+  | 'tasks_goals'
+  | 'conversation_summaries';
+export const MEMORY_CATEGORIES: ReadonlyArray<{ id: MemoryCategory; label: string }> = [
+  { id: 'personal_context', label: 'Personal' },
+  { id: 'preferences', label: 'Preferences' },
+  { id: 'projects', label: 'Projects' },
+  { id: 'technical_decisions', label: 'Technical' },
+  { id: 'tasks_goals', label: 'Tasks' },
+  { id: 'conversation_summaries', label: 'Summaries' },
+];
+export type CaptureMode = 'automatic' | 'approval_required' | 'manual_only';
+export type FactSource = 'user' | 'jarvis_approved' | 'jarvis_auto';
+
 export interface ProjectFact {
   id: string;
   text: string;
   at: string;
+  category?: MemoryCategory;
+  importance?: number;
+  tags?: string[];
+  source?: FactSource;
+}
+export interface FactMeta {
+  category?: MemoryCategory;
+  importance?: number;
+  tags?: string[];
 }
 
 export interface Project {
@@ -47,6 +74,11 @@ export interface MemoryProposal {
   projectName: string;
   text: string;
   at: string;
+  category?: MemoryCategory;
+  importance?: number;
+  tags?: string[];
+  /** When set, approving edits this existing fact instead of adding a new one. */
+  updateId?: string;
 }
 export interface AuditEntry {
   id: string;
@@ -56,13 +88,14 @@ export interface AuditEntry {
   detail: string;
 }
 interface UndoStep {
-  kind: 'added' | 'removed';
+  kind: 'added' | 'removed' | 'edited';
   projectId: string;
   fact: ProjectFact;
   label: string;
 }
 const MEM_KEY = 'jarvis.memctl.v1';
 let proposals: MemoryProposal[] = [];
+let captureMode: CaptureMode = 'approval_required';
 let audit: AuditEntry[] = [];
 let undoStack: UndoStep[] = [];
 
@@ -198,7 +231,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId } }),
+      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId, captureMode } }),
     })
       .then((r) => {
         if (r.status === 401) {
@@ -221,8 +254,13 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode } | null };
     const remote = j.data;
+    if (remote && (remote.captureMode === 'automatic' || remote.captureMode === 'approval_required' || remote.captureMode === 'manual_only')) {
+      captureMode = remote.captureMode;
+      saveMemCtl();
+      emit();
+    }
     if (remote && Array.isArray(remote.convos)) {
       convos = remote.convos;
       activeConvoId = convos.some((c) => c.id === remote.activeConvoId) ? (remote.activeConvoId ?? null) : (convos[0]?.id ?? null);
@@ -264,7 +302,7 @@ export async function syncProjects(): Promise<void> {
 
 function saveMemCtl(): void {
   try {
-    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId }));
+    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId, captureMode }));
   } catch {
     /* ignore */
   }
@@ -296,7 +334,8 @@ export function loadProjects(): void {
       const parsedMc = JSON.parse(mc) as { proposals?: MemoryProposal[]; audit?: AuditEntry[] };
       proposals = Array.isArray(parsedMc.proposals) ? parsedMc.proposals : [];
       audit = Array.isArray(parsedMc.audit) ? parsedMc.audit : [];
-      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null };
+      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode };
+      if (pc.captureMode === 'automatic' || pc.captureMode === 'approval_required' || pc.captureMode === 'manual_only') captureMode = pc.captureMode;
       convos = Array.isArray(pc.convos) ? pc.convos : [];
       activeConvoId = convos.some((c) => c.id === pc.activeConvoId) ? (pc.activeConvoId ?? null) : (convos[0]?.id ?? null);
     }
@@ -356,16 +395,16 @@ export function switchProject(reference: string): Project | null {
   return project;
 }
 
-export function rememberFact(text: string, reference?: string): ProjectFact | null {
+export function rememberFact(text: string, reference?: string, meta: FactMeta = {}, source: FactSource = 'user'): ProjectFact | null {
   const target = reference ? findProject(reference) : getActiveProject();
   const trimmed = text.trim();
   if (!target || !trimmed) return null;
-  const fact: ProjectFact = { id: newId('fact'), text: trimmed, at: new Date().toISOString() };
+  const fact: ProjectFact = { id: newId('fact'), text: trimmed, at: new Date().toISOString(), ...cleanMeta(meta), source };
   projects = projects.map((project) =>
     project.id === target.id ? { ...project, facts: [...project.facts, fact] } : project,
   );
   undoStack = [...undoStack, { kind: 'added' as const, projectId: target.id, fact, label: fact.text }].slice(-20);
-  log('user', 'memory.add', `${target.name}: ${fact.text}`);
+  log(source === 'user' ? 'user' : 'jarvis', 'memory.add', `${target.name}: ${fact.text}`);
   persist();
   emit();
   return fact;
@@ -400,11 +439,113 @@ export function deleteProject(reference: string): boolean {
   return true;
 }
 
-/** What the brain is told about the current project on every turn. */
-export function projectContext(): { name: string; note: string; facts: string[] } | null {
+const STOP = new Set(['the', 'a', 'an', 'is', 'are', 'to', 'of', 'and', 'or', 'for', 'in', 'on', 'it', 'my', 'me', 'i', 'you', 'what', 'how', 'do', 'does', 'that', 'this', 'with']);
+function terms(q: string): string[] {
+  return q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 1 && !STOP.has(w));
+}
+function score(fact: ProjectFact, words: string[]): number {
+  const hay = `${fact.text} ${(fact.tags ?? []).join(' ')} ${fact.category ?? ''}`.toLowerCase();
+  let hits = 0;
+  for (const w of words) if (hay.includes(w)) hits += 1;
+  const age = (Date.now() - Date.parse(fact.at)) / 86_400_000;
+  return hits * 3 + (fact.importance ?? 3) + Math.max(0, 1 - age / 60);
+}
+const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
+
+/** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
+export function projectContext(query = ''): { name: string; note: string; facts: string[] } | null {
   const project = getActiveProject();
   if (!project) return null;
-  return { name: project.name, note: project.note, facts: project.facts.map((fact) => fact.text) };
+  const words = terms(query);
+  const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
+  const top = ranked.slice(0, 12);
+  for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
+  return { name: project.name, note: project.note, facts: top.map(label) };
+}
+
+export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {
+  const words = terms(query);
+  const all = projects.flatMap((p) => p.facts.map((f) => ({ p, f })));
+  const matched = words.length === 0 ? all : all.filter(({ f }) => words.some((w) => `${f.text} ${(f.tags ?? []).join(' ')} ${f.category ?? ''}`.toLowerCase().includes(w)));
+  return matched
+    .sort((a, b) => score(b.f, words) - score(a.f, words))
+    .slice(0, limit)
+    .map(({ p, f }) => ({ id: f.id, project: p.name, text: f.text, category: f.category, importance: f.importance, tags: f.tags }));
+}
+
+export function listAllFacts(): Array<{ project: Project; fact: ProjectFact }> {
+  return projects.flatMap((project) => project.facts.map((fact) => ({ project, fact })));
+}
+
+function cleanMeta(m: FactMeta): FactMeta {
+  const out: FactMeta = {};
+  if (m.category && MEMORY_CATEGORIES.some((c) => c.id === m.category)) out.category = m.category;
+  const imp = Number(m.importance);
+  if (Number.isFinite(imp) && imp >= 1) out.importance = Math.min(5, Math.round(imp));
+  if (Array.isArray(m.tags)) out.tags = m.tags.map((t) => String(t).trim().toLowerCase()).filter(Boolean).slice(0, 8);
+  return out;
+}
+
+export function getCaptureMode(): CaptureMode {
+  return captureMode;
+}
+export function setCaptureMode(mode: CaptureMode): void {
+  captureMode = mode;
+  log('user', 'memory.mode', mode);
+  saveMemCtl();
+  persist();
+  emit();
+}
+
+/** Edits a fact directly (user action from the Memory panel). Undoable. */
+export function editFact(id: string, patch: FactMeta & { text?: string }): boolean {
+  const owner = projects.find((p) => p.facts.some((f) => f.id === id));
+  const prior = owner?.facts.find((f) => f.id === id);
+  if (!owner || !prior) return false;
+  const next: ProjectFact = { ...prior, ...cleanMeta(patch), text: patch.text?.trim() || prior.text };
+  projects = projects.map((p) => (p.id === owner.id ? { ...p, facts: p.facts.map((f) => (f.id === id ? next : f)) } : p));
+  undoStack = [...undoStack, { kind: 'edited' as const, projectId: owner.id, fact: prior, label: prior.text }].slice(-20);
+  log('user', 'memory.edit', `${owner.name}: ${next.text}`);
+  persist();
+  emit();
+  return true;
+}
+
+/** Deletes a fact from any project (Memory panel). Undoable. */
+export function deleteFactById(id: string): boolean {
+  const owner = projects.find((p) => p.facts.some((f) => f.id === id));
+  const removed = owner?.facts.find((f) => f.id === id);
+  if (!owner || !removed) return false;
+  undoStack = [...undoStack, { kind: 'removed' as const, projectId: owner.id, fact: removed, label: removed.text }].slice(-20);
+  projects = projects.map((p) => (p.id === owner.id ? { ...p, facts: p.facts.filter((f) => f.id !== id) } : p));
+  log('user', 'memory.remove', `${owner.name}: ${removed.text}`);
+  persist();
+  emit();
+  return true;
+}
+
+/** Brain-initiated write. Obeys the capture mode. */
+export function captureFromBrain(text: string, reference: string | undefined, meta: FactMeta): { outcome: 'saved' | 'proposed' | 'refused' | 'failed'; text?: string } {
+  if (captureMode === 'manual_only') return { outcome: 'refused' };
+  if (captureMode === 'automatic') {
+    const fact = rememberFact(text, reference, meta, 'jarvis_auto');
+    return fact ? { outcome: 'saved', text: fact.text } : { outcome: 'failed' };
+  }
+  const proposal = proposeFact(text, reference, meta);
+  return proposal ? { outcome: 'proposed', text: proposal.text } : { outcome: 'failed' };
+}
+
+/** Brain-initiated edit of an existing fact, found by id or text snippet. Obeys the capture mode. */
+export function updateFromBrain(match: string, patch: FactMeta & { text?: string }): { outcome: 'saved' | 'proposed' | 'refused' | 'failed'; text?: string } {
+  if (captureMode === 'manual_only') return { outcome: 'refused' };
+  const m = match.trim().toLowerCase();
+  const hit = listAllFacts().find(({ fact }) => fact.id === match || fact.text.toLowerCase().includes(m));
+  if (!hit || !m) return { outcome: 'failed' };
+  if (captureMode === 'automatic') {
+    return editFact(hit.fact.id, patch) ? { outcome: 'saved', text: patch.text ?? hit.fact.text } : { outcome: 'failed' };
+  }
+  const prop = proposeFact(patch.text ?? hit.fact.text, hit.project.id, { category: patch.category ?? hit.fact.category, importance: patch.importance ?? hit.fact.importance, tags: patch.tags ?? hit.fact.tags }, hit.fact.id);
+  return prop ? { outcome: 'proposed', text: prop.text } : { outcome: 'failed' };
 }
 
 export function subscribeProjects(listener: () => void): () => void {
@@ -471,7 +612,7 @@ export function canUndo(): string | null {
 }
 
 /** JARVIS never writes memory directly: it proposes, and the user approves. */
-export function proposeFact(text: string, reference?: string): MemoryProposal | null {
+export function proposeFact(text: string, reference?: string, meta: FactMeta = {}, updateId?: string): MemoryProposal | null {
   const target = reference ? findProject(reference) : getActiveProject();
   const trimmed = text.trim();
   if (!target || !trimmed) return null;
@@ -481,6 +622,8 @@ export function proposeFact(text: string, reference?: string): MemoryProposal | 
     projectName: target.name,
     text: trimmed,
     at: new Date().toISOString(),
+    ...cleanMeta(meta),
+    ...(updateId ? { updateId } : {}),
   };
   proposals = [...proposals, proposal];
   log('jarvis', 'memory.propose', `${target.name}: ${trimmed}`);
@@ -500,7 +643,21 @@ export function approveProposal(id: string): boolean {
     emit();
     return false;
   }
-  const fact: ProjectFact = { id: newId('fact'), text: proposal.text, at: new Date().toISOString() };
+  if (proposal.updateId) {
+    const prior = target.facts.find((f) => f.id === proposal.updateId);
+    if (prior) {
+      const next: ProjectFact = { ...prior, text: proposal.text, ...cleanMeta(proposal) };
+      projects = projects.map((project) =>
+        project.id === target.id ? { ...project, facts: project.facts.map((f) => (f.id === prior.id ? next : f)) } : project,
+      );
+      undoStack = [...undoStack, { kind: 'edited' as const, projectId: target.id, fact: prior, label: prior.text }].slice(-20);
+      log('user', 'memory.approve.update', `${target.name}: ${next.text}`);
+      persist();
+      emit();
+      return true;
+    }
+  }
+  const fact: ProjectFact = { id: newId('fact'), text: proposal.text, at: new Date().toISOString(), ...cleanMeta(proposal), source: 'jarvis_approved' };
   projects = projects.map((project) =>
     project.id === target.id ? { ...project, facts: [...project.facts, fact] } : project,
   );
@@ -526,11 +683,12 @@ export function undoLast(): boolean {
   undoStack = undoStack.slice(0, -1);
   projects = projects.map((project) => {
     if (project.id !== step.projectId) return project;
+    if (step.kind === 'edited') return { ...project, facts: project.facts.map((fact) => (fact.id === step.fact.id ? step.fact : fact)) };
     return step.kind === 'added'
       ? { ...project, facts: project.facts.filter((fact) => fact.id !== step.fact.id) }
       : { ...project, facts: [...project.facts, step.fact] };
   });
-  log('user', 'memory.undo', `${step.kind === 'added' ? 'removed' : 'restored'}: ${step.label}`);
+  log('user', 'memory.undo', `${step.kind === 'added' ? 'removed' : step.kind === 'edited' ? 'reverted edit' : 'restored'}: ${step.label}`);
   persist();
   emit();
   return true;

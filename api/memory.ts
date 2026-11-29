@@ -11,6 +11,7 @@ interface Data {
   audit?: Doc[];
   convos?: Doc[];
   activeConvoId?: string | null;
+  captureMode?: string;
 }
 
 async function replaceAll(db: Db, name: string, docs: Doc[]): Promise<void> {
@@ -29,7 +30,7 @@ async function save(db: Db, data: Data): Promise<void> {
   const projects = Array.isArray(data.projects) ? data.projects : [];
   const memories: Doc[] = [];
   const projectDocs = projects.map((p) => {
-    for (const f of p.facts ?? []) memories.push({ id: f.id, projectId: p.id, text: f.text, at: f.at });
+    for (const f of p.facts ?? []) memories.push({ ...f, projectId: p.id });
     const { facts: _facts, ...rest } = p;
     return rest;
   });
@@ -42,7 +43,7 @@ async function save(db: Db, data: Data): Promise<void> {
     replaceAll(db, 'registry', Array.isArray(data.registry) ? data.registry : []),
     db.collection<any>('settings').updateOne(
       { _id: 'main' as any },
-      { $set: { activeId: data.activeId ?? null, activeConvoId: data.activeConvoId ?? null, updatedAt: new Date().toISOString() } },
+      { $set: { activeId: data.activeId ?? null, activeConvoId: data.activeConvoId ?? null, captureMode: data.captureMode ?? 'approval_required', updatedAt: new Date().toISOString() } },
       { upsert: true },
     ),
   ]);
@@ -68,7 +69,8 @@ async function load(db: Db): Promise<{ data: Data | null; updatedAt: string | nu
   const factsBy = new Map<string, Doc[]>();
   for (const m of memories.sort((a, b) => byOrder(b, a, 'at'))) {
     const list = factsBy.get(m.projectId) ?? [];
-    list.push({ id: m.id, text: m.text, at: m.at });
+    const { projectId: _pid, ...fact } = strip(m);
+    list.push(fact);
     factsBy.set(m.projectId, list);
   }
   const data: Data = {
@@ -79,6 +81,7 @@ async function load(db: Db): Promise<{ data: Data | null; updatedAt: string | nu
     audit: audit.sort((a, b) => byOrder(a, b, 'at')).map(strip),
     convos: convos.sort((a, b) => byOrder(a, b, 'updatedAt')).map(strip),
     activeConvoId: settings.activeConvoId ?? null,
+    captureMode: settings.captureMode ?? 'approval_required',
   };
   return { data, updatedAt: settings.updatedAt ?? null };
 }

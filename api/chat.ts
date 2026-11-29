@@ -122,14 +122,41 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'remember_fact',
     description:
-      'Propose one durable fact for the active project memory. It is only saved after the user approves it. Use when the user asks you to remember something.',
+      'Store one durable fact in the active project memory. Depending on the capture mode it is saved directly, held as a proposal for the user to approve, or refused when memory is manual-only. Use when the user asks you to remember something, or when they state a lasting preference or decision.',
     parameters: {
       type: 'OBJECT' as const,
       properties: {
         text: { type: 'STRING' as const, description: 'The fact, in one sentence.' },
         project: { type: 'STRING' as const, description: 'Optional project name; defaults to the active one.' },
+        category: { type: 'STRING' as const, description: 'One of: personal_context, preferences, projects, technical_decisions, tasks_goals, conversation_summaries.' },
+        importance: { type: 'NUMBER' as const, description: '1 (minor) to 5 (critical). Default 3.' },
+        tags: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Up to 5 short lowercase tags.' },
       },
       required: ['text'],
+    },
+  },
+  {
+    name: 'search_memory',
+    description: 'Search saved memory across all projects by keywords. Use before saying you do not know something the user may have told you.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: { query: { type: 'STRING' as const, description: 'Keywords to look for.' } },
+      required: ['query'],
+    },
+  },
+  {
+    name: 'update_memory',
+    description: 'Change an existing memory entry, found by id or by a snippet of its text. Obeys the capture mode like remember_fact.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        match: { type: 'STRING' as const, description: 'Entry id or a distinctive snippet of its current text.' },
+        text: { type: 'STRING' as const, description: 'New text, if the content changes.' },
+        category: { type: 'STRING' as const, description: 'New category, if it changes.' },
+        importance: { type: 'NUMBER' as const, description: 'New importance 1-5.' },
+        tags: { type: 'ARRAY' as const, items: { type: 'STRING' as const } },
+      },
+      required: ['match'],
     },
   },
   {

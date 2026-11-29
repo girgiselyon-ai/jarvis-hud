@@ -121,11 +121,20 @@ interface ChatReply {
   functionCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
 }
 
+function lastUserText(contents: unknown[]): string {
+  for (let i = contents.length - 1; i >= 0; i -= 1) {
+    const c = contents[i] as { role?: string; parts?: Array<{ text?: string }> };
+    const t = c?.role === 'user' ? c.parts?.map((x) => x.text ?? '').join(' ').trim() : '';
+    if (t) return t;
+  }
+  return '';
+}
+
 async function postChat(contents: unknown[]): Promise<ChatReply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, project: projectContext() }),
+    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)) }),
   });
   const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();
   if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
