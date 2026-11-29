@@ -283,6 +283,7 @@ const functionDeclarations: ToolDeclaration[] = [
         type: { type: 'STRING' as const, description: 'mkdir | write_text | overwrite_text | move | trash' },
         name: { type: 'STRING' as const, description: 'mkdir, write_text: the new name.' },
         parentId: { type: 'STRING' as const, description: 'mkdir, write_text: folder id (omit for the root).' },
+        parentPath: { type: 'STRING' as const, description: 'mkdir, write_text: folder by name instead of id, e.g. "notes" or "notes/ideas". Easiest option.' },
         content: { type: 'STRING' as const, description: 'write_text, overwrite_text: full text content.' },
         fileId: { type: 'STRING' as const, description: 'overwrite_text, move, trash: target id.' },
         toFolderId: { type: 'STRING' as const, description: 'move: destination folder id.' },

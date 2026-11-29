@@ -286,8 +286,30 @@ function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args
 const PENDING_MINUTES = 15;
 const MAX_MODEL_DRIVE_PENDING = 3;
 
+/** "notes/ideas" -> the folder id, walking down from the root by exact folder name. Lets a model name a folder instead of copying an id. */
+async function resolvePath(c: { token: string; root: string }, path: string): Promise<string | null> {
+  let cur = c.root;
+  for (const part of path.split('/').map((x) => x.trim()).filter(Boolean)) {
+    if (part.toLowerCase() === 'jarvis' && cur === c.root) continue;
+    const q = new URLSearchParams({ q: `'${cur}' in parents and trashed=false and mimeType='${FOLDER}' and name='${part.replace(/['\\]/g, '')}'`, fields: 'files(id)', pageSize: '2' });
+    const j: any = await (await fetch(`${API}?${q}`, { headers: hdr(c.token) })).json().catch(() => ({}));
+    if (!j.files?.[0]?.id) return null;
+    cur = j.files[0].id;
+  }
+  return cur;
+}
+
 export async function queueDriveAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const v = validateDrive(type, (args && typeof args === 'object' ? args : {}) as Doc);
+  const raw = { ...((args && typeof args === 'object' ? args : {}) as Doc) };
+  if (typeof raw.parentPath === 'string' && raw.parentPath.trim()) {
+    const c0 = await ctx(db);
+    if (!c0) return { ok: false, error: 'Drive is not connected' };
+    const pid = await resolvePath(c0, raw.parentPath);
+    if (!pid) return { ok: false, error: `no folder named "${raw.parentPath}" inside JARVIS. Create it first.` };
+    raw.parentId = pid;
+  }
+  delete raw.parentPath;
+  const v = validateDrive(type, raw);
   if (!v.ok) return v;
   const text = v.args.content ? String(v.args.content) : '';
   const f = dlp(`${v.args.name ?? ''}\n${text}`);
