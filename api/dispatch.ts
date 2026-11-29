@@ -1,6 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { decideApproval, dispatch } from './_lib/gateway.js';
+import { ADAPTERS, decideApproval, dispatch } from './_lib/gateway.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -18,6 +18,28 @@ export default async function handler(req: any, res: any): Promise<void> {
     const b = req.body ?? {};
     if (b.action === 'decide') {
       res.status(200).json(await decideApproval(db, String(b.approvalId ?? ''), String(b.fingerprint ?? ''), b.approve === true));
+      return;
+    }
+    if (b.action === 'agent_run') {
+      const agent: any = await db.collection('registry').findOne({ $or: [{ id: String(b.agentId ?? '') }, { _id: String(b.agentId ?? '') as any }] });
+      if (!agent || agent.kind !== 'agent') {
+        res.status(200).json({ status: 'denied', reason: 'agent not found' });
+        return;
+      }
+      if (agent.status !== 'approved') {
+        res.status(200).json({ status: 'denied', reason: 'agent is still a DRAFT, approve it first' });
+        return;
+      }
+      const ref = String(agent.authRef ?? '');
+      const pid = ref.startsWith('net:') ? ref.slice(4) : String(agent.provider ?? '');
+      if (!ADAPTERS[pid]) {
+        res.status(200).json({ status: 'denied', reason: 'agent has no gateway provider; set authRef to net:<provider>' });
+        return;
+      }
+      res.status(200).json({
+        ...(await dispatch(db, { provider: pid, model: agent.model ? String(agent.model) : undefined, sensitivity: String(b.sensitivity ?? 'internal'), prompt: String(b.prompt ?? ''), approvalId: b.approvalId ? String(b.approvalId) : undefined })),
+        agent: agent.name,
+      });
       return;
     }
     res.status(200).json(

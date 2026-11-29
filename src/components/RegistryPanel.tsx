@@ -128,7 +128,7 @@ export function RegistryPanel() {
             <input className={`${field} md:col-span-1`} value={provider} onChange={(e) => setProvider(e.target.value)} placeholder="provider" />
             <input className={`${field} md:col-span-2`} value={model} onChange={(e) => setModel(e.target.value)} placeholder="model" />
             <input className={`${field} md:col-span-2`} value={endpoint} onChange={(e) => setEndpoint(e.target.value)} placeholder="endpoint" />
-            <input className={`${field} md:col-span-1`} value={authRef} onChange={(e) => setAuthRef(e.target.value)} placeholder="authRef (env name)" />
+            <input className={`${field} md:col-span-1`} value={authRef} onChange={(e) => setAuthRef(e.target.value)} placeholder="authRef (net:openai, net:gemini...)" />
           </>
         )}
       </form>
