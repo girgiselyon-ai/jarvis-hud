@@ -182,6 +182,15 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'delete_project',
+    description: 'Delete a project and its memory. Irreversible actions are never done directly: this only asks the user to press CONFIRM on screen. Say that you are waiting for their confirmation, never that it is deleted.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: { name: { type: 'STRING' as const, description: 'Project name.' } },
+      required: ['name'],
+    },
+  },
+  {
     name: 'list_projects',
     description: 'List the project folders with how many memory entries each holds.',
     parameters: { type: 'OBJECT' as const, properties: {} },

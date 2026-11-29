@@ -1,5 +1,7 @@
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
+import { requestConfirm } from './confirm';
+import { deleteProject, findProject } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -21,7 +23,8 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
 }
 
 export interface ToolResult {
-  status: 'executed' | 'failed';
+  status: 'executed' | 'failed' | 'awaiting_confirmation';
+  outcome?: 'done' | 'unverified' | 'pending';
   detail?: string;
   draft?: string;
   contacts?: string;
@@ -87,7 +90,8 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         goals: Array.isArray(args.goals) ? (args.goals as string[]) : undefined,
       });
       logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
-      return { status: 'executed', project: project.name };
+      const seen = findProject(project.id) !== null;
+      return { status: 'executed', outcome: seen ? 'done' : 'unverified', project: project.name };
     }
     case 'update_project': {
       const ref = args.name ? String(args.name) : (getActiveProject()?.id ?? '');
@@ -100,7 +104,9 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       }, 'jarvis') : null;
       if (!project) return { status: 'failed', detail: 'no matching project' };
       logTerminal(`PROJECT UPDATED: ${project.name.toUpperCase()}`, 'info');
-      return { status: 'executed', project: project.name };
+      const after = findProject(project.id);
+      const wrote = after !== null && (args.note === undefined || after.note === String(args.note).trim());
+      return { status: 'executed', outcome: wrote ? 'done' : 'unverified', project: project.name, detail: 'undoable' };
     }
     case 'switch_project': {
       const project = switchProject(String(args.name ?? ''));
@@ -135,6 +141,17 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       if (r.outcome === 'failed') return { status: 'failed', detail: 'no memory entry matched' };
       logTerminal(r.outcome === 'saved' ? `MEMORY UPDATED: ${r.text}` : `MEMORY EDIT PROPOSED: ${r.text}`, 'info');
       return { status: 'executed', detail: r.outcome === 'saved' ? 'updated and undoable' : 'edit proposed; applied after the user approves it' };
+    }
+    case 'delete_project': {
+      const target = findProject(String(args.name ?? ''));
+      if (!target) return { status: 'failed', detail: `no project matching "${args.name ?? ''}"` };
+      const r = requestConfirm(`Delete project "${target.name}"`, `Its ${target.facts.length} memory entries go with it. You can still press UNDO afterwards.`, () => {
+        const ok = deleteProject(target.id);
+        const verified = ok && !findProject(target.id);
+        logTerminal(verified ? `PROJECT DELETED (UNDOABLE): ${target.name.toUpperCase()}` : `PROJECT DELETE UNVERIFIED: ${target.name.toUpperCase()}`, 'info');
+        return verified ? 'project deleted' : 'delete could not be verified';
+      });
+      return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: r.say } : { status: 'failed', detail: r.say };
     }
     case 'list_projects': {
       const names = listProjects().map((project) => `${project.name} (${project.facts.length})`);

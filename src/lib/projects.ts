@@ -95,12 +95,9 @@ export interface AuditEntry {
   action: string;
   detail: string;
 }
-interface UndoStep {
-  kind: 'added' | 'removed' | 'edited';
-  projectId: string;
-  fact: ProjectFact;
-  label: string;
-}
+type UndoStep =
+  | { kind: 'added' | 'removed' | 'edited'; projectId: string; fact: ProjectFact; label: string }
+  | { kind: 'project_deleted' | 'project_edited'; projectId: string; project: Project; wasActive: boolean; label: string };
 const MEM_KEY = 'jarvis.memctl.v1';
 let proposals: MemoryProposal[] = [];
 let captureMode: CaptureMode = 'approval_required';
@@ -425,6 +422,7 @@ export function updateProject(reference: string, patch: ProjectDetails & { name?
     ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
     ...(typeof patch.note === 'string' ? { note: patch.note.trim() } : {}),
   };
+  undoStack = [...undoStack, { kind: 'project_edited' as const, projectId: target.id, project: target, wasActive: activeId === target.id, label: `edit of project ${target.name}` }].slice(-20);
   projects = projects.map((p) => (p.id === target.id ? next : p));
   log(actor, 'project.update', next.name);
   persist();
@@ -490,6 +488,8 @@ export function forgetFact(factId: string): boolean {
 export function deleteProject(reference: string): boolean {
   const project = findProject(reference);
   if (!project) return false;
+  undoStack = [...undoStack, { kind: 'project_deleted' as const, projectId: project.id, project, wasActive: activeId === project.id, label: `deleted project ${project.name}` }].slice(-20);
+  log('user', 'project.delete', project.name);
   projects = projects.filter((item) => item.id !== project.id);
   if (activeId === project.id) activeId = projects[0]?.id ?? null;
   persist();
@@ -831,14 +831,23 @@ export function undoLast(): boolean {
   const step = undoStack[undoStack.length - 1];
   if (!step) return false;
   undoStack = undoStack.slice(0, -1);
+  if (step.kind === 'project_deleted' || step.kind === 'project_edited') {
+    projects = step.kind === 'project_deleted' ? [...projects, step.project] : projects.map((p) => (p.id === step.projectId ? step.project : p));
+    if (step.kind === 'project_deleted' && step.wasActive) activeId = step.projectId;
+    log('user', 'project.undo', step.label);
+    persist();
+    emit();
+    return true;
+  }
+  const fs = step as Extract<UndoStep, { fact: ProjectFact }>;
   projects = projects.map((project) => {
-    if (project.id !== step.projectId) return project;
-    if (step.kind === 'edited') return { ...project, facts: project.facts.map((fact) => (fact.id === step.fact.id ? step.fact : fact)) };
-    return step.kind === 'added'
-      ? { ...project, facts: project.facts.filter((fact) => fact.id !== step.fact.id) }
-      : { ...project, facts: [...project.facts, step.fact] };
+    if (project.id !== fs.projectId) return project;
+    if (fs.kind === 'edited') return { ...project, facts: project.facts.map((fact) => (fact.id === fs.fact.id ? fs.fact : fact)) };
+    return fs.kind === 'added'
+      ? { ...project, facts: project.facts.filter((fact) => fact.id !== fs.fact.id) }
+      : { ...project, facts: [...project.facts, fs.fact] };
   });
-  log('user', 'memory.undo', `${step.kind === 'added' ? 'removed' : step.kind === 'edited' ? 'reverted edit' : 'restored'}: ${step.label}`);
+  log('user', 'memory.undo', `${fs.kind === 'added' ? 'removed' : fs.kind === 'edited' ? 'reverted edit' : 'restored'}: ${fs.label}`);
   persist();
   emit();
   return true;

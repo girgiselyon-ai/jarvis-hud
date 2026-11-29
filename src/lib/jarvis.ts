@@ -233,10 +233,10 @@ async function runTextCommand(raw: string): Promise<void> {
       }));
       const responseParts = first.functionCalls.map((call) => {
         const result = executeToolCall(call.name, call.args);
-        addStep(`Tool: ${call.name}`, result.status, result.status === 'executed' ? 'done' : 'warn');
+        addStep(`Tool: ${call.name}`, result.outcome ? `${result.status} / ${result.outcome}` : result.status, result.status === 'executed' && result.outcome !== 'unverified' ? 'done' : 'warn');
         logTerminal(
           `TOOL EXEC // ${call.name} ${JSON.stringify(call.args)} -> ${result.status.toUpperCase()}`,
-          result.status === 'executed' ? 'info' : 'alert',
+          result.status === 'failed' ? 'alert' : 'info',
         );
         return { functionResponse: { name: call.name, id: call.id, response: result } };
       });

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
+import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { CoreStage } from './components/CoreStage';
@@ -117,6 +118,7 @@ function Shell() {
         {tab === 'gateway' && <GatewayView />}
         {tab === 'settings' && <SettingsPanel />}
       </main>
+      <ConfirmBanner />
       <CommandConsole />
     </>
   );
