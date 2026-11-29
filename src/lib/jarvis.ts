@@ -4,7 +4,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -248,7 +248,7 @@ async function runTextCommand(raw: string): Promise<void> {
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       speakText(text);
       const convo = activeConversation();
-      if (convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
+      if (getAutoTitle() && convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
         const cid = convo.id;
         void fetchTitle(convo.messages.slice(0, 4).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }))).then((t) => {
           if (t) renameConversation(cid, t);

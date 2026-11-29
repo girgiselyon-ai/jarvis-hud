@@ -1,7 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { checkSession, login, lockNow } from '../lib/projects';
-
-const IDLE_MS = 30 * 60_000;
+import { checkSession, getIdleMinutes, login, lockNow } from '../lib/projects';
 
 type Phase = 'checking' | 'locked' | 'open';
 
@@ -18,10 +16,10 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (phase !== 'open') return;
-    let timer = window.setTimeout(() => void lockNow(), IDLE_MS);
+    let timer = window.setTimeout(() => void lockNow(), getIdleMinutes() * 60_000);
     const reset = () => {
       window.clearTimeout(timer);
-      timer = window.setTimeout(() => void lockNow(), IDLE_MS);
+      timer = window.setTimeout(() => void lockNow(), getIdleMinutes() * 60_000);
     };
     const events = ['pointerdown', 'keydown', 'touchstart'];
     events.forEach((e) => window.addEventListener(e, reset, { passive: true }));

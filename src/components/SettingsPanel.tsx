@@ -1,0 +1,114 @@
+import { useRef, useState } from 'react';
+import {
+  applyImport,
+  exportWorkspace,
+  fetchHealth,
+  getAutoTitle,
+  getCaptureMode,
+  getIdleMinutes,
+  getOpMode,
+  lockNow,
+  previewImport,
+  setAutoTitle,
+  setIdleMinutes,
+  useProjects,
+  type HealthReport,
+  type ImportCounts,
+} from '../lib/projects';
+
+const btn = 'px-3 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]';
+
+export function SettingsPanel() {
+  useProjects();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [health, setHealth] = useState<HealthReport | null | 'fail'>(null);
+  const [note, setNote] = useState('');
+  const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
+
+  return (
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+      <div className="panel-header pb-2 flex items-center justify-between">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">08 // SETTINGS</span>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
+        <div>BRAIN MODE<div className="text-[var(--text-main)] mt-0.5">{getOpMode().replace('_', ' ').toUpperCase()}</div></div>
+        <div>MEMORY CAPTURE<div className="text-[var(--text-main)] mt-0.5">{getCaptureMode().replace('_', ' ').toUpperCase()}</div></div>
+      </div>
+
+      <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+        <span>Lock after idle (minutes)</span>
+        <select
+          value={getIdleMinutes()}
+          onChange={(e) => setIdleMinutes(Number(e.target.value))}
+          className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
+        >
+          {[5, 15, 30, 60, 120, 240].map((m) => <option key={m} value={m}>{m}</option>)}
+        </select>
+      </label>
+      <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+        <span>Auto-title conversations</span>
+        <input type="checkbox" checked={getAutoTitle()} onChange={(e) => setAutoTitle(e.target.checked)} />
+      </label>
+
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn} onClick={async () => setNote((await exportWorkspace()) ? 'Export downloaded.' : 'Export failed.')}>EXPORT</button>
+        <button type="button" className={btn} onClick={() => fileRef.current?.click()}>IMPORT</button>
+        <button type="button" className={btn} onClick={async () => setHealth((await fetchHealth()) ?? 'fail')}>HEALTH CHECK</button>
+        <button type="button" className={btn} onClick={() => { if (window.confirm('Sign out every device?')) void lockNow(true); }}>REVOKE ALL SESSIONS</button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="hidden"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              const bundle = JSON.parse(await file.text());
+              const r = await previewImport(bundle);
+              if (!r.ok || !r.counts) setNote(`Import refused: ${r.error}`);
+              else {
+                setPending({ bundle, counts: r.counts, name: file.name });
+                setNote('');
+              }
+            } catch {
+              setNote('Import refused: not valid JSON.');
+            }
+          }}
+        />
+      </div>
+
+      {pending && (
+        <div className="rounded-lg border border-[var(--alert)]/50 bg-black/30 p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5">
+          <span className="text-[var(--text-main)]">
+            {pending.name}: {pending.counts.projects} projects, {pending.counts.memories} memories, {pending.counts.conversations} conversations, {pending.counts.registry} registry items.
+          </span>
+          <span className="text-[var(--text-dim)]">This replaces the current workspace. A snapshot of the current one is kept on the server first.</span>
+          <div className="flex gap-3 text-[10px] tracking-widest">
+            <button type="button" className="text-[var(--primary)]" onClick={async () => {
+              const r = await applyImport(pending.bundle);
+              setNote(r.ok ? 'Import applied. Previous workspace snapshotted.' : `Import failed: ${r.error}`);
+              setPending(null);
+            }}>APPLY IMPORT</button>
+            <button type="button" className="text-[var(--text-dim)]" onClick={() => setPending(null)}>CANCEL</button>
+          </div>
+        </div>
+      )}
+      {note && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">{note}</div>}
+
+      {health === 'fail' && <div className="font-mono-tech text-[11px] text-[var(--alert)]">Health check failed: the server did not answer.</div>}
+      {health && health !== 'fail' && (
+        <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] flex flex-col gap-0.5">
+          <span>DATABASE <span className="text-[var(--primary)]">OK</span> {health.db.pingMs} ms</span>
+          <span>COUNTS {Object.entries(health.db.counts).map(([k, v]) => `${k} ${v}`).join(' / ')}</span>
+          <span>KEYS groq {health.env.groq ? 'set' : 'MISSING'} / mongo {health.env.mongo ? 'set' : 'MISSING'} / passcode {health.env.passcode ? 'set' : 'MISSING'}</span>
+          <span>MODELS {health.models.standard} / {health.models.deep}</span>
+          <span>VOICE {health.models.stt} / {health.models.tts}</span>
+          <span>LIVE SESSIONS {health.sessions}</span>
+        </div>
+      )}
+    </div>
+  );
+}

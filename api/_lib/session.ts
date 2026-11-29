@@ -2,6 +2,20 @@ import crypto from 'node:crypto';
 import { getDb } from './db.js';
 
 export const IDLE_MINUTES = 30;
+let idleCache = { v: IDLE_MINUTES, at: 0 };
+
+export async function getIdleMinutes(): Promise<number> {
+  if (Date.now() - idleCache.at < 30_000) return idleCache.v;
+  try {
+    const db = await getDb();
+    const st: any = await db?.collection<any>('settings').findOne({ _id: 'main' });
+    const n = Number(st?.idleMinutes);
+    idleCache = { v: Number.isFinite(n) && n >= 5 ? Math.min(240, n) : IDLE_MINUTES, at: Date.now() };
+  } catch {
+    idleCache.at = Date.now();
+  }
+  return idleCache.v;
+}
 const ABSOLUTE_HOURS = 24 * 7;
 const COOKIE = 'jv_sid';
 
@@ -63,7 +77,8 @@ export async function getSession(req: any, checkCsrf: boolean): Promise<SessionD
   const s = await col.findOne({ _id: sha(token) });
   if (!s || s.revoked) return null;
   const now = Date.now();
-  if (now - s.lastSeen.getTime() > IDLE_MINUTES * 60_000 || now - s.createdAt.getTime() > ABSOLUTE_HOURS * 3_600_000) {
+  const idle = await getIdleMinutes();
+  if (now - s.lastSeen.getTime() > idle * 60_000 || now - s.createdAt.getTime() > ABSOLUTE_HOURS * 3_600_000) {
     await col.updateOne({ _id: s._id }, { $set: { revoked: true } });
     return null;
   }

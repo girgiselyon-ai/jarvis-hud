@@ -1,5 +1,5 @@
 import { getDb } from './_lib/db.js';
-import { IDLE_MINUTES, createSession, getSession, revoke, safeEqual, setCookie } from './_lib/session.js';
+import { createSession, getIdleMinutes, getSession, revoke, safeEqual, setCookie } from './_lib/session.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -15,7 +15,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(401).json({ error: 'Passcode required' });
         return;
       }
-      res.status(200).json({ ok: true, csrf: s.csrf, idleMinutes: IDLE_MINUTES });
+      res.status(200).json({ ok: true, csrf: s.csrf, idleMinutes: await getIdleMinutes() });
       return;
     }
     if (req.method !== 'POST') {
@@ -48,7 +48,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       await attempts.deleteOne({ _id: 'login' });
       const csrf = await createSession(req, res);
-      res.status(200).json({ ok: true, csrf, idleMinutes: IDLE_MINUTES });
+      res.status(200).json({ ok: true, csrf, idleMinutes: await getIdleMinutes() });
       return;
     }
     const s = await getSession(req, true);

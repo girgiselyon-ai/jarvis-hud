@@ -105,6 +105,8 @@ const MEM_KEY = 'jarvis.memctl.v1';
 let proposals: MemoryProposal[] = [];
 let captureMode: CaptureMode = 'approval_required';
 let opMode: OpMode = 'automatic';
+let idleMinutes = 30;
+let autoTitle = true;
 const isOp = (v: unknown): v is OpMode => v === 'standard' || v === 'deep_thinking' || v === 'automatic';
 let audit: AuditEntry[] = [];
 let undoStack: UndoStep[] = [];
@@ -202,8 +204,9 @@ export async function checkSession(): Promise<'ok' | 'bad' | 'error'> {
       return 'bad';
     }
     if (!r.ok) return 'error';
-    const j = (await r.json()) as { csrf: string };
+    const j = (await r.json()) as { csrf: string; idleMinutes?: number };
     window.sessionStorage.setItem(CSRF_KEY, j.csrf);
+    if (j.idleMinutes) idleMinutes = j.idleMinutes;
     return 'ok';
   } catch {
     return 'error';
@@ -245,7 +248,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId, captureMode, opMode } }),
+      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId, captureMode, opMode, idleMinutes, autoTitle } }),
     })
       .then((r) => {
         if (r.status === 401) {
@@ -268,8 +271,10 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode; idleMinutes?: number; autoTitle?: boolean } | null };
     const remote = j.data;
+    if (remote && typeof remote.idleMinutes === 'number') idleMinutes = remote.idleMinutes;
+    if (remote && typeof remote.autoTitle === 'boolean') autoTitle = remote.autoTitle;
     if (remote && isOp(remote.opMode)) {
       opMode = remote.opMode;
       saveMemCtl();
@@ -321,7 +326,7 @@ export async function syncProjects(): Promise<void> {
 
 function saveMemCtl(): void {
   try {
-    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId, captureMode, opMode }));
+    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId, captureMode, opMode, idleMinutes, autoTitle }));
   } catch {
     /* ignore */
   }
@@ -353,8 +358,10 @@ export function loadProjects(): void {
       const parsedMc = JSON.parse(mc) as { proposals?: MemoryProposal[]; audit?: AuditEntry[] };
       proposals = Array.isArray(parsedMc.proposals) ? parsedMc.proposals : [];
       audit = Array.isArray(parsedMc.audit) ? parsedMc.audit : [];
-      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode };
+      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode; idleMinutes?: number; autoTitle?: boolean };
       if (isOp(pc.opMode)) opMode = pc.opMode;
+      if (typeof pc.idleMinutes === 'number') idleMinutes = pc.idleMinutes;
+      if (typeof pc.autoTitle === 'boolean') autoTitle = pc.autoTitle;
       if (pc.captureMode === 'automatic' || pc.captureMode === 'approval_required' || pc.captureMode === 'manual_only') captureMode = pc.captureMode;
       convos = Array.isArray(pc.convos) ? pc.convos : [];
       activeConvoId = convos.some((c) => c.id === pc.activeConvoId) ? (pc.activeConvoId ?? null) : (convos[0]?.id ?? null);
@@ -537,6 +544,89 @@ function cleanMeta(m: FactMeta): FactMeta {
   return out;
 }
 
+export function getIdleMinutes(): number {
+  return idleMinutes;
+}
+export function setIdleMinutes(n: number): void {
+  idleMinutes = Math.min(240, Math.max(5, Math.round(n) || 30));
+  saveMemCtl();
+  persist();
+  emit();
+}
+export function getAutoTitle(): boolean {
+  return autoTitle;
+}
+export function setAutoTitle(on: boolean): void {
+  autoTitle = on;
+  saveMemCtl();
+  persist();
+  emit();
+}
+
+/** Downloads the whole workspace (projects, memory, conversations, registry, settings) as one JSON file. No secrets are in it. */
+export async function exportWorkspace(): Promise<boolean> {
+  try {
+    const r = await fetch('/api/memory?view=export', { headers: authHeaders() });
+    if (!r.ok) return false;
+    const blob = await r.blob();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `jarvis-export-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface ImportCounts {
+  projects: number;
+  memories: number;
+  conversations: number;
+  registry: number;
+}
+/** Checks a bundle on the server without changing anything. */
+export async function previewImport(bundle: unknown): Promise<{ ok: boolean; counts?: ImportCounts; error?: string }> {
+  return importCall(bundle, true);
+}
+/** Replaces the workspace with the bundle. The server keeps a snapshot of the old one first. */
+export async function applyImport(bundle: unknown): Promise<{ ok: boolean; counts?: ImportCounts; error?: string }> {
+  const res = await importCall(bundle, false);
+  if (res.ok) await syncProjects();
+  return res;
+}
+async function importCall(bundle: unknown, dryRun: boolean): Promise<{ ok: boolean; counts?: ImportCounts; error?: string }> {
+  try {
+    const r = await fetch('/api/memory?view=import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ bundle, dryRun }),
+    });
+    const j = (await r.json()) as { counts?: ImportCounts; error?: string };
+    return r.ok ? { ok: true, counts: j.counts } : { ok: false, error: j.error ?? 'import refused' };
+  } catch {
+    return { ok: false, error: 'link unavailable' };
+  }
+}
+
+export interface HealthReport {
+  ok: boolean;
+  db: { pingMs: number; counts: Record<string, number> };
+  sessions: number;
+  env: { groq: boolean; mongo: boolean; passcode: boolean };
+  models: { standard: string; deep: string; stt: string; tts: string };
+  at: string;
+}
+export async function fetchHealth(): Promise<HealthReport | null> {
+  try {
+    const r = await fetch('/api/memory?view=health', { headers: authHeaders() });
+    return r.ok ? ((await r.json()) as HealthReport) : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getOpMode(): OpMode {
   return opMode;
 }
@@ -616,7 +706,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length + c.title).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${opMode}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length + c.title).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${opMode}|${idleMinutes}|${autoTitle}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
