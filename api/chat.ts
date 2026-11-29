@@ -119,16 +119,96 @@ const functionDeclarations: ToolDeclaration[] = [
 ];
 
 /**
- * Text-console proxy. This file is intentionally self-contained (no imports at
- * all) so the serverless bundle can never fail on a module-resolution error.
- * It mirrors the constants in ./_tools.ts, which the browser bundle uses.
+ * Text-console proxy on Groq (OpenAI-compatible chat completions).
+ * Self-contained on purpose: no imports, so the serverless bundle can never
+ * fail on a module-resolution error. The browser keeps speaking the same
+ * contract ({contents} in, {text, functionCalls} out).
  */
+type GroqMessage = Record<string, unknown>;
+
+const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
+const GROQ_MODEL = process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile';
+
+/** Gemini-style UPPERCASE JSON schema -> the lowercase JSON Schema Groq expects. */
+function toJsonSchema(schema: any): any {
+  if (!schema || typeof schema !== 'object') return undefined;
+  const out: any = { type: String(schema.type ?? 'object').toLowerCase() };
+  if (schema.description) out.description = schema.description;
+  if (schema.enum) out.enum = schema.enum;
+  if (schema.required) out.required = schema.required;
+  if (schema.properties) {
+    out.properties = {};
+    for (const [key, value] of Object.entries(schema.properties)) {
+      out.properties[key] = toJsonSchema(value);
+    }
+  }
+  if (out.type === 'array' && schema.items) out.items = toJsonSchema(schema.items);
+  return out;
+}
+
+const groqTools = functionDeclarations.map((declaration: any) => ({
+  type: 'function',
+  function: {
+    name: declaration.name,
+    description: declaration.description,
+    parameters: toJsonSchema(declaration.parameters) ?? { type: 'object', properties: {} },
+  },
+}));
+
+/** Translate the browser's Gemini-shaped turn history into chat messages. */
+function toMessages(contents: any[]): GroqMessage[] {
+  const messages: GroqMessage[] = [];
+  for (const item of contents) {
+    const parts: any[] = Array.isArray(item?.parts) ? item.parts : [];
+    const text = parts
+      .map((part) => (typeof part?.text === 'string' ? part.text : ''))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+    const calls = parts.filter((part) => part?.functionCall);
+    const responses = parts.filter((part) => part?.functionResponse);
+
+    if (calls.length > 0) {
+      messages.push({
+        role: 'assistant',
+        content: text || null,
+        tool_calls: calls.map((part, index) => ({
+          id: part.functionCall.id || `call_${index}`,
+          type: 'function',
+          function: {
+            name: part.functionCall.name,
+            arguments: JSON.stringify(part.functionCall.args ?? {}),
+          },
+        })),
+      });
+      continue;
+    }
+
+    if (responses.length > 0) {
+      responses.forEach((part, index) => {
+        messages.push({
+          role: 'tool',
+          tool_call_id: part.functionResponse.id || `call_${index}`,
+          content: JSON.stringify(part.functionResponse.response ?? {}),
+        });
+      });
+      if (text) messages.push({ role: 'user', content: text });
+      continue;
+    }
+
+    if (text) {
+      messages.push({ role: item.role === 'model' ? 'assistant' : 'user', content: text });
+    }
+  }
+  return messages;
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;
   }
-  const key = process.env.API_KEY;
+  const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   if (!key) {
     res.status(503).json({ error: 'API key not configured on the server' });
     return;
@@ -141,38 +221,41 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   try {
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${TEXT_MODEL}:generateContent?key=${encodeURIComponent(key)}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents,
-          systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-          tools: [{ functionDeclarations }],
-        }),
+    const response = await fetch(GROQ_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
       },
-    );
+      body: JSON.stringify({
+        model: GROQ_MODEL,
+        messages: [{ role: 'system', content: SYSTEM_INSTRUCTION }, ...toMessages(contents)],
+        tools: groqTools,
+        tool_choice: 'auto',
+        temperature: 0.6,
+        max_tokens: 800,
+      }),
+    });
     const data: any = await response.json();
     if (!response.ok) {
       res.status(response.status).json({ error: data?.error?.message ?? 'generate failed' });
       return;
     }
 
-    const parts: any[] = data?.candidates?.[0]?.content?.parts ?? [];
-    const text = parts
-      .map((part) => (typeof part.text === 'string' ? part.text : ''))
-      .join('')
-      .trim();
-    const functionCalls = parts
-      .filter((part) => part.functionCall)
-      .map((part) => ({
-        id: part.functionCall.id ?? '',
-        name: part.functionCall.name ?? '',
-        args: part.functionCall.args ?? {},
-      }));
+    const message = data?.choices?.[0]?.message ?? {};
+    const functionCalls = (Array.isArray(message.tool_calls) ? message.tool_calls : []).map(
+      (call: any) => {
+        let args: Record<string, unknown> = {};
+        try {
+          args = JSON.parse(call?.function?.arguments ?? '{}');
+        } catch {
+          args = {};
+        }
+        return { id: call?.id ?? '', name: call?.function?.name ?? '', args };
+      },
+    );
 
-    res.status(200).json({ text, functionCalls });
+    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls });
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'generate failed' });
   }
