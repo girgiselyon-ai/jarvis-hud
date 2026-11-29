@@ -15,6 +15,7 @@ interface Task {
   usedUsd: number;
   maxUsd: number;
   provider: string;
+  agentName?: string | null;
 }
 
 const post = async (body: Record<string, unknown>) => {
@@ -27,6 +28,8 @@ export function TasksPanel() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [goal, setGoal] = useState('');
   const [note, setNote] = useState<Record<string, string>>({});
+  const [agents, setAgents] = useState<{ id: string; name: string; status: string }[]>([]);
+  const [agentId, setAgentId] = useState('');
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const busy = useRef(false);
@@ -35,7 +38,9 @@ export function TasksPanel() {
     try {
       const r = await fetch('/api/tasks', { headers: authHeaders() });
       if (!r.ok) throw new Error(String(r.status));
-      setTasks(((await r.json()) as { tasks: Task[] }).tasks);
+      const j = (await r.json()) as { tasks: Task[]; agents?: { id: string; name: string; status: string }[] };
+      setTasks(j.tasks);
+      setAgents((j.agents ?? []).filter((a) => a.status === 'approved'));
       setErr('');
     } catch {
       setErr('Task store unreachable');
@@ -64,7 +69,7 @@ export function TasksPanel() {
 
   const create = async () => {
     if (!goal.trim()) return;
-    const j = await post({ action: 'create', goal });
+    const j = await post({ action: 'create', goal, agentId: agentId || undefined });
     if (!j.ok) setErr(j.error ?? 'failed');
     setGoal('');
     await load();
@@ -85,6 +90,12 @@ export function TasksPanel() {
       </div>
       <div className="flex gap-2 flex-wrap">
         <input className={`${field} flex-1`} placeholder="Goal for a new task" value={goal} maxLength={1000} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} />
+        <select className={field} value={agentId} onChange={(e) => setAgentId(e.target.value)}>
+          <option value="">no agent</option>
+          {agents.map((a) => (
+            <option key={a.id} value={a.id}>{a.name}</option>
+          ))}
+        </select>
         <button className={btn} onClick={() => void create()}>START</button>
       </div>
       {err && <div className="font-mono-tech text-xs text-[var(--danger,#f87171)]">{err}</div>}
@@ -101,7 +112,7 @@ export function TasksPanel() {
             </span>
           </div>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">
-            step {t.steps.length}/{t.plan.length || '?'} . ${t.usedUsd.toFixed(3)} of ${t.maxUsd} . via {t.provider}
+            step {t.steps.length}/{t.plan.length || '?'} . ${t.usedUsd.toFixed(3)} of ${t.maxUsd} . via {t.provider}{t.agentName ? ` . agent ${t.agentName}` : ''}
           </div>
           {t.error && <div className="font-mono-tech text-[11px] text-[var(--danger,#f87171)]">{t.error}</div>}
           {open === t.id && (

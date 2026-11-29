@@ -19,6 +19,7 @@ import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
+import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
 
@@ -99,7 +100,12 @@ function Shell() {
         {tab === 'projects' && <ProjectsPanel />}
         {tab === 'memory' && <MemoryPanel />}
         {tab === 'tasks' && <TasksPanel />}
-        {tab === 'agents' && <RegistryPanel />}
+        {tab === 'agents' && (
+          <div className="flex flex-col gap-4">
+            <AgentFilesPanel />
+            <RegistryPanel />
+          </div>
+        )}
         {tab === 'providers' && <NetworkPanel />}
         {tab === 'activity' && <ActivityPanel />}
         {tab === 'gateway' && <GatewayView />}

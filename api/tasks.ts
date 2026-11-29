@@ -1,5 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
+import { deleteAgent, listAgents, saveAgent, setAgentStatus } from './_lib/agents.js';
 import { control, createTask, listTasks, tick } from './_lib/tasks.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -12,7 +13,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
     if (req.method === 'GET') {
-      res.status(200).json({ tasks: await listTasks(db) });
+      res.status(200).json({ tasks: await listTasks(db), agents: await listAgents(db) });
       return;
     }
     if (req.method !== 'POST') {
@@ -22,6 +23,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     const b = req.body ?? {};
     const id = String(b.id ?? '');
     if (b.action === 'create') res.status(200).json(await createTask(db, { goal: String(b.goal ?? ''), provider: b.provider, maxSteps: b.maxSteps, maxUsd: b.maxUsd, agentId: b.agentId }));
+    else if (b.action === 'agent_save') res.status(200).json(await saveAgent(db, String(b.source ?? ''), b.id ? String(b.id) : undefined));
+    else if (b.action === 'agent_approve') res.status(200).json(await setAgentStatus(db, id, 'approved'));
+    else if (b.action === 'agent_unapprove') res.status(200).json(await setAgentStatus(db, id, 'draft'));
+    else if (b.action === 'agent_delete') res.status(200).json(await deleteAgent(db, id));
     else if (b.action === 'tick') res.status(200).json(await tick(db, id));
     else if (['pause', 'resume', 'stop', 'steer'].includes(b.action)) res.status(200).json(await control(db, id, b.action, b.note));
     else res.status(400).json({ error: 'unknown action' });

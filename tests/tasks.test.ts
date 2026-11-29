@@ -60,3 +60,38 @@ test('a task with an empty goal is refused', async () => {
   const db = await setup();
   assert.equal((await createTask(db, { goal: '  ' })).ok, false);
 });
+
+import { parseAgentMd, saveAgent, setAgentStatus } from '../api/_lib/agents.ts';
+const MD = `---
+name: Researcher
+description: finds and summarizes
+provider: groq
+maxSteps: 2
+tools: web
+---
+You are a careful researcher. Be brief and cite what you rely on.`;
+
+test('markdown agent parses, bad ones are refused, secrets blocked by DLP', () => {
+  const p = parseAgentMd(MD) as any;
+  assert.equal(p.ok, true);
+  assert.equal(p.agent.maxSteps, 2);
+  assert.deepEqual(p.agent.tools, ['web']);
+  assert.equal((parseAgentMd('no front matter here, just text') as any).ok, false);
+  assert.equal((parseAgentMd(MD.replace('groq', 'nope')) as any).ok, false);
+  assert.match((parseAgentMd(MD + '\npassword: hunter2222') as any).error, /DLP/);
+});
+
+test('agent stays DRAFT until approved, edits send it back to DRAFT, approved agent runs a task with its prompt', async () => {
+  const db = await setup();
+  const { id } = (await saveAgent(db, MD)) as any;
+  assert.match((await createTask(db, { goal: 'x', agentId: id })).error, /DRAFT/);
+  await setAgentStatus(db, id, 'approved');
+  const { task } = (await createTask(db, { goal: 'x', agentId: id })) as any;
+  assert.equal(task.agentName, 'Researcher');
+  assert.equal(task.maxSteps, 2);
+  const t = await run(db, task._id);
+  assert.equal(t.status, 'done');
+  assert.ok(t.steps[0].result.includes('MOCK'));
+  await saveAgent(db, MD + ' More.', id);
+  assert.equal((await db.collection('agents_md').findOne({ _id: id })).status, 'draft');
+});
