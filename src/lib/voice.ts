@@ -3,6 +3,7 @@
  * (Whisper), and speak the reply with server-side Orpheus, falling back to the
  * browser voice when the server has no key.
  */
+import { authHeaders } from './projects';
 import { logTerminal, setHudState } from './store';
 
 let recorder: MediaRecorder | null = null;
@@ -83,7 +84,7 @@ export async function stopRecordingAndTranscribe(): Promise<string> {
   try {
     const response = await fetch('/api/stt', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ audio: await blobToBase64(blob), mimeType: blob.type }),
     });
     const data: { text?: string; error?: string } = await response.json();
@@ -106,7 +107,7 @@ export async function speakWithServer(text: string): Promise<boolean> {
   try {
     const response = await fetch('/api/tts', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ text: trimmed }),
     });
     if (!response.ok) return false;

@@ -1,5 +1,5 @@
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { createProject, listProjects, rememberFact, switchProject } from './projects';
+import { createProject, draftItem, listProjects, rememberFact, switchProject } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -23,6 +23,7 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
 export interface ToolResult {
   status: 'executed' | 'failed';
   detail?: string;
+  draft?: string;
   contacts?: string;
   protocol?: string;
   subsystem?: string;
@@ -99,6 +100,22 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
     case 'list_projects': {
       const names = listProjects().map((project) => `${project.name} (${project.facts.length})`);
       return { status: 'executed', projects: names.join('; ') || 'no projects yet' };
+    }
+    case 'draft_skill':
+    case 'draft_agent':
+    case 'draft_plugin': {
+      const kind = name === 'draft_skill' ? 'skill' : name === 'draft_agent' ? 'agent' : 'plugin';
+      const item = draftItem({
+        kind,
+        name: String(args.name ?? ''),
+        description: String(args.description ?? ''),
+        provider: args.provider ? String(args.provider) : undefined,
+        model: args.model ? String(args.model) : undefined,
+        endpoint: args.endpoint ? String(args.endpoint) : undefined,
+        authRef: args.authRef ? String(args.authRef) : undefined,
+      });
+      logTerminal(`${kind.toUpperCase()} DRAFTED: ${item.name.toUpperCase()} (AWAITING APPROVAL)`, 'info');
+      return { status: 'executed', draft: item.name, detail: 'saved as DRAFT; the user must approve it in the panel' };
     }
     default:
       return { status: 'failed', detail: `unregistered tool "${name}"` };

@@ -137,6 +137,51 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: {} },
   },
   {
+    name: 'draft_skill',
+    description:
+      'Draft a reusable skill for the user. It is saved as a DRAFT and stays inactive until the user approves it in the Skills panel.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Short skill name.' },
+        description: { type: 'STRING' as const, description: 'What the skill does and when to use it.' },
+      },
+      required: ['name', 'description'],
+    },
+  },
+  {
+    name: 'draft_agent',
+    description:
+      'Draft a worker agent. Saved as a DRAFT until the user approves it. authRef is the NAME of a server-side secret, never a key.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Short agent name.' },
+        description: { type: 'STRING' as const, description: 'The agent role.' },
+        provider: { type: 'STRING' as const, description: 'groq, openai, anthropic, google, local or custom.' },
+        model: { type: 'STRING' as const, description: 'Model id.' },
+        endpoint: { type: 'STRING' as const, description: 'Optional API endpoint.' },
+        authRef: { type: 'STRING' as const, description: 'Optional server-side env var name holding the key.' },
+      },
+      required: ['name', 'description'],
+    },
+  },
+  {
+    name: 'draft_plugin',
+    description:
+      'Draft a plugin (an external tool or API connection). Saved as a DRAFT until the user approves it. authRef is the NAME of a server-side secret, never a key.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Short plugin name.' },
+        description: { type: 'STRING' as const, description: 'What it connects to and does.' },
+        endpoint: { type: 'STRING' as const, description: 'Optional API endpoint.' },
+        authRef: { type: 'STRING' as const, description: 'Optional server-side env var name holding the key.' },
+      },
+      required: ['name', 'description'],
+    },
+  },
+  {
     name: 'trigger_alert',
     description:
       'Raise an alert on the top status banner and flash the HUD alert state. nominal clears the alert.',
@@ -255,6 +300,11 @@ function systemPrompt(project: any): string {
 }
 
 export default async function handler(req: any, res: any): Promise<void> {
+  const gate = process.env.MEMORY_TOKEN;
+  if (!gate || req.headers['x-jarvis-key'] !== gate) {
+    res.status(401).json({ error: 'Passcode required' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;

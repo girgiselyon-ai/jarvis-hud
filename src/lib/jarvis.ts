@@ -1,3 +1,4 @@
+import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
@@ -123,7 +124,7 @@ interface ChatReply {
 async function postChat(contents: unknown[]): Promise<ChatReply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...authHeaders() },
     body: JSON.stringify({ contents, project: projectContext() }),
   });
   const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();

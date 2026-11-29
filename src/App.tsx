@@ -5,6 +5,7 @@ import { CoreStage } from './components/CoreStage';
 import { HardwarePanel } from './components/HardwarePanel';
 import { Header } from './components/Header';
 import { SonarPanel } from './components/SonarPanel';
+import { LockGate } from './components/LockGate';
 import { RegistryPanel } from './components/RegistryPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { SubsystemMatrix } from './components/SubsystemMatrix';
@@ -14,7 +15,7 @@ import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
 import { startTelemetry } from './lib/telemetry';
 
-export default function App() {
+function Shell() {
   useEffect(() => {
     document.body.setAttribute('data-theme', 'astral');
     syncThemeColors();
@@ -48,5 +49,13 @@ export default function App() {
       </main>
       <CommandConsole />
     </>
+  );
+}
+
+export default function App() {
+  return (
+    <LockGate>
+      <Shell />
+    </LockGate>
   );
 }

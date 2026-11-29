@@ -101,6 +101,45 @@ export function renderArcCore(canvas: HTMLCanvasElement, timeMs: number): number
   }
   ctx.restore();
 
+  // 5b. Six telemetry rings (each gets a different dash and speed) on a 3-6-9 rhythm
+  for (let k = 0; k < 6; k++) {
+    ctx.save();
+    ctx.rotate((k % 2 === 0 ? 1 : -1) * t * (0.06 + k * 0.025));
+    ctx.strokeStyle = `rgba(${primaryRgb}, ${0.10 + (k % 3) * 0.04})`;
+    ctx.lineWidth = 1 * dpr;
+    ctx.setLineDash([(3 + k) * dpr, (9 - k) * dpr]);
+    ctx.beginPath();
+    ctx.arc(0, 0, baseRadius * (0.52 + k * 0.1), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.setLineDash([]);
+
+  // 5c. Nine orbital nodes, 40 degrees apart; every third one is gold
+  ctx.save();
+  ctx.rotate(t * 0.12);
+  const nodeR = baseRadius * 1.38;
+  for (let i = 0; i < 9; i++) {
+    const a = (i / 9) * Math.PI * 2;
+    const nx = Math.cos(a) * nodeR;
+    const ny = Math.sin(a) * nodeR;
+    const gold = i % 3 === 0;
+    ctx.fillStyle = gold ? accent : `rgba(${primaryRgb}, 0.85)`;
+    ctx.shadowColor = gold ? accent : primary;
+    ctx.shadowBlur = 10 * dpr;
+    ctx.beginPath();
+    ctx.arc(nx, ny, (gold ? 4.5 : 3) * dpr * (1 + avgEnergy * 0.25), 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = `rgba(${primaryRgb}, 0.12)`;
+    ctx.lineWidth = 1 * dpr;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * baseRadius * 1.27, Math.sin(a) * baseRadius * 1.27);
+    ctx.lineTo(nx, ny);
+    ctx.stroke();
+  }
+  ctx.restore();
+
   // 6. Audio-reactive radial frequency spectrum bars
   const specInnerR = baseRadius * 0.74;
   const maxBarLen = baseRadius * 0.36;

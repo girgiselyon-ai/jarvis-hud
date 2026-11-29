@@ -64,6 +64,22 @@ function setSync(next: SyncStatus): void {
 }
 const KEY_STORE = 'jarvis.passcode.v1';
 
+export function storedPasscode(): string {
+  try {
+    return window.localStorage.getItem(KEY_STORE) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function clearPasscode(): void {
+  try {
+    window.localStorage.removeItem(KEY_STORE);
+  } catch {
+    /* ignore */
+  }
+}
+
 export function hasPasscode(): boolean {
   try {
     return !!window.localStorage.getItem(KEY_STORE);
@@ -84,7 +100,7 @@ export async function setPasscode(code: string): Promise<boolean> {
   return remoteAvailable;
 }
 
-function authHeaders(): Record<string, string> {
+export function authHeaders(): Record<string, string> {
   try {
     return { 'x-jarvis-key': window.localStorage.getItem(KEY_STORE) ?? '' };
   } catch {

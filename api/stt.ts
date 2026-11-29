@@ -6,6 +6,11 @@ const GROQ_STT_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const STT_MODEL = process.env.GROQ_STT_MODEL ?? 'whisper-large-v3-turbo';
 
 export default async function handler(req: any, res: any): Promise<void> {
+  const gate = process.env.MEMORY_TOKEN;
+  if (!gate || req.headers['x-jarvis-key'] !== gate) {
+    res.status(401).json({ error: 'Passcode required' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;

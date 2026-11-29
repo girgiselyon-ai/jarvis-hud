@@ -7,6 +7,11 @@ const TTS_MODEL = process.env.GROQ_TTS_MODEL ?? 'canopylabs/orpheus-v1-english';
 const TTS_VOICE = process.env.GROQ_TTS_VOICE ?? 'troy';
 
 export default async function handler(req: any, res: any): Promise<void> {
+  const gate = process.env.MEMORY_TOKEN;
+  if (!gate || req.headers['x-jarvis-key'] !== gate) {
+    res.status(401).json({ error: 'Passcode required' });
+    return;
+  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;
