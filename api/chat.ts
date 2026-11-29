@@ -241,6 +241,27 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'propose_device_action',
+    description:
+      'PROPOSE an action on the user\'s paired PC (run_command, file_read, file_list, file_write, file_delete, open_app, input_type, input_key, mouse_click, screenshot, clipboard_get, clipboard_set, open_url, notify, system_info, ping). It is only queued: nothing runs until the user presses APPROVE on the exact payload in the COMPANION tab. You never see the output; never claim it ran. Give the full exact command or content.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        type: { type: 'STRING' as const, description: 'The action type.' },
+        command: { type: 'STRING' as const, description: 'run_command: the full command.' },
+        path: { type: 'STRING' as const, description: 'file_*: absolute path.' },
+        content: { type: 'STRING' as const, description: 'file_write: full text content.' },
+        text: { type: 'STRING' as const, description: 'notify, input_type, clipboard_set: the text.' },
+        url: { type: 'STRING' as const, description: 'open_url: https link.' },
+        app: { type: 'STRING' as const, description: 'open_app: application name.' },
+        key: { type: 'STRING' as const, description: 'input_key: e.g. enter or ctrl+c.' },
+        x: { type: 'NUMBER' as const, description: 'mouse_click: x pixel.' },
+        y: { type: 'NUMBER' as const, description: 'mouse_click: y pixel.' },
+      },
+      required: ['type'],
+    },
+  },
+  {
     name: 'trigger_alert',
     description:
       'Raise an alert on the top status banner and flash the HUD alert state. nominal clears the alert.',

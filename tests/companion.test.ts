@@ -1,8 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
-import { authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, validateCommand } from '../api/_lib/companion.ts';
+import { canon, payloadHash, WHITELIST, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, validateCommand } from '../api/_lib/companion.ts';
 
+const approve = async (db: any, id: string) => decideCommand(db, id, true, (await db.collection('dev_commands').findOne({ _id: id })).hash);
 const setup = async () => {
   const db = fakeDb();
   const { code } = await createPairCode(db);
@@ -51,7 +52,7 @@ test('a command is never delivered before approval, and only once after it', asy
   const q = await queueCommand(db, dev._id, 'ping', {});
   assert.ok(q.ok);
   assert.deepEqual(await pollCommands(db, dev), []);
-  assert.ok((await decideCommand(db, (q as any).id, true)).ok);
+  assert.ok((await approve(db, (q as any).id)).ok);
   const got = await pollCommands(db, dev);
   assert.equal(got.length, 1);
   assert.equal(got[0].type, 'ping');
@@ -66,7 +67,7 @@ test('rejected and expired approvals never run', async () => {
   await decideCommand(db, a.id, false);
   assert.deepEqual(await pollCommands(db, dev), []);
   const b = (await queueCommand(db, dev._id, 'system_info', {})) as any;
-  await decideCommand(db, b.id, true);
+  await approve(db, b.id);
   await db.collection('dev_commands').updateOne({ _id: b.id }, { $set: { approvedUntil: new Date(Date.now() - 1000).toISOString() } });
   assert.deepEqual(await pollCommands(db, dev), []);
   assert.equal((await db.collection('dev_commands').findOne({ _id: b.id })).status, 'expired');
@@ -75,7 +76,7 @@ test('rejected and expired approvals never run', async () => {
 test('revoking a device cancels its commands and kills its token', async () => {
   const { db, dev, token } = await setup();
   const q = (await queueCommand(db, dev._id, 'ping', {})) as any;
-  await decideCommand(db, q.id, true);
+  await approve(db, q.id);
   assert.ok(await revokeDevice(db, dev._id));
   assert.equal(await authDevice(db, token), null);
   assert.equal((await db.collection('dev_commands').findOne({ _id: q.id })).status, 'canceled');
@@ -88,7 +89,72 @@ test('a device cannot report on another device\'s command', async () => {
   const p2: any = await pairDevice(db, c2.code, 'Other');
   const other = await authDevice(db, p2.token);
   const q = (await queueCommand(db, dev._id, 'ping', {})) as any;
-  await decideCommand(db, q.id, true);
+  await approve(db, q.id);
   await pollCommands(db, dev);
   assert.equal(await reportResult(db, other!, q.id, true, 'x'), false);
+});
+
+test('approval without the exact payload hash is refused', async () => {
+  const { db, dev } = await setup();
+  const q = (await queueCommand(db, dev._id, 'run_command', { command: 'echo hi' })) as any;
+  assert.equal((await decideCommand(db, q.id, true)).ok, false);
+  assert.equal((await decideCommand(db, q.id, true, 'deadbeef')).ok, false);
+  assert.deepEqual(await pollCommands(db, dev), []);
+});
+
+test('a payload edited after approval is never delivered', async () => {
+  const { db, dev } = await setup();
+  const q = (await queueCommand(db, dev._id, 'run_command', { command: 'echo hi' })) as any;
+  await approve(db, q.id);
+  await db.collection('dev_commands').updateOne({ _id: q.id }, { $set: { args: { command: 'rm -rf /' } } });
+  assert.deepEqual(await pollCommands(db, dev), []);
+  assert.equal((await db.collection('dev_commands').findOne({ _id: q.id })).status, 'canceled');
+});
+
+test('delivered command carries the approved hash the device can recompute', async () => {
+  const { db, dev } = await setup();
+  const q = (await queueCommand(db, dev._id, 'file_write', { path: '/tmp/a.txt', content: 'hi' })) as any;
+  await approve(db, q.id);
+  const [c] = await pollCommands(db, dev);
+  assert.equal(c.hash, payloadHash(c.id, dev._id, c.type, c.args));
+  assert.equal(canon({ b: 1, a: [2, { d: 1, c: 2 }] }), '{"a":[2,{"c":2,"d":1}],"b":1}');
+});
+
+test('new command types validate their payloads', () => {
+  assert.equal(validateCommand('run_command', { command: 'ls -la' }).ok, true);
+  assert.equal(validateCommand('run_command', { command: '' }).ok, false);
+  assert.equal(validateCommand('run_command', { command: 'echo gsk_abcdefghijklmnopqrstuvwxyz123456' }).ok, false);
+  assert.equal(validateCommand('file_read', { path: 'relative/x' }).ok, false);
+  assert.equal(validateCommand('file_read', { path: '/etc/hosts' }).ok, true);
+  assert.equal(validateCommand('file_read', { path: 'C:\\Users\\a.txt' }).ok, true);
+  assert.equal(validateCommand('file_write', { path: '/tmp/x', content: 'x'.repeat(9000) }).ok, false);
+  assert.equal(validateCommand('file_write', { path: '/tmp/x', content: 'password: hunter2hunter2' }).ok, false);
+  assert.equal(validateCommand('open_app', { app: 'notepad; calc' }).ok, false);
+  assert.equal(validateCommand('open_app', { app: 'Notepad' }).ok, true);
+  assert.equal(validateCommand('input_key', { key: 'ctrl+c' }).ok, true);
+  assert.equal(validateCommand('input_key', { key: 'ctrl+;rm' }).ok, false);
+  assert.equal(validateCommand('mouse_click', { x: 10, y: 20 }).ok, true);
+  assert.equal(validateCommand('mouse_click', { x: -1, y: 20 }).ok, false);
+  assert.equal(validateCommand('screenshot', {}).ok, true);
+  assert.equal(validateCommand('constructor', {}).ok, false);
+  assert.equal(validateCommand('__proto__', {}).ok, false);
+  assert.ok(WHITELIST.run_command.risk === 'high');
+});
+
+test('model proposals are capped and flagged, and device output is DLP-checked and truncated', async () => {
+  const { db, dev } = await setup();
+  for (let i = 0; i < 3; i++) assert.ok((await queueCommand(db, dev._id, 'ping', {}, 'model')).ok);
+  assert.equal((await queueCommand(db, dev._id, 'ping', {}, 'model')).ok, false);
+  assert.ok((await queueCommand(db, dev._id, 'ping', {}, 'user')).ok);
+  const q = (await queueCommand(db, dev._id, 'run_command', { command: 'cat x' })) as any;
+  await approve(db, q.id);
+  await pollCommands(db, dev);
+  await reportResult(db, dev, q.id, true, 'token ghp_abcdefghijklmnopqrstuvwxyz1234 here');
+  const row = await db.collection('dev_commands').findOne({ _id: q.id });
+  assert.match(row.result, /withheld by DLP/);
+  const q2 = (await queueCommand(db, dev._id, 'run_command', { command: 'cat y' })) as any;
+  await approve(db, q2.id);
+  await pollCommands(db, dev);
+  await reportResult(db, dev, q2.id, true, 'a'.repeat(5000));
+  assert.equal((await db.collection('dev_commands').findOne({ _id: q2.id })).result.length, 2000);
 });

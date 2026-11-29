@@ -24,7 +24,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json({ commands: await pollCommands(db, dev) });
         return;
       }
-      res.status(200).json({ ok: await reportResult(db, dev, String(b.id ?? ''), b.ok === true, b.result) });
+      res.status(200).json({ ok: await reportResult(db, dev, String(b.id ?? ''), b.ok === true, b.result, b.image) });
       return;
     }
 
@@ -39,10 +39,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       if (a === 'queue') {
-        const r = await queueCommand(db, String(b.deviceId ?? ''), b.type, b.args);
+        const r = await queueCommand(db, String(b.deviceId ?? ''), b.type, b.args, b.source === 'model' ? 'model' : 'user');
         if (!r.ok) { res.status(400).json({ error: r.error }); return; }
       } else if (a === 'approve' || a === 'reject') {
-        const r = await decideCommand(db, String(b.id ?? ''), a === 'approve');
+        const r = await decideCommand(db, String(b.id ?? ''), a === 'approve', String(b.hash ?? ''));
         if (!r.ok) { res.status(400).json({ error: r.error }); return; }
       } else if (a === 'revoke') {
         if (!(await revokeDevice(db, String(b.id ?? '')))) { res.status(400).json({ error: 'unknown device' }); return; }
@@ -50,12 +50,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+    } else if (req.method === 'GET' && req.query?.image) {
+      const c: any = await db.collection('dev_commands').findOne({ _id: String(req.query.image) });
+      res.status(200).json({ image: c?.image ?? null });
+      return;
     } else if (req.method !== 'GET') {
       res.status(405).json({ error: 'method not allowed' });
       return;
     }
     const devices = (await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked }));
-    const commands = (await db.collection('dev_commands').find({}).sort({ createdAt: -1 }).limit(20).toArray()).map((c: any) => ({ id: c._id, deviceId: c.deviceId, type: c.type, args: c.args, status: c.status, createdAt: c.createdAt, approvedUntil: c.approvedUntil ?? null, result: c.result ?? null }));
+    const commands = (await db.collection('dev_commands').find({}).sort({ createdAt: -1 }).limit(20).toArray()).map((c: any) => ({ id: c._id, deviceId: c.deviceId, type: c.type, args: c.args, status: c.status, source: c.source ?? 'user', hash: c.hash ?? '', hasImage: !!c.image, createdAt: c.createdAt, approvedUntil: c.approvedUntil ?? null, result: c.result ?? null }));
     res.status(200).json({ devices, commands, whitelist: WHITELIST, approvalSeconds: APPROVAL_SECONDS });
   } catch {
     await resetDb();

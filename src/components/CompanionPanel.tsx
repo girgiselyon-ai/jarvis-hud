@@ -2,7 +2,31 @@ import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 
 interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
-interface Cmd { id: string; deviceId: string; type: string; args: Record<string, string>; status: string; approvedUntil: string | null; result: string | null }
+interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
+interface WL { risk: 'low' | 'read' | 'high'; desc: string }
+const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> = {
+  notify: [{ k: 'text', ph: 'text (max 120)' }],
+  open_url: [{ k: 'url', ph: 'https://...' }],
+  run_command: [{ k: 'command', ph: 'full command', area: true }, { k: 'cwd', ph: 'folder (optional, absolute)' }],
+  file_read: [{ k: 'path', ph: 'absolute path' }],
+  file_list: [{ k: 'path', ph: 'absolute folder' }],
+  file_delete: [{ k: 'path', ph: 'absolute path' }],
+  file_write: [{ k: 'path', ph: 'absolute path' }, { k: 'content', ph: 'file content', area: true }],
+  open_app: [{ k: 'app', ph: 'app name' }],
+  input_type: [{ k: 'text', ph: 'text to type' }],
+  input_key: [{ k: 'key', ph: 'enter, tab, ctrl+c ...' }],
+  mouse_click: [{ k: 'x', ph: 'x px' }, { k: 'y', ph: 'y px' }],
+  clipboard_set: [{ k: 'text', ph: 'clipboard text', area: true }],
+};
+const RISK_CLASS = { low: 'text-[var(--primary)]', read: 'text-[var(--accent)]', high: 'text-[#ff2a55] font-bold' } as const;
+
+function Shot({ id }: { id: string }) {
+  const [img, setImg] = useState('');
+  useEffect(() => {
+    void fetch(`/api/companion?image=${encodeURIComponent(id)}`, { headers: authHeaders() }).then((r) => r.json()).then((j) => setImg(j.image ?? ''));
+  }, [id]);
+  return img ? <img alt="device screenshot (private, shown to you only)" src={`data:image/jpeg;base64,${img}`} className="max-w-full rounded border border-[rgba(var(--primary-rgb),0.3)]" /> : <span className="text-[var(--text-dim)]">loading image...</span>;
+}
 
 const input = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
@@ -10,11 +34,11 @@ const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disa
 export function CompanionPanel() {
   const [devices, setDevices] = useState<Dev[]>([]);
   const [cmds, setCmds] = useState<Cmd[]>([]);
-  const [types, setTypes] = useState<Record<string, string>>({});
+  const [types, setTypes] = useState<Record<string, WL>>({});
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [left, setLeft] = useState(0);
   const [err, setErr] = useState('');
-  const [f, setF] = useState({ deviceId: '', type: 'ping', text: '', url: '' });
+  const [f, setF] = useState<{ deviceId: string; type: string; v: Record<string, string> }>({ deviceId: '', type: 'ping', v: {} });
 
   const apply = (j: any) => {
     setDevices(j.devices ?? []);
@@ -54,7 +78,8 @@ export function CompanionPanel() {
   const active = devices.filter((d) => !d.revoked);
   const dev = f.deviceId || active[0]?.id || '';
   const queue = async () => {
-    const args = f.type === 'notify' ? { text: f.text } : f.type === 'open_url' ? { url: f.url } : {};
+    const args: Record<string, unknown> = { ...f.v };
+    if (f.type === 'mouse_click') { args.x = Number(f.v.x); args.y = Number(f.v.y); }
     await post({ action: 'queue', deviceId: dev, type: f.type, args });
   };
   const name = (id: string) => devices.find((d) => d.id === id)?.name ?? id;
@@ -65,7 +90,7 @@ export function CompanionPanel() {
       <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
         <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
           <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">13 // DEVICE COMPANION</span>
-          <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">outbound only . nothing runs without your APPROVE . 4 whitelisted commands</span>
+          <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">outbound only . every action waits for your APPROVE on its exact payload . 2 min expiry</span>
         </div>
         {err && <div className="font-mono-tech text-[11px] text-[var(--danger,#ff5a5a)]">{err}</div>}
         <div className="flex items-center gap-3 flex-wrap font-mono-tech text-xs">
@@ -77,7 +102,7 @@ export function CompanionPanel() {
           )}
         </div>
         <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">
-          On the PC: <code>node jarvis-companion.mjs --url {typeof location !== 'undefined' ? location.origin : ''} --code CODE</code> (file is in the repo under companion/). Whitelist: {Object.keys(types).join(', ')}.
+          On the PC: <code>node jarvis-companion.mjs --url {typeof location !== 'undefined' ? location.origin : ''} --code CODE</code> (file is in the repo under companion/). Whitelist: {Object.keys(types).join(', ')}. Add <code>--local-confirm</code> to also confirm risky actions in the PC window.
         </div>
         <div className="flex flex-col gap-1.5">
           {devices.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no devices paired</div>}
@@ -96,28 +121,34 @@ export function CompanionPanel() {
           <select className={input} value={dev} onChange={(e) => setF({ ...f, deviceId: e.target.value })}>
             {active.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
-          <select className={input} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}>
+          <select className={input} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, v: {} })}>
             {Object.keys(types).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
-          {f.type === 'notify' && <input className={input} maxLength={120} placeholder="text (max 120)" value={f.text} onChange={(e) => setF({ ...f, text: e.target.value })} />}
-          {f.type === 'open_url' && <input className={input} placeholder="https://..." value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} />}
+          {(FIELDS[f.type] ?? []).map((fd) => fd.area
+            ? <textarea key={fd.k} className={input + ' w-full min-h-[60px]'} placeholder={fd.ph} value={f.v[fd.k] ?? ''} onChange={(e) => setF({ ...f, v: { ...f.v, [fd.k]: e.target.value } })} />
+            : <input key={fd.k} className={input} placeholder={fd.ph} value={f.v[fd.k] ?? ''} onChange={(e) => setF({ ...f, v: { ...f.v, [fd.k]: e.target.value } })} />)}
           <button className={btn} disabled={!dev} onClick={() => void queue()}>REQUEST</button>
         </div>
         <div className="flex flex-col gap-1.5">
           {cmds.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no commands yet</div>}
           {cmds.map((c) => (
-            <div key={c.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-              <span>
-                {c.type} {c.args?.text ?? c.args?.url ?? ''} {'->'} {name(c.deviceId)} . <b>{c.status.toUpperCase()}</b>
-                {c.status === 'approved' ? ` (${secs(c)}s left)` : ''}
-                {c.result ? ` . ${c.result.slice(0, 120)}` : ''}
-              </span>
-              {c.status === 'pending_approval' && (
-                <span className="flex gap-1.5">
-                  <button className={btn} onClick={() => void post({ action: 'approve', id: c.id })}>APPROVE</button>
-                  <button className={btn} onClick={() => void post({ action: 'reject', id: c.id })}>REJECT</button>
+            <div key={c.id} className="flex flex-col gap-1 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1.5">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span>
+                  <b className={RISK_CLASS[types[c.type]?.risk ?? 'low']}>{c.type}</b> {'->'} {name(c.deviceId)} . proposed by {c.source === 'model' ? 'JARVIS (model)' : 'you'} . <b>{c.status.toUpperCase()}</b>
+                  {c.status === 'approved' ? ` (${secs(c)}s left)` : ''}
                 </span>
-              )}
+                {c.status === 'pending_approval' && (
+                  <span className="flex gap-1.5">
+                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash })}>APPROVE EXACTLY THIS</button>
+                    <button className={btn} onClick={() => void post({ action: 'reject', id: c.id })}>REJECT</button>
+                  </span>
+                )}
+              </div>
+              <pre className="whitespace-pre-wrap break-all bg-black/40 rounded p-1.5 max-h-48 overflow-auto text-[var(--text-main)]">{Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${String(v)}`).join('\n') || '(no arguments)'}</pre>
+              <span className="text-[var(--text-dim)]">payload hash {c.hash.slice(0, 16)} . exactly this runs and nothing else{types[c.type]?.risk === 'high' ? ' . HIGH RISK: read all of it before approving' : ''}</span>
+              {c.result && <pre className="whitespace-pre-wrap break-all bg-black/30 rounded p-1.5 max-h-40 overflow-auto text-[var(--text-dim)]">{'device output (untrusted data): '}{c.result}</pre>}
+              {c.hasImage && <Shot id={c.id} />}
             </div>
           ))}
         </div>

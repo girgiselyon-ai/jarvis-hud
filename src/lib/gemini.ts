@@ -1,3 +1,4 @@
+import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { requestConfirm } from './confirm';
@@ -173,7 +174,30 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       logTerminal(`${kind.toUpperCase()} DRAFTED: ${item.name.toUpperCase()} (AWAITING APPROVAL)`, 'info');
       return { status: 'executed', draft: item.name, detail: 'saved as DRAFT; the user must approve it in the panel' };
     }
+    case 'propose_device_action': {
+      const { type, ...rest } = args as Record<string, unknown>;
+      void proposeDevice(String(type ?? ''), rest).then((r) => {
+        if (r.status === 'failed') logTerminal(`DEVICE ACTION NOT QUEUED: ${String(r.detail).toUpperCase()}`, 'warn');
+      });
+      return { status: 'awaiting_confirmation', outcome: 'pending', detail: 'being queued. Nothing runs until the user presses APPROVE on the exact payload in the COMPANION tab. Output is never visible to you; do not claim it ran.' };
+    }
     default:
       return { status: 'failed', detail: `unregistered tool "${name}"` };
+  }
+}
+
+async function proposeDevice(type: string, rest: Record<string, unknown>): Promise<Record<string, unknown>> {
+  try {
+    const list = await fetch('/api/companion', { headers: authHeaders() });
+    const j = await list.json();
+    const dev = (j.devices ?? []).find((d: any) => !d.revoked);
+    if (!dev) return { status: 'failed', detail: 'no paired device; the user must pair one in the COMPANION tab' };
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'queue', source: 'model', deviceId: dev.id, type, args: rest }) });
+    const out = await r.json();
+    if (!r.ok) return { status: 'failed', detail: String(out.error ?? 'refused') };
+    logTerminal(`DEVICE ACTION PROPOSED (${type}): WAITING FOR YOUR APPROVE IN THE COMPANION TAB`, 'warn');
+    return { status: 'awaiting_confirmation', outcome: 'pending', detail: 'queued. Nothing runs until the user presses APPROVE on the exact payload. Output is not visible to you.' };
+  } catch {
+    return { status: 'failed', detail: 'companion link unavailable' };
   }
 }

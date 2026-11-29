@@ -3,47 +3,123 @@ import { dlp } from './gateway.js';
 
 type Doc = Record<string, any>;
 
-/** The only things a device may ever be asked to do. Checked here and again inside the companion. */
+export type Risk = 'low' | 'read' | 'high';
+/** The only things a device may ever be asked to do. Every one needs a fresh APPROVE for its exact payload. */
 export const WHITELIST = {
-  ping: 'reply pong (checks the link)',
-  system_info: 'read OS, uptime and load (read only)',
-  notify: 'show a short text notice',
-  open_url: 'open an https link in the default browser',
+  ping: { risk: 'low', desc: 'reply pong (checks the link)' },
+  system_info: { risk: 'low', desc: 'read OS, uptime and load' },
+  notify: { risk: 'low', desc: 'show a short text notice' },
+  open_url: { risk: 'low', desc: 'open an https link in the browser' },
+  run_command: { risk: 'high', desc: 'run a shell command (30 s limit)' },
+  file_read: { risk: 'read', desc: 'read a text file (first 2 KB shown)' },
+  file_list: { risk: 'read', desc: 'list a folder' },
+  file_write: { risk: 'high', desc: 'write or append a text file' },
+  file_delete: { risk: 'high', desc: 'delete one file (never folders)' },
+  open_app: { risk: 'high', desc: 'start an application' },
+  input_type: { risk: 'high', desc: 'type text with the keyboard' },
+  input_key: { risk: 'high', desc: 'press a key or shortcut' },
+  mouse_click: { risk: 'high', desc: 'move the mouse and click' },
+  screenshot: { risk: 'read', desc: 'capture the screen (shown to you only)' },
+  clipboard_get: { risk: 'read', desc: 'read the clipboard' },
+  clipboard_set: { risk: 'high', desc: 'replace the clipboard text' },
 } as const;
 export type CommandType = keyof typeof WHITELIST;
 
 export const PAIR_MINUTES = 10;
 export const APPROVAL_SECONDS = 120;
 const MAX_PENDING = 10;
+const MAX_MODEL_PENDING = 3;
+const MAX_IMAGE = 900_000;
 
 export const sha = (s: string): string => crypto.createHash('sha256').update(s).digest('hex');
+/** Stable JSON (sorted keys). The companion has the same function and re-hashes what it receives. */
+export const canon = (v: unknown): string => {
+  if (Array.isArray(v)) return '[' + v.map(canon).join(',') + ']';
+  if (v && typeof v === 'object') return '{' + Object.keys(v as Doc).sort().map((k) => JSON.stringify(k) + ':' + canon((v as Doc)[k])).join(',') + '}';
+  return JSON.stringify(v) ?? 'null';
+};
+export const payloadHash = (id: string, deviceId: string, type: string, args: Doc): string => sha(canon({ id, deviceId, type, args }));
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const newCode = (): string => Array.from(crypto.randomBytes(8), (b) => ALPHABET[b % ALPHABET.length]).join('');
 export const newToken = (): string => 'dev_' + crypto.randomBytes(32).toString('base64url');
 
+const str = (v: unknown, max: number, min = 1): string | null => {
+  const t = typeof v === 'string' ? v : '';
+  return t.length >= min && t.length <= max && !t.includes('\u0000') ? t : null;
+};
+const absPath = (v: unknown): string | null => {
+  const t = str(v, 260);
+  return t && (/^[A-Za-z]:[\\/]/.test(t) || t.startsWith('/')) && !t.includes('\n') ? t : null;
+};
+
 export function validateCommand(type: unknown, args: unknown): { ok: true; type: CommandType; args: Doc } | { ok: false; error: string } {
   const t = String(type);
-  if (!(t in WHITELIST)) return { ok: false, error: 'command not on the whitelist' };
+  if (!Object.hasOwn(WHITELIST, t)) return { ok: false, error: 'command not on the whitelist' };
   const a: Doc = args && typeof args === 'object' ? (args as Doc) : {};
-  if (t === 'notify') {
-    const text = String(a.text ?? '').trim();
-    if (!text || text.length > 120) return { ok: false, error: 'notice text must be 1-120 characters' };
+  const done = (clean: Doc) => ({ ok: true as const, type: t as CommandType, args: clean });
+  const bad = (error: string) => ({ ok: false as const, error });
+  const dlpBlock = (text: string) => {
     const f = dlp(text);
-    if (!f.clean) return { ok: false, error: `blocked by DLP (${f.findings.join(', ')})` };
-    return { ok: true, type: 'notify', args: { text } };
-  }
-  if (t === 'open_url') {
-    let u: URL;
-    try {
-      u = new URL(String(a.url ?? ''));
-    } catch {
-      return { ok: false, error: 'not a valid URL' };
+    return f.clean ? null : bad(`blocked by DLP (${f.findings.join(', ')})`);
+  };
+  switch (t) {
+    case 'notify': {
+      const text = str(a.text, 120)?.trim();
+      if (!text) return bad('notice text must be 1-120 characters');
+      return dlpBlock(text) ?? done({ text });
     }
-    if (u.protocol !== 'https:' || u.username || u.password) return { ok: false, error: 'https links without credentials only' };
-    if (u.href.length > 300) return { ok: false, error: 'URL too long' };
-    return { ok: true, type: 'open_url', args: { url: u.href } };
+    case 'open_url': {
+      let u: URL;
+      try { u = new URL(String(a.url ?? '')); } catch { return bad('not a valid URL'); }
+      if (u.protocol !== 'https:' || u.username || u.password) return bad('https links without credentials only');
+      if (u.href.length > 300) return bad('URL too long');
+      return done({ url: u.href });
+    }
+    case 'run_command': {
+      const command = str(a.command, 1000);
+      if (!command?.trim()) return bad('command must be 1-1000 characters');
+      const cwd = a.cwd === undefined || a.cwd === '' ? undefined : absPath(a.cwd);
+      if (a.cwd && !cwd) return bad('cwd must be an absolute path');
+      return dlpBlock(command) ?? done(cwd ? { command, cwd } : { command });
+    }
+    case 'file_read':
+    case 'file_list':
+    case 'file_delete': {
+      const path = absPath(a.path);
+      return path ? done({ path }) : bad('an absolute file path is required');
+    }
+    case 'file_write': {
+      const path = absPath(a.path);
+      const content = typeof a.content === 'string' ? a.content : null;
+      if (!path) return bad('an absolute file path is required');
+      if (content === null || content.length > 8000 || content.includes('\u0000')) return bad('content must be text up to 8000 characters');
+      return dlpBlock(content) ?? done({ path, content, append: a.append === true });
+    }
+    case 'open_app': {
+      const app = str(a.app, 100);
+      return app && /^[\w .+()-]+$/.test(app) ? done({ app }) : bad('app name: letters, digits, space . + ( ) - only');
+    }
+    case 'input_type': {
+      const text = str(a.text, 200);
+      return text ? dlpBlock(text) ?? done({ text }) : bad('text must be 1-200 characters');
+    }
+    case 'input_key': {
+      const key = str(a.key, 30)?.toLowerCase();
+      return key && /^[a-z0-9]+(\+[a-z0-9]+){0,3}$/.test(key) ? done({ key }) : bad('key like enter, tab, ctrl+c, alt+tab');
+    }
+    case 'mouse_click': {
+      const x = Number(a.x), y = Number(a.y);
+      if (!Number.isInteger(x) || !Number.isInteger(y) || x < 0 || y < 0 || x > 10000 || y > 10000) return bad('x and y must be whole screen pixels');
+      const button = a.button === 'right' ? 'right' : 'left';
+      return done({ x, y, button, double: a.double === true });
+    }
+    case 'clipboard_set': {
+      const text = str(a.text, 2000);
+      return text ? dlpBlock(text) ?? done({ text }) : bad('text must be 1-2000 characters');
+    }
+    default:
+      return done({});
   }
-  return { ok: true, type: t as CommandType, args: {} };
 }
 
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -82,23 +158,29 @@ export async function authDevice(db: any, token: string): Promise<Doc | null> {
   return d && !d.revoked ? d : null;
 }
 
-export async function queueCommand(db: any, deviceId: string, type: unknown, args: unknown): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function queueCommand(db: any, deviceId: string, type: unknown, args: unknown, source: 'user' | 'model' = 'user'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
   const dev: Doc | null = await db.collection('dev_devices').findOne({ _id: deviceId });
   if (!dev || dev.revoked) return { ok: false, error: 'unknown or revoked device' };
   const v = validateCommand(type, args);
   if (!v.ok) return v;
   const pending = (await db.collection('dev_commands').find({ status: 'pending_approval' }).toArray()).length;
   if (pending >= MAX_PENDING) return { ok: false, error: 'too many commands waiting for approval' };
+  if (source === 'model') {
+    const mp = (await db.collection('dev_commands').find({ status: 'pending_approval', source: 'model' }).toArray()).length;
+    if (mp >= MAX_MODEL_PENDING) return { ok: false, error: 'too many model proposals waiting; the user must decide first' };
+  }
   const id = 'cmd-' + crypto.randomBytes(6).toString('hex');
-  await db.collection('dev_commands').insertOne({ _id: id, deviceId, type: v.type, args: v.args, status: 'pending_approval', createdAt: new Date().toISOString() });
-  await audit(db, 'device_command_queued', id, `${v.type} -> ${dev.name}`);
+  const hash = payloadHash(id, deviceId, v.type, v.args);
+  await db.collection('dev_commands').insertOne({ _id: id, deviceId, type: v.type, args: v.args, source, hash, status: 'pending_approval', createdAt: new Date().toISOString() });
+  await audit(db, 'device_command_queued', id, `${v.type} -> ${dev.name} (${source}) ${hash.slice(0, 12)}`);
   return { ok: true, id };
 }
 
-export async function decideCommand(db: any, id: string, approve: boolean): Promise<{ ok: boolean; error?: string }> {
+export async function decideCommand(db: any, id: string, approve: boolean, hash = ''): Promise<{ ok: boolean; error?: string }> {
   const c: Doc | null = await db.collection('dev_commands').findOne({ _id: id });
   if (!c || c.status !== 'pending_approval') return { ok: false, error: 'command is not waiting for approval' };
-  const set = approve ? { status: 'approved', approvedAt: new Date().toISOString(), approvedUntil: new Date(Date.now() + APPROVAL_SECONDS * 1000).toISOString() } : { status: 'rejected' };
+  if (approve && (!c.hash || hash !== c.hash)) return { ok: false, error: 'approval must carry the hash of the exact payload shown' };
+  const set = approve ? { status: 'approved', approvedAt: new Date().toISOString(), approvedHash: c.hash, approvedUntil: new Date(Date.now() + APPROVAL_SECONDS * 1000).toISOString() } : { status: 'rejected' };
   await db.collection('dev_commands').updateOne({ _id: id }, { $set: set });
   await audit(db, approve ? 'device_command_approved' : 'device_command_rejected', id, c.type);
   return { ok: true };
@@ -116,10 +198,10 @@ export async function revokeDevice(db: any, id: string): Promise<boolean> {
 }
 
 /** A device only ever receives approved, unexpired, whitelisted commands, once each. */
-export async function pollCommands(db: any, dev: Doc): Promise<Array<{ id: string; type: string; args: Doc }>> {
+export async function pollCommands(db: any, dev: Doc): Promise<Array<{ id: string; type: string; args: Doc; hash: string }>> {
   await db.collection('dev_devices').updateOne({ _id: dev._id }, { $set: { lastSeen: new Date().toISOString() } });
   const now = new Date().toISOString();
-  const out: Array<{ id: string; type: string; args: Doc }> = [];
+  const out: Array<{ id: string; type: string; args: Doc; hash: string }> = [];
   for (const c of await db.collection('dev_commands').find({ deviceId: dev._id, status: 'approved' }).toArray()) {
     if (c.approvedUntil < now) {
       await db.collection('dev_commands').updateOne({ _id: c._id }, { $set: { status: 'expired' } });
@@ -127,18 +209,28 @@ export async function pollCommands(db: any, dev: Doc): Promise<Array<{ id: strin
       continue;
     }
     const v = validateCommand(c.type, c.args);
-    if (!v.ok) continue;
+    if (!v.ok || payloadHash(c._id, c.deviceId, c.type, c.args) !== c.approvedHash) {
+      await db.collection('dev_commands').updateOne({ _id: c._id }, { $set: { status: 'canceled' } });
+      await audit(db, 'device_command_hash_mismatch', c._id, c.type);
+      continue;
+    }
     await db.collection('dev_commands').updateOne({ _id: c._id }, { $set: { status: 'delivered', deliveredAt: now } });
-    out.push({ id: c._id, type: v.type, args: v.args });
+    out.push({ id: c._id, type: v.type, args: v.args, hash: c.approvedHash });
   }
   return out;
 }
 
-export async function reportResult(db: any, dev: Doc, id: string, ok: boolean, result: unknown): Promise<boolean> {
+/** Device output is untrusted data: DLP-checked, truncated, never fed back to the model or into another command. */
+export async function reportResult(db: any, dev: Doc, id: string, ok: boolean, result: unknown, image?: unknown): Promise<boolean> {
   const c: Doc | null = await db.collection('dev_commands').findOne({ _id: id });
   if (!c || c.deviceId !== dev._id || c.status !== 'delivered') return false;
-  const text = JSON.stringify(result ?? '').slice(0, 2000);
-  await db.collection('dev_commands').updateOne({ _id: id }, { $set: { status: ok ? 'done' : 'failed', result: text, finishedAt: new Date().toISOString() } });
+  let text = typeof result === 'string' ? result : JSON.stringify(result ?? '');
+  const f = dlp(text);
+  if (!f.clean) text = `[withheld by DLP: ${f.findings.join(', ')}]`;
+  text = text.slice(0, 2000);
+  const set: Doc = { status: ok ? 'done' : 'failed', result: text, finishedAt: new Date().toISOString() };
+  if (c.type === 'screenshot' && ok && typeof image === 'string' && /^[A-Za-z0-9+/=]+$/.test(image) && image.length <= MAX_IMAGE) set.image = image;
+  await db.collection('dev_commands').updateOne({ _id: id }, { $set: set });
   await audit(db, ok ? 'device_command_done' : 'device_command_failed', id, c.type);
   return true;
 }
