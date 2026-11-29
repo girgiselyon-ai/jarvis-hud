@@ -41,6 +41,35 @@ export interface RegistryItem {
 const REGISTRY_KEY = 'jarvis.registry.v1';
 let registry: RegistryItem[] = [];
 
+export interface MemoryProposal {
+  id: string;
+  projectId: string;
+  projectName: string;
+  text: string;
+  at: string;
+}
+export interface AuditEntry {
+  id: string;
+  at: string;
+  actor: 'user' | 'jarvis';
+  action: string;
+  detail: string;
+}
+interface UndoStep {
+  kind: 'added' | 'removed';
+  projectId: string;
+  fact: ProjectFact;
+  label: string;
+}
+const MEM_KEY = 'jarvis.memctl.v1';
+let proposals: MemoryProposal[] = [];
+let audit: AuditEntry[] = [];
+let undoStack: UndoStep[] = [];
+
+function log(actor: AuditEntry['actor'], action: string, detail: string): void {
+  audit = [{ id: newId('aud'), at: new Date().toISOString(), actor, action, detail }, ...audit].slice(0, 100);
+}
+
 let projects: Project[] = [];
 let activeId: string | null = null;
 const listeners = new Set<() => void>();
@@ -115,7 +144,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId, registry } }),
+      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit } }),
     })
       .then((r) => {
         if (r.status === 503 || r.status === 401) remoteAvailable = false;
@@ -134,8 +163,14 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[] } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[] } | null };
     const remote = j.data;
+    if (remote && (Array.isArray(remote.proposals) || Array.isArray(remote.audit))) {
+      if (Array.isArray(remote.proposals)) proposals = remote.proposals;
+      if (Array.isArray(remote.audit)) audit = remote.audit;
+      saveMemCtl();
+      emit();
+    }
     if (remote && Array.isArray(remote.registry) && remote.registry.length > 0) {
       registry = remote.registry;
       try {
@@ -163,8 +198,17 @@ export async function syncProjects(): Promise<void> {
   }
 }
 
+function saveMemCtl(): void {
+  try {
+    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit }));
+  } catch {
+    /* ignore */
+  }
+}
+
 function persist(): void {
   pushRemote();
+  saveMemCtl();
   try {
     window.localStorage.setItem(REGISTRY_KEY, JSON.stringify(registry));
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
@@ -183,6 +227,12 @@ export function loadProjects(): void {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Project[]) : [];
     projects = Array.isArray(parsed) ? parsed : [];
+    const mc = window.localStorage.getItem(MEM_KEY);
+    if (mc) {
+      const parsedMc = JSON.parse(mc) as { proposals?: MemoryProposal[]; audit?: AuditEntry[] };
+      proposals = Array.isArray(parsedMc.proposals) ? parsedMc.proposals : [];
+      audit = Array.isArray(parsedMc.audit) ? parsedMc.audit : [];
+    }
     const reg = window.localStorage.getItem(REGISTRY_KEY);
     registry = reg ? (JSON.parse(reg) as RegistryItem[]) : [];
     const stored = window.localStorage.getItem(ACTIVE_KEY) ?? '';
@@ -247,6 +297,8 @@ export function rememberFact(text: string, reference?: string): ProjectFact | nu
   projects = projects.map((project) =>
     project.id === target.id ? { ...project, facts: [...project.facts, fact] } : project,
   );
+  undoStack = [...undoStack, { kind: 'added' as const, projectId: target.id, fact, label: fact.text }].slice(-20);
+  log('user', 'memory.add', `${target.name}: ${fact.text}`);
   persist();
   emit();
   return fact;
@@ -256,6 +308,11 @@ export function forgetFact(factId: string): boolean {
   const target = getActiveProject();
   if (!target) return false;
   const before = target.facts.length;
+  const removed = target.facts.find((fact) => fact.id === factId);
+  if (removed) {
+    undoStack = [...undoStack, { kind: 'removed' as const, projectId: target.id, fact: removed, label: removed.text }].slice(-20);
+    log('user', 'memory.remove', `${target.name}: ${removed.text}`);
+  }
   projects = projects.map((project) =>
     project.id === target.id
       ? { ...project, facts: project.facts.filter((fact) => fact.id !== factId) }
@@ -291,7 +348,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
@@ -334,4 +391,80 @@ export function removeItem(id: string): void {
   registry = registry.filter((item) => item.id !== id);
   persist();
   emit();
+}
+
+export function listProposals(): MemoryProposal[] {
+  return proposals;
+}
+export function listAudit(): AuditEntry[] {
+  return audit;
+}
+export function canUndo(): string | null {
+  return undoStack.length ? undoStack[undoStack.length - 1].label : null;
+}
+
+/** JARVIS never writes memory directly: it proposes, and the user approves. */
+export function proposeFact(text: string, reference?: string): MemoryProposal | null {
+  const target = reference ? findProject(reference) : getActiveProject();
+  const trimmed = text.trim();
+  if (!target || !trimmed) return null;
+  const proposal: MemoryProposal = {
+    id: newId('prop'),
+    projectId: target.id,
+    projectName: target.name,
+    text: trimmed,
+    at: new Date().toISOString(),
+  };
+  proposals = [...proposals, proposal];
+  log('jarvis', 'memory.propose', `${target.name}: ${trimmed}`);
+  persist();
+  emit();
+  return proposal;
+}
+
+export function approveProposal(id: string): boolean {
+  const proposal = proposals.find((item) => item.id === id);
+  if (!proposal) return false;
+  proposals = proposals.filter((item) => item.id !== id);
+  const target = projects.find((project) => project.id === proposal.projectId);
+  if (!target) {
+    log('user', 'memory.approve.failed', `project gone: ${proposal.text}`);
+    persist();
+    emit();
+    return false;
+  }
+  const fact: ProjectFact = { id: newId('fact'), text: proposal.text, at: new Date().toISOString() };
+  projects = projects.map((project) =>
+    project.id === target.id ? { ...project, facts: [...project.facts, fact] } : project,
+  );
+  undoStack = [...undoStack, { kind: 'added' as const, projectId: target.id, fact, label: fact.text }].slice(-20);
+  log('user', 'memory.approve', `${target.name}: ${fact.text}`);
+  persist();
+  emit();
+  return true;
+}
+
+export function rejectProposal(id: string): void {
+  const proposal = proposals.find((item) => item.id === id);
+  if (!proposal) return;
+  proposals = proposals.filter((item) => item.id !== id);
+  log('user', 'memory.reject', `${proposal.projectName}: ${proposal.text}`);
+  persist();
+  emit();
+}
+
+export function undoLast(): boolean {
+  const step = undoStack[undoStack.length - 1];
+  if (!step) return false;
+  undoStack = undoStack.slice(0, -1);
+  projects = projects.map((project) => {
+    if (project.id !== step.projectId) return project;
+    return step.kind === 'added'
+      ? { ...project, facts: project.facts.filter((fact) => fact.id !== step.fact.id) }
+      : { ...project, facts: [...project.facts, step.fact] };
+  });
+  log('user', 'memory.undo', `${step.kind === 'added' ? 'removed' : 'restored'}: ${step.label}`);
+  persist();
+  emit();
+  return true;
 }

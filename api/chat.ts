@@ -121,7 +121,7 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'remember_fact',
     description:
-      'Store one durable fact in the active project memory. Use only when the user asks you to remember something.',
+      'Propose one durable fact for the active project memory. It is only saved after the user approves it. Use when the user asks you to remember something.',
     parameters: {
       type: 'OBJECT' as const,
       properties: {

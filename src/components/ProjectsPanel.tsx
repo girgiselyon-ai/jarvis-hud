@@ -3,7 +3,13 @@ import {
   createProject,
   deleteProject,
   forgetFact,
+  approveProposal,
+  canUndo,
   getSyncStatus,
+  listAudit,
+  listProposals,
+  rejectProposal,
+  undoLast,
   rememberFact,
   setPasscode,
   switchProject,
@@ -17,6 +23,9 @@ export function ProjectsPanel() {
   const [factText, setFactText] = useState('');
   const [code, setCode] = useState('');
   const status = getSyncStatus();
+  const [showAudit, setShowAudit] = useState(false);
+  const pending = listProposals();
+  const undoLabel = canUndo();
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
@@ -58,6 +67,48 @@ export function ProjectsPanel() {
             UNLOCK
           </button>
         </form>
+      )}
+
+      {pending.length > 0 && (
+        <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
+          <span className="text-[10px] tracking-widest text-[var(--alert)]">MEMORY PROPOSALS // {pending.length} AWAITING YOU</span>
+          {pending.map((item) => (
+            <div key={item.id} className="rounded-lg border border-[var(--alert)]/50 bg-black/30 px-2.5 py-1.5 flex flex-col gap-1">
+              <span className="text-[var(--text-main)] leading-snug">{item.text}</span>
+              <span className="text-[10px] text-[var(--text-dim)]">for {item.projectName}</span>
+              <div className="flex gap-3 text-[10px] tracking-widest">
+                <button type="button" className="text-[var(--primary)]" onClick={() => approveProposal(item.id)}>APPROVE</button>
+                <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => rejectProposal(item.id)}>REJECT</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="flex gap-3 font-mono-tech text-[10px] tracking-widest">
+        <button
+          type="button"
+          disabled={!undoLabel}
+          className={undoLabel ? 'text-[var(--primary)]' : 'text-[var(--text-dim)] opacity-50'}
+          onClick={() => undoLast()}
+        >
+          UNDO LAST
+        </button>
+        <button type="button" className="text-[var(--text-dim)]" onClick={() => setShowAudit((v) => !v)}>
+          {showAudit ? 'HIDE AUDIT' : 'AUDIT LOG'}
+        </button>
+      </div>
+      {showAudit && (
+        <div className="max-h-32 overflow-y-auto flex flex-col gap-1 font-mono-tech text-[10px] text-[var(--text-dim)]">
+          {listAudit().length === 0 ? (
+            <span>No memory activity yet.</span>
+          ) : (
+            listAudit().slice(0, 12).map((entry) => (
+              <span key={entry.id}>
+                {entry.at.slice(11, 16)} {entry.actor.toUpperCase()} {entry.action} {entry.detail.slice(0, 60)}
+              </span>
+            ))
+          )}
+        </div>
       )}
 
       {projects.length === 0 ? (
