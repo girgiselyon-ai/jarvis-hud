@@ -30,7 +30,55 @@ function emit(): void {
   listeners.forEach((listener) => listener());
 }
 
+let pushTimer: number | undefined;
+let remoteAvailable = true;
+
+function pushRemote(): void {
+  if (!remoteAvailable) return;
+  window.clearTimeout(pushTimer);
+  pushTimer = window.setTimeout(() => {
+    fetch('/api/memory', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ data: { projects, activeId } }),
+    })
+      .then((r) => {
+        if (r.status === 503) remoteAvailable = false;
+      })
+      .catch(() => undefined);
+  }, 800);
+}
+
+/** Pulls shared memory from the server. Remote wins when it has projects. */
+export async function syncProjects(): Promise<void> {
+  try {
+    const r = await fetch('/api/memory');
+    if (!r.ok) {
+      if (r.status === 503) remoteAvailable = false;
+      return;
+    }
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null } | null };
+    const remote = j.data;
+    if (remote && Array.isArray(remote.projects) && remote.projects.length > 0) {
+      projects = remote.projects;
+      activeId = projects.some((p) => p.id === remote.activeId) ? (remote.activeId ?? null) : (projects[0]?.id ?? null);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+        window.localStorage.setItem(ACTIVE_KEY, activeId ?? '');
+      } catch {
+        /* ignore */
+      }
+      emit();
+    } else if (projects.length > 0) {
+      pushRemote();
+    }
+  } catch {
+    /* offline: local copy keeps working */
+  }
+}
+
 function persist(): void {
+  pushRemote();
   try {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
     window.localStorage.setItem(ACTIVE_KEY, activeId ?? '');

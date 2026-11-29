@@ -9,7 +9,7 @@ import { ProjectsPanel } from './components/ProjectsPanel';
 import { SubsystemMatrix } from './components/SubsystemMatrix';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
-import { loadProjects } from './lib/projects';
+import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
 import { startTelemetry } from './lib/telemetry';
 
@@ -18,6 +18,7 @@ export default function App() {
     document.body.setAttribute('data-theme', 'astral');
     syncThemeColors();
     loadProjects();
+    void syncProjects();
     startFrameLoop();
     const stopTelemetry = startTelemetry();
     bootSequence();
