@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { executeCommand } from '../lib/jarvis';
+import { executeCommand, toggleMicrophone } from '../lib/jarvis';
+import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
 
 const QUICK = ['status', 'scan', 'alert', 'help'];
@@ -12,7 +13,9 @@ const LEVEL_CLASS: Record<string, string> = {
 
 export function HomeChat() {
   const state = useHud();
+  const wake = useWake();
   const [value, setValue] = useState('');
+  const micOn = state.micState !== 'DISCONNECTED';
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
@@ -45,9 +48,11 @@ export function HomeChat() {
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
           <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
         </div>
+        <button type="button" id="homeMic" aria-pressed={micOn} onClick={() => void toggleMicrophone()} title="Tap to talk. Tap again to send what you said. The browser asks for microphone permission the first time." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${micOn ? 'active' : ''}`}>{micOn ? 'MIC: STOP' : 'MIC'}</button>
         <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
       </form>
       <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] tracking-widest">
+        <a href="#settings" className="hud-btn px-2 py-1" title="Wake word is switched on in SETTINGS">WAKE WORD: {wake.status === 'listening' ? 'LISTENING' : wakeSupported() ? 'OFF (SETTINGS)' : 'NOT SUPPORTED'}</a>
         {QUICK.map((c) => (
           <button key={c} type="button" onClick={() => executeCommand(c)} className="hud-btn px-2 py-1">{c.toUpperCase()}</button>
         ))}
