@@ -1,17 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { authHeaders, clearPasscode, storedPasscode } from '../lib/projects';
+import { checkSession, login, lockNow } from '../lib/projects';
+
+const IDLE_MS = 30 * 60_000;
 
 type Phase = 'checking' | 'locked' | 'open';
-
-async function verify(): Promise<'ok' | 'bad' | 'error'> {
-  try {
-    const response = await fetch('/api/auth', { headers: authHeaders() });
-    if (response.ok) return 'ok';
-    return response.status === 401 ? 'bad' : 'error';
-  } catch {
-    return 'error';
-  }
-}
 
 export function LockGate({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('checking');
@@ -21,18 +13,23 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.body.setAttribute('data-theme', 'astral');
-    if (!storedPasscode()) {
-      setPhase('locked');
-      return;
-    }
-    void verify().then((result) => {
-      if (result === 'ok') setPhase('open');
-      else {
-        if (result === 'bad') clearPasscode();
-        setPhase('locked');
-      }
-    });
+    void checkSession().then((result) => setPhase(result === 'ok' ? 'open' : 'locked'));
   }, []);
+
+  useEffect(() => {
+    if (phase !== 'open') return;
+    let timer = window.setTimeout(() => void lockNow(), IDLE_MS);
+    const reset = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => void lockNow(), IDLE_MS);
+    };
+    const events = ['pointerdown', 'keydown', 'touchstart'];
+    events.forEach((e) => window.addEventListener(e, reset, { passive: true }));
+    return () => {
+      window.clearTimeout(timer);
+      events.forEach((e) => window.removeEventListener(e, reset));
+    };
+  }, [phase]);
 
   if (phase === 'open') return <>{children}</>;
 
@@ -48,18 +45,12 @@ export function LockGate({ children }: { children: ReactNode }) {
           if (!code.trim() || busy) return;
           setBusy(true);
           setMessage('');
-          try {
-            window.localStorage.setItem('jarvis.passcode.v1', code.trim());
-          } catch {
-            /* ignore */
-          }
-          const result = await verify();
+          const result = await login(code);
           setBusy(false);
           if (result === 'ok') {
             window.location.reload();
           } else {
-            clearPasscode();
-            setMessage(result === 'bad' ? 'ACCESS DENIED' : 'LINK UNAVAILABLE, TRY AGAIN');
+            setMessage(result === 'bad' ? 'ACCESS DENIED' : result === 'limited' ? 'TOO MANY ATTEMPTS, WAIT A FEW MINUTES' : 'LINK UNAVAILABLE, TRY AGAIN');
             setCode('');
           }
         }}

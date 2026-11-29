@@ -105,11 +105,11 @@ function setSync(next: SyncStatus): void {
     emit();
   }
 }
-const KEY_STORE = 'jarvis.passcode.v1';
+const CSRF_KEY = 'jarvis.csrf.v1';
 
 export function storedPasscode(): string {
   try {
-    return window.localStorage.getItem(KEY_STORE) ?? '';
+    return window.sessionStorage.getItem(CSRF_KEY) ?? '';
   } catch {
     return '';
   }
@@ -117,38 +117,78 @@ export function storedPasscode(): string {
 
 export function clearPasscode(): void {
   try {
-    window.localStorage.removeItem(KEY_STORE);
+    window.sessionStorage.removeItem(CSRF_KEY);
   } catch {
     /* ignore */
   }
 }
 
 export function hasPasscode(): boolean {
+  return !!storedPasscode();
+}
+
+/** Opens a server session with the passcode. The cookie is HttpOnly; only the CSRF token is kept in this tab. */
+export async function login(code: string): Promise<'ok' | 'bad' | 'limited' | 'error'> {
   try {
-    return !!window.localStorage.getItem(KEY_STORE);
+    const r = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action: 'login', passcode: code.trim() }),
+    });
+    if (r.status === 429) return 'limited';
+    if (r.status === 401) return 'bad';
+    if (!r.ok) return 'error';
+    const j = (await r.json()) as { csrf: string };
+    window.sessionStorage.setItem(CSRF_KEY, j.csrf);
+    return 'ok';
   } catch {
-    return false;
+    return 'error';
   }
 }
 
-/** Saves the memory passcode on this device and pulls shared memory. */
-export async function setPasscode(code: string): Promise<boolean> {
+/** Checks for a live session and restores the CSRF token. */
+export async function checkSession(): Promise<'ok' | 'bad' | 'error'> {
   try {
-    window.localStorage.setItem(KEY_STORE, code.trim());
+    const r = await fetch('/api/auth');
+    if (r.status === 401) {
+      clearPasscode();
+      return 'bad';
+    }
+    if (!r.ok) return 'error';
+    const j = (await r.json()) as { csrf: string };
+    window.sessionStorage.setItem(CSRF_KEY, j.csrf);
+    return 'ok';
   } catch {
-    return false;
+    return 'error';
   }
+}
+
+/** Ends the session on the server and reloads to the lock screen. */
+export async function lockNow(everywhere = false): Promise<void> {
+  try {
+    await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ action: everywhere ? 'revoke_all' : 'lock' }),
+    });
+  } catch {
+    /* ignore */
+  }
+  clearPasscode();
+  window.location.reload();
+}
+
+/** Used by the memory panel when the link is locked. */
+export async function setPasscode(code: string): Promise<boolean> {
+  if ((await login(code)) !== 'ok') return false;
   remoteAvailable = true;
   await syncProjects();
   return remoteAvailable;
 }
 
 export function authHeaders(): Record<string, string> {
-  try {
-    return { 'x-jarvis-key': window.localStorage.getItem(KEY_STORE) ?? '' };
-  } catch {
-    return {};
-  }
+  const t = storedPasscode();
+  return t ? { 'x-csrf-token': t } : {};
 }
 
 function pushRemote(): void {
@@ -161,7 +201,11 @@ function pushRemote(): void {
       body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId } }),
     })
       .then((r) => {
-        if (r.status === 503 || r.status === 401) remoteAvailable = false;
+        if (r.status === 401) {
+          clearPasscode();
+          window.location.reload();
+        }
+        if (r.status === 503) remoteAvailable = false;
       })
       .catch(() => undefined);
   }, 800);

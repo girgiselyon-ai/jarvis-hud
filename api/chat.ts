@@ -1,3 +1,4 @@
+import { requireSession } from './_lib/session.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
  * /api/chat serverless function, so it must not pull the browser SDK in.
@@ -300,15 +301,11 @@ function systemPrompt(project: any): string {
 }
 
 export default async function handler(req: any, res: any): Promise<void> {
-  const gate = process.env.MEMORY_TOKEN;
-  if (!gate || req.headers['x-jarvis-key'] !== gate) {
-    res.status(401).json({ error: 'Passcode required' });
-    return;
-  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;
   }
+  if (!(await requireSession(req, res))) return;
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   if (!key) {
     res.status(503).json({ error: 'API key not configured on the server' });

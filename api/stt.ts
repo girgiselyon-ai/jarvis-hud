@@ -1,3 +1,4 @@
+import { requireSession } from './_lib/session.js';
 /**
  * Speech to text on Groq Whisper. The browser posts a short recorded clip as
  * base64; the key never leaves the server.
@@ -6,15 +7,11 @@ const GROQ_STT_URL = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const STT_MODEL = process.env.GROQ_STT_MODEL ?? 'whisper-large-v3-turbo';
 
 export default async function handler(req: any, res: any): Promise<void> {
-  const gate = process.env.MEMORY_TOKEN;
-  if (!gate || req.headers['x-jarvis-key'] !== gate) {
-    res.status(401).json({ error: 'Passcode required' });
-    return;
-  }
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
     return;
   }
+  if (!(await requireSession(req, res))) return;
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   if (!key) {
     res.status(503).json({ error: 'API key not configured on the server' });

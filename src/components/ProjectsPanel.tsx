@@ -11,7 +11,7 @@ import {
   rejectProposal,
   undoLast,
   rememberFact,
-  setPasscode,
+  setPasscode, lockNow,
   switchProject,
   useProjects,
 } from '../lib/projects';
@@ -45,6 +45,9 @@ export function ProjectsPanel() {
             {status === 'synced' ? 'SYNCED' : status === 'locked' ? 'LOCKED' : status === 'offline' ? 'LOCAL ONLY' : 'CHECKING'}
           </span>
         </span>
+        <button type="button" onClick={() => void lockNow()} className="px-2 py-0.5 rounded border border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)] tracking-widest">
+          LOCK
+        </button>
       </div>
       {status === 'locked' && (
         <form
