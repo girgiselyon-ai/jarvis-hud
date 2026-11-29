@@ -1,13 +1,8 @@
-import type { LiveServerMessage, Session } from '@google/genai';
+import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
-import {
-  LIVE_MODELS,
-  executeToolCall,
-  fetchServerStatus,
-  liveConfig,
-  mintLiveClient,
-} from './gemini';
+import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
+import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, setHudState } from './store';
 
@@ -15,9 +10,6 @@ const player = new VoicePlayer();
 let serverConfigured = false;
 const mic = new MicCapture();
 let liveSession: Session | null = null;
-let modelCursor = 0;
-let outputBuffer = '';
-let inputBuffer = '';
 
 function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -25,21 +17,6 @@ function errorMessage(err: unknown): string {
   return 'unknown error';
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-  return new Promise<T>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`handshake timed out after ${Math.round(ms / 1000)}s`)), ms);
-    promise.then(
-      (value) => {
-        clearTimeout(timer);
-        resolve(value);
-      },
-      (err) => {
-        clearTimeout(timer);
-        reject(err);
-      },
-    );
-  });
-}
 
 function setSpeaking(speaking: boolean): void {
   runtime.isSpeaking = speaking;
@@ -47,103 +24,7 @@ function setSpeaking(speaking: boolean): void {
   setHudState({ coreState: speaking ? 'SPEAKING' : live ? 'LISTENING' : 'J.A.R.V.I.S.' });
 }
 
-function flushTranscripts(): void {
-  if (inputBuffer.trim()) logTerminal(`SIR: "${inputBuffer.trim()}"`, 'info');
-  if (outputBuffer.trim()) logTerminal(`J.A.R.V.I.S.: "${outputBuffer.trim()}"`, 'jarvis');
-  inputBuffer = '';
-  outputBuffer = '';
-}
 
-function handleLiveMessage(message: LiveServerMessage): void {
-  if (message.toolCall?.functionCalls?.length) {
-    const functionResponses = message.toolCall.functionCalls.map((call) => {
-      const args = (call.args ?? {}) as Record<string, unknown>;
-      const result = executeToolCall(call.name ?? '', args);
-      logTerminal(
-        `TOOL EXEC // ${call.name} ${JSON.stringify(args)} -> ${result.status.toUpperCase()}`,
-        result.status === 'executed' ? 'info' : 'alert',
-      );
-      return { id: call.id, name: call.name, response: result as unknown as Record<string, unknown> };
-    });
-    liveSession?.sendToolResponse({ functionResponses });
-  }
-
-  const content = message.serverContent;
-  if (content) {
-    if (content.interrupted) {
-      player.stopAll();
-      setSpeaking(false);
-      logTerminal('OUTPUT INTERRUPTED BY USER VOICE.', 'warn');
-    }
-    content.modelTurn?.parts?.forEach((part) => {
-      const data = part.inlineData?.data;
-      if (data) {
-        player.play(data);
-        runtime.analyser = player.analyser;
-        setSpeaking(true);
-      }
-    });
-    if (content.outputTranscription?.text) outputBuffer += content.outputTranscription.text;
-    if (content.inputTranscription?.text) inputBuffer += content.inputTranscription.text;
-    if (content.turnComplete) {
-      flushTranscripts();
-      setSpeaking(false);
-    }
-  }
-
-  if (message.setupComplete) {
-    logTerminal('LIVE HANDSHAKE COMPLETE — BIDIRECTIONAL AUDIO STREAM OPEN.', 'info');
-  }
-  if (message.goAway) {
-    logTerminal('SERVER GO-AWAY RECEIVED — LIVE LINK WILL NEED RE-ENGAGING.', 'warn');
-  }
-}
-
-async function connectLive(): Promise<void> {
-  let lastError: unknown = null;
-
-  for (let index = modelCursor; index < LIVE_MODELS.length; index++) {
-    const model = LIVE_MODELS[index];
-    try {
-      const ai = await mintLiveClient();
-      logTerminal(`NEGOTIATING LIVE SESSION ON ${model}...`, 'info');
-      const session = await withTimeout(
-        ai.live.connect({
-          model,
-          config: liveConfig(),
-          callbacks: {
-            onopen: () => logTerminal('WEBSOCKET LINK ESTABLISHED.', 'info'),
-            onmessage: handleLiveMessage,
-            onerror: (event: ErrorEvent) => {
-              logTerminal(`LIVE LINK ERROR: ${event?.message ?? 'socket error'}`, 'alert');
-            },
-            onclose: (event: CloseEvent) => {
-              if (event?.reason) logTerminal(`LIVE LINK CLOSED: ${event.reason}`, 'warn');
-              teardownLive();
-            },
-          },
-        }),
-        15000,
-      );
-      liveSession = session;
-      modelCursor = index;
-      mic.onChunk = (base64) => {
-        liveSession?.sendRealtimeInput({ audio: { data: base64, mimeType: 'audio/pcm;rate=16000' } });
-      };
-      runtime.audioMode = 'live';
-      runtime.analyser = player.analyser;
-      setHudState({ micState: 'LIVE LINK ACTIVE', audioMode: 'live', coreState: 'LISTENING' });
-      logTerminal(`LIVE LINK ACTIVE // ${model} // VOICE: FENRIR`, 'jarvis');
-      return;
-    } catch (err) {
-      lastError = err;
-      logTerminal(`MODEL ${model} REFUSED: ${errorMessage(err)}`, 'warn');
-    }
-  }
-
-  teardownLive();
-  logTerminal(`LIVE LINK UNAVAILABLE: ${errorMessage(lastError)}. TEXT CONSOLE REMAINS ACTIVE.`, 'alert');
-}
 
 function teardownLive(): void {
   mic.onChunk = null;
@@ -156,11 +37,13 @@ function teardownLive(): void {
 }
 
 export async function toggleMicrophone(): Promise<void> {
-  if (getHudState().micState === 'LIVE LINK ACTIVE' || getHudState().micState === 'INITIALIZING...') {
-    liveSession?.close();
-    liveSession = null;
+  if (isRecording()) {
+    const heard = await stopRecordingAndTranscribe();
+    if (heard) await runVoiceTurn(heard);
+    return;
+  }
+  if (getHudState().micState === 'INITIALIZING...') {
     teardownLive();
-    logTerminal('LIVE LINK TERMINATED. AUDIO CORE BACK TO SIMULATION.', 'info');
     return;
   }
 
@@ -171,19 +54,21 @@ export async function toggleMicrophone(): Promise<void> {
     return;
   }
 
-  setHudState({ micState: 'INITIALIZING...' });
   logTerminal('ACOUSTIC SENSORS ONLINE: REQUESTING MICROPHONE ARRAY...', 'info');
 
   try {
     player.ensure();
-    await mic.start();
+    await startRecording();
   } catch (err) {
     teardownLive();
     logTerminal(`MIC ACCESS UNAVAILABLE (${errorMessage(err)}). REVERTING TO VOICE SIMULATION.`, 'warn');
-    return;
   }
+}
 
-  await connectLive();
+/** One spoken turn: what was heard goes through the Groq brain and is spoken back. */
+async function runVoiceTurn(heard: string): Promise<void> {
+  logTerminal(`> VOICE: ${heard.toUpperCase()}`, 'info');
+  await runTextCommand(heard);
 }
 
 export function enableSimulationMode(): void {
@@ -193,7 +78,7 @@ export function enableSimulationMode(): void {
   logTerminal('AUDIO CORE SET TO SYNTHETIC CADENCE SIMULATION.', 'info');
 }
 
-function speakText(text: string): void {
+function browserSpeak(text: string): void {
   if (!('speechSynthesis' in window)) {
     logTerminal('SPEECH SYNTHESIS UNSUPPORTED IN THIS BROWSER.', 'warn');
     runtime.manualPulse = 1;
@@ -213,6 +98,13 @@ function speakText(text: string): void {
   utterance.onend = () => setSpeaking(false);
   utterance.onerror = () => setSpeaking(false);
   window.speechSynthesis.speak(utterance);
+}
+
+/** Tries the server voice (Orpheus) first, then the browser voice. */
+function speakText(text: string): void {
+  void speakWithServer(text).then((spoken) => {
+    if (!spoken) browserSpeak(text);
+  });
 }
 
 export function speakBriefing(customText?: string): void {
