@@ -4,7 +4,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -116,7 +116,16 @@ export function speakBriefing(customText?: string): void {
   speakText(textToSpeak);
 }
 
+export interface RouteTrace {
+  requested: string;
+  resolved: string;
+  model: string;
+  reason: string;
+  classified: boolean;
+  fallback?: string;
+}
 interface ChatReply {
+  route?: RouteTrace;
   text: string;
   functionCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
 }
@@ -149,13 +158,13 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void):
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true }),
+    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents) }),
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
-    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();
+    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string; route?: RouteTrace } = await response.json();
     if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
-    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [] };
+    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [], route: data.route };
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -172,12 +181,12 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void):
       buf = buf.slice(idx + 2);
       if (!block.startsWith('data:')) continue;
       try {
-        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls'] };
+        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls']; route?: RouteTrace };
         if (j.d) {
           soFar += j.d;
           onDelta?.(soFar);
         } else if (j.done) {
-          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [] };
+          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [], route: j.route };
         }
       } catch {
         /* ignore partial */
@@ -207,6 +216,7 @@ async function runTextCommand(raw: string): Promise<void> {
     };
     const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live);
     let text = first.text;
+    let route = first.route;
 
     if (first.functionCalls.length > 0) {
       const modelParts = first.functionCalls.map((call) => ({
@@ -227,10 +237,13 @@ async function runTextCommand(raw: string): Promise<void> {
         { role: 'user', parts: responseParts },
       ], live);
       text = second.text || text;
+      route = second.route ?? route;
     }
 
     if (text) {
-      appendMessage('jarvis', text);
+      const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
+      appendMessage('jarvis', text, routeLabel);
+      if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       speakText(text);

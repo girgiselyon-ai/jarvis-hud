@@ -12,6 +12,7 @@ interface Data {
   convos?: Doc[];
   activeConvoId?: string | null;
   captureMode?: string;
+  opMode?: string;
 }
 
 async function replaceAll(db: Db, name: string, docs: Doc[]): Promise<void> {
@@ -43,7 +44,7 @@ async function save(db: Db, data: Data): Promise<void> {
     replaceAll(db, 'registry', Array.isArray(data.registry) ? data.registry : []),
     db.collection<any>('settings').updateOne(
       { _id: 'main' as any },
-      { $set: { activeId: data.activeId ?? null, activeConvoId: data.activeConvoId ?? null, captureMode: data.captureMode ?? 'approval_required', updatedAt: new Date().toISOString() } },
+      { $set: { activeId: data.activeId ?? null, activeConvoId: data.activeConvoId ?? null, captureMode: data.captureMode ?? 'approval_required', opMode: data.opMode ?? 'automatic', updatedAt: new Date().toISOString() } },
       { upsert: true },
     ),
   ]);
@@ -82,6 +83,7 @@ async function load(db: Db): Promise<{ data: Data | null; updatedAt: string | nu
     convos: convos.sort((a, b) => byOrder(a, b, 'updatedAt')).map(strip),
     activeConvoId: settings.activeConvoId ?? null,
     captureMode: settings.captureMode ?? 'approval_required',
+    opMode: settings.opMode ?? 'automatic',
   };
   return { data, updatedAt: settings.updatedAt ?? null };
 }

@@ -88,6 +88,7 @@ export function ConversationsPanel() {
             <p key={`${m.at}-${i}`} className={m.role === 'user' ? 'text-[var(--text-main)]' : 'text-[var(--primary)]'}>
               <span className="text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} </span>
               {m.text}
+              {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
             </p>
           ))}
         </div>

@@ -20,6 +20,7 @@ export const MEMORY_CATEGORIES: ReadonlyArray<{ id: MemoryCategory; label: strin
   { id: 'tasks_goals', label: 'Tasks' },
   { id: 'conversation_summaries', label: 'Summaries' },
 ];
+export type OpMode = 'standard' | 'deep_thinking' | 'automatic';
 export type CaptureMode = 'automatic' | 'approval_required' | 'manual_only';
 export type FactSource = 'user' | 'jarvis_approved' | 'jarvis_auto';
 
@@ -103,6 +104,8 @@ interface UndoStep {
 const MEM_KEY = 'jarvis.memctl.v1';
 let proposals: MemoryProposal[] = [];
 let captureMode: CaptureMode = 'approval_required';
+let opMode: OpMode = 'automatic';
+const isOp = (v: unknown): v is OpMode => v === 'standard' || v === 'deep_thinking' || v === 'automatic';
 let audit: AuditEntry[] = [];
 let undoStack: UndoStep[] = [];
 
@@ -110,6 +113,8 @@ export interface ConvoMessage {
   role: 'user' | 'jarvis';
   text: string;
   at: string;
+  /** How the brain was routed for this reply. */
+  route?: string;
 }
 export interface Conversation {
   id: string;
@@ -240,7 +245,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId, captureMode } }),
+      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId, captureMode, opMode } }),
     })
       .then((r) => {
         if (r.status === 401) {
@@ -263,8 +268,13 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode } | null };
     const remote = j.data;
+    if (remote && isOp(remote.opMode)) {
+      opMode = remote.opMode;
+      saveMemCtl();
+      emit();
+    }
     if (remote && (remote.captureMode === 'automatic' || remote.captureMode === 'approval_required' || remote.captureMode === 'manual_only')) {
       captureMode = remote.captureMode;
       saveMemCtl();
@@ -311,7 +321,7 @@ export async function syncProjects(): Promise<void> {
 
 function saveMemCtl(): void {
   try {
-    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId, captureMode }));
+    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId, captureMode, opMode }));
   } catch {
     /* ignore */
   }
@@ -343,7 +353,8 @@ export function loadProjects(): void {
       const parsedMc = JSON.parse(mc) as { proposals?: MemoryProposal[]; audit?: AuditEntry[] };
       proposals = Array.isArray(parsedMc.proposals) ? parsedMc.proposals : [];
       audit = Array.isArray(parsedMc.audit) ? parsedMc.audit : [];
-      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode };
+      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null; captureMode?: CaptureMode; opMode?: OpMode };
+      if (isOp(pc.opMode)) opMode = pc.opMode;
       if (pc.captureMode === 'automatic' || pc.captureMode === 'approval_required' || pc.captureMode === 'manual_only') captureMode = pc.captureMode;
       convos = Array.isArray(pc.convos) ? pc.convos : [];
       activeConvoId = convos.some((c) => c.id === pc.activeConvoId) ? (pc.activeConvoId ?? null) : (convos[0]?.id ?? null);
@@ -526,6 +537,15 @@ function cleanMeta(m: FactMeta): FactMeta {
   return out;
 }
 
+export function getOpMode(): OpMode {
+  return opMode;
+}
+export function setOpMode(mode: OpMode): void {
+  opMode = mode;
+  saveMemCtl();
+  persist();
+  emit();
+}
 export function getCaptureMode(): CaptureMode {
   return captureMode;
 }
@@ -596,7 +616,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length + c.title).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length + c.title).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${opMode}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
@@ -764,7 +784,7 @@ export function deleteConversation(id: string): void {
   emit();
 }
 
-export function appendMessage(role: ConvoMessage['role'], text: string): void {
+export function appendMessage(role: ConvoMessage['role'], text: string, route?: string): void {
   const clean = text.trim().slice(0, 2000);
   if (!clean) return;
   let convo = activeConversation();
@@ -777,7 +797,7 @@ export function appendMessage(role: ConvoMessage['role'], text: string): void {
           ...c,
           title: c.messages.length === 0 && role === 'user' ? clean.slice(0, 40) : c.title,
           updatedAt: at,
-          messages: [...c.messages, { role, text: clean, at }].slice(-100),
+          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}) }].slice(-100),
         }
       : c,
   );

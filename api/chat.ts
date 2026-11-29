@@ -260,7 +260,42 @@ const functionDeclarations: ToolDeclaration[] = [
 type GroqMessage = Record<string, unknown>;
 
 const GROQ_URL = 'https://api.groq.com/openai/v1/chat/completions';
-const GROQ_MODEL = process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b';
+const DEEP_MODEL = process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b';
+const STANDARD_MODEL = process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b';
+const GROQ_MODEL = DEEP_MODEL;
+
+interface Route {
+  requested: string;
+  resolved: 'standard' | 'deep_thinking';
+  model: string;
+  reason: string;
+  classified: boolean;
+  fallback?: string;
+}
+
+const DEEP_HINTS = /\b(analy[sz]e|analysis|architecture|design|compare|trade-?off|strategy|plan|debug|why|explain|derive|prove|optimi[sz]e|refactor|algorithm|review|evaluate|roadmap|step by step|in depth|detailed)\b/i;
+const CODE_HINT = /```|\b(function|class|typescript|react|sql|regex|api|schema)\b/i;
+const ACTION_HINT = /^(please )?(status|scan|alert|switch|toggle|turn|set|open|create|list|remember|note|add|rename|draft)\b/i;
+
+/** Deterministic complexity classifier for Automatic mode. No extra model call, so it costs nothing on the shared key. */
+function classify(text: string): { deep: boolean; reason: string } {
+  const t = text.trim();
+  const words = t.split(/\s+/).filter(Boolean).length;
+  if (ACTION_HINT.test(t) && words <= 14) return { deep: false, reason: 'short command' };
+  if (DEEP_HINTS.test(t)) return { deep: true, reason: 'reasoning keywords' };
+  if (CODE_HINT.test(t)) return { deep: true, reason: 'technical content' };
+  if (words > 45) return { deep: true, reason: 'long request' };
+  if ((t.match(/\?/g) ?? []).length >= 2) return { deep: true, reason: 'multi-part question' };
+  return { deep: false, reason: 'simple request' };
+}
+
+function resolveRoute(opMode: unknown, text: string): Route {
+  const requested = opMode === 'standard' || opMode === 'deep_thinking' ? opMode : 'automatic';
+  if (requested === 'standard') return { requested, resolved: 'standard', model: STANDARD_MODEL, reason: 'user selected', classified: false };
+  if (requested === 'deep_thinking') return { requested, resolved: 'deep_thinking', model: DEEP_MODEL, reason: 'user selected', classified: false };
+  const c = classify(text);
+  return { requested, resolved: c.deep ? 'deep_thinking' : 'standard', model: c.deep ? DEEP_MODEL : STANDARD_MODEL, reason: c.reason, classified: true };
+}
 
 /** Gemini-style UPPERCASE JSON schema -> the lowercase JSON Schema Groq expects. */
 function toJsonSchema(schema: any): any {
@@ -401,23 +436,33 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   const wantStream = req.body?.stream === true;
-  try {
-    const response = await fetch(GROQ_URL, {
+  const route = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
+  const callGroq = (model: string, deep: boolean): Promise<Response> =>
+    fetch(GROQ_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${key}`,
       },
       body: JSON.stringify({
-        model: GROQ_MODEL,
+        model,
         messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)],
         tools: groqTools,
         tool_choice: 'auto',
-        temperature: 0.6,
-        max_tokens: 800,
+        temperature: deep ? 0.5 : 0.6,
+        max_tokens: deep ? 2500 : 900,
+        reasoning_effort: deep ? 'high' : 'low',
         ...(wantStream ? { stream: true } : {}),
       }),
     });
+  try {
+    let response = await callGroq(route.model, route.resolved === 'deep_thinking');
+    if (!response.ok && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
+      // Never silent: the trace records that the standard model was unavailable.
+      route.fallback = `${route.model} unavailable (${response.status}); used ${DEEP_MODEL}`;
+      route.model = DEEP_MODEL;
+      response = await callGroq(DEEP_MODEL, false);
+    }
     if (wantStream && response.ok && response.body) {
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -465,7 +510,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         return { id: c.id, name: c.name, args };
       });
-      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls, route })}\n\n`);
       res.end();
       return;
     }
@@ -488,7 +533,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       },
     );
 
-    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls });
+    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls, route });
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'generate failed' });
   }
