@@ -91,7 +91,7 @@ export function Header() {
               onClick={() => setHudTheme(theme.id)}
               id={`theme-${theme.id}`}
               aria-pressed={state.theme === theme.id}
-              className={`hud-btn px-2.5 py-1 text-[11px] font-orbitron tracking-wider ${
+              className={`hud-btn px-2 py-1 text-[10px] font-orbitron tracking-wide whitespace-nowrap ${
                 state.theme === theme.id ? 'active' : ''
               }`}
             >
