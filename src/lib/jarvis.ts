@@ -302,7 +302,9 @@ export function executeCommand(rawCmd: string): void {
     triggerScanEffect();
     refreshRadarContacts();
     logTerminal('FULL-SPECTRUM DIAGNOSTIC & PERIMETER SWEEP INITIATED...', 'info');
-    speakBriefing('Executing full-spectrum perimeter scan. Three non-hostile signatures tracked.');
+    const live = runtime.radarContacts;
+    live.forEach((c) => logTerminal(`CONTACT: ${c.label}`, 'info'));
+    speakBriefing(`Executing full-spectrum perimeter scan. ${live.length} live contacts: providers, agents and running tasks.`);
     return;
   }
   if (cmd === 'protocol house party' || cmd === 'house party') {
