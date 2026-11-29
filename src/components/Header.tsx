@@ -60,8 +60,7 @@ export function Header() {
             </span>
           </div>
           <p className="font-mono-tech text-[11px] text-[var(--text-dim)] tracking-wider">
-            STARK INDUSTRIES NEURAL TELEMETRY INTERFACE // NODE:{' '}
-            <span id="nodeLocation">{state.nodeLocation}</span>
+            Elyon 936
           </p>
         </div>
       </div>
