@@ -119,13 +119,18 @@ export function timestamp(): string {
   return new Date().toTimeString().split(' ')[0];
 }
 
-export function logTerminal(text: string, level: TerminalLevel = 'info'): void {
+export function patchTerminal(id: number, text: string): void {
+  setHudState((prev) => ({ terminal: prev.terminal.map((e) => (e.id === id ? { ...e, text } : e)) }));
+}
+
+export function logTerminal(text: string, level: TerminalLevel = 'info'): number {
   const entry: TerminalEntry = { id: ++logSeq, ts: timestamp(), text, level };
   setHudState((prev) => {
     const terminal = [...prev.terminal, entry];
     while (terminal.length > 45) terminal.shift();
     return { terminal };
   });
+  return entry.id;
 }
 
 export function clearTerminal(): void {

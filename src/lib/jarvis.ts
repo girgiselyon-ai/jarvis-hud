@@ -4,9 +4,9 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { appendMessage, projectContext, recentTurns, rememberFact } from './projects';
+import { activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
-import { clearTerminal, getHudState, logTerminal, setHudState } from './store';
+import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
 const player = new VoicePlayer();
 let serverConfigured = false;
@@ -130,15 +130,61 @@ function lastUserText(contents: unknown[]): string {
   return '';
 }
 
-async function postChat(contents: unknown[]): Promise<ChatReply> {
+async function fetchTitle(contents: unknown[]): Promise<string> {
+  try {
+    const r = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ mode: 'title', contents }),
+    });
+    const j: { title?: string } = await r.json();
+    return j.title ?? '';
+  } catch {
+    return '';
+  }
+}
+
+/** Streams the reply: text deltas go to onDelta as they arrive; tool calls come at the end. */
+async function postChat(contents: unknown[], onDelta?: (soFar: string) => void): Promise<ChatReply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)) }),
+    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true }),
   });
-  const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();
-  if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
-  return { text: data.text ?? '', functionCalls: data.functionCalls ?? [] };
+  const ctype = response.headers.get('content-type') ?? '';
+  if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
+    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string } = await response.json();
+    if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
+    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [] };
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let soFar = '';
+  let final: ChatReply | null = null;
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf('\n\n')) >= 0) {
+      const block = buf.slice(0, idx).trim();
+      buf = buf.slice(idx + 2);
+      if (!block.startsWith('data:')) continue;
+      try {
+        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls'] };
+        if (j.d) {
+          soFar += j.d;
+          onDelta?.(soFar);
+        } else if (j.done) {
+          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [] };
+        }
+      } catch {
+        /* ignore partial */
+      }
+    }
+  }
+  return final ?? { text: soFar.trim(), functionCalls: [] };
 }
 
 async function runTextCommand(raw: string): Promise<void> {
@@ -153,7 +199,13 @@ async function runTextCommand(raw: string): Promise<void> {
   try {
     const past = recentTurns();
     appendMessage('user', raw);
-    const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }]);
+    let liveId = 0;
+    const live = (soFar: string): void => {
+      const line = `J.A.R.V.I.S.: "${soFar}"`;
+      if (!liveId) liveId = logTerminal(line, 'jarvis');
+      else patchTerminal(liveId, line);
+    };
+    const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live);
     let text = first.text;
 
     if (first.functionCalls.length > 0) {
@@ -173,14 +225,22 @@ async function runTextCommand(raw: string): Promise<void> {
         { role: 'user', parts: [{ text: raw }] },
         { role: 'model', parts: modelParts },
         { role: 'user', parts: responseParts },
-      ]);
+      ], live);
       text = second.text || text;
     }
 
     if (text) {
       appendMessage('jarvis', text);
-      logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
+      if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
+      else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       speakText(text);
+      const convo = activeConversation();
+      if (convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
+        const cid = convo.id;
+        void fetchTitle(convo.messages.slice(0, 4).map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text }] }))).then((t) => {
+          if (t) renameConversation(cid, t);
+        });
+      }
     } else {
       logTerminal('J.A.R.V.I.S. RETURNED NO TEXT PAYLOAD.', 'warn');
     }

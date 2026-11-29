@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import {
+  renameConversation,
   activeConversation,
   deleteConversation,
   listConversations,
@@ -11,6 +13,8 @@ export function ConversationsPanel() {
   useProjects();
   const convos = listConversations();
   const active = activeConversation();
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
@@ -39,9 +43,32 @@ export function ConversationsPanel() {
                   : 'border-[rgba(var(--primary-rgb),0.15)] bg-black/30'
               }`}
             >
-              <button type="button" className="flex-1 text-left truncate" onClick={() => switchConversation(convo.id)}>
-                <span className="text-[var(--text-main)]">{convo.title}</span>
-                <span className="text-[10px] text-[var(--text-dim)]"> . {convo.messages.length}</span>
+              {renaming === convo.id ? (
+                <input
+                  autoFocus
+                  value={draft}
+                  onChange={(e) => setDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') { renameConversation(convo.id, draft); setRenaming(null); }
+                    if (e.key === 'Escape') setRenaming(null);
+                  }}
+                  onBlur={() => setRenaming(null)}
+                  className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.4)] rounded px-1.5 py-0.5 text-xs text-[var(--text-main)] outline-none"
+                />
+              ) : (
+                <button type="button" className="flex-1 text-left truncate" onClick={() => switchConversation(convo.id)}>
+                  <span className="text-[var(--text-main)]">{convo.title}</span>
+                  <span className="text-[10px] text-[var(--text-dim)]"> . {convo.messages.length}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                aria-label="Rename conversation"
+                className="text-[10px] text-[var(--text-dim)] hover:text-[var(--primary)] px-1"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => { setRenaming(convo.id); setDraft(convo.title); }}
+              >
+                edit
               </button>
               <button
                 type="button"

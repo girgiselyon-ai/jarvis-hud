@@ -116,6 +116,8 @@ export interface Conversation {
   title: string;
   updatedAt: string;
   messages: ConvoMessage[];
+  /** True once the title was set by the model or renamed by the user. */
+  titled?: boolean;
 }
 let convos: Conversation[] = [];
 let activeConvoId: string | null = null;
@@ -594,7 +596,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length + c.title).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
@@ -791,4 +793,13 @@ export function recentTurns(limit = 12): Array<{ role: 'user' | 'model'; parts: 
     role: m.role === 'user' ? ('user' as const) : ('model' as const),
     parts: [{ text: m.text }],
   }));
+}
+
+/** Sets a conversation title (model-generated or user-renamed). */
+export function renameConversation(id: string, title: string): void {
+  const clean = title.trim().slice(0, 48);
+  if (!clean) return;
+  convos = convos.map((c) => (c.id === id ? { ...c, title: clean, titled: true } : c));
+  persist();
+  emit();
 }

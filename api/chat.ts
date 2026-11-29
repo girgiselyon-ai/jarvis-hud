@@ -9,6 +9,7 @@ interface JsonSchema {
   enum?: string[];
   properties?: Record<string, JsonSchema>;
   required?: string[];
+  items?: JsonSchema;
 }
 
 interface ToolDeclaration {
@@ -370,6 +371,35 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
+  if (req.body?.mode === 'title') {
+    try {
+      const sample = contents
+        .map((c: any) => (c?.parts ?? []).map((x: any) => x?.text ?? '').join(' '))
+        .join('\n')
+        .slice(0, 1200);
+      const r = await fetch(GROQ_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: GROQ_MODEL,
+          messages: [
+            { role: 'system', content: 'Write a conversation title of 2 to 5 words. Reply with the title only, no quotes, no punctuation at the end. Use the language of the conversation.' },
+            { role: 'user', content: sample },
+          ],
+          temperature: 0.3,
+          max_tokens: 40,
+        }),
+      });
+      const d: any = await r.json();
+      const title = String(d?.choices?.[0]?.message?.content ?? '').replace(/["\n]/g, ' ').trim().slice(0, 48);
+      res.status(200).json({ title });
+    } catch {
+      res.status(200).json({ title: '' });
+    }
+    return;
+  }
+
+  const wantStream = req.body?.stream === true;
   try {
     const response = await fetch(GROQ_URL, {
       method: 'POST',
@@ -384,8 +414,60 @@ export default async function handler(req: any, res: any): Promise<void> {
         tool_choice: 'auto',
         temperature: 0.6,
         max_tokens: 800,
+        ...(wantStream ? { stream: true } : {}),
       }),
     });
+    if (wantStream && response.ok && response.body) {
+      res.status(200);
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store, no-transform');
+      res.setHeader('X-Accel-Buffering', 'no');
+      let text = '';
+      const calls: Record<number, { id: string; name: string; args: string }> = {};
+      const decoder = new TextDecoder();
+      let buf = '';
+      for await (const chunk of response.body as any) {
+        buf += decoder.decode(chunk, { stream: true });
+        let nl: number;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).trim();
+          buf = buf.slice(nl + 1);
+          if (!line.startsWith('data:')) continue;
+          const payload = line.slice(5).trim();
+          if (!payload || payload === '[DONE]') continue;
+          let j: any;
+          try {
+            j = JSON.parse(payload);
+          } catch {
+            continue;
+          }
+          const delta = j?.choices?.[0]?.delta ?? {};
+          if (typeof delta.content === 'string' && delta.content) {
+            text += delta.content;
+            res.write(`data: ${JSON.stringify({ d: delta.content })}\n\n`);
+          }
+          for (const tc of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
+            const i = Number(tc.index ?? 0);
+            const cur = (calls[i] ??= { id: '', name: '', args: '' });
+            if (tc.id) cur.id = tc.id;
+            if (tc.function?.name) cur.name += tc.function.name;
+            if (tc.function?.arguments) cur.args += tc.function.arguments;
+          }
+        }
+      }
+      const functionCalls = Object.values(calls).map((c) => {
+        let args: Record<string, unknown> = {};
+        try {
+          args = JSON.parse(c.args || '{}');
+        } catch {
+          args = {};
+        }
+        return { id: c.id, name: c.name, args };
+      });
+      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls })}\n\n`);
+      res.end();
+      return;
+    }
     const data: any = await response.json();
     if (!response.ok) {
       res.status(response.status).json({ error: data?.error?.message ?? 'generate failed' });
