@@ -2,6 +2,13 @@
 import crypto from 'node:crypto';
 import { brainAudit } from './brain.js';
 import { dispatch } from './gateway.js';
+import { MAX_SOURCES, extractQuotes, fetchPage, verifyQuote } from './research.js';
+
+let fetcher: any = undefined;
+/** Test hook: replace the page fetcher. */
+export const setFetcher = (f: any) => {
+  fetcher = f;
+};
 
 type Doc = Record<string, any>;
 export const MAX_STEPS = 8;
@@ -12,6 +19,7 @@ export interface TaskInput {
   maxSteps?: number;
   maxUsd?: number;
   agentId?: string;
+  urls?: string[];
 }
 
 const now = () => new Date().toISOString();
@@ -26,8 +34,11 @@ export async function createTask(db: any, i: TaskInput): Promise<Doc> {
     if (!ag) return { ok: false, error: 'agent not found' };
     if (ag.status !== 'approved') return { ok: false, error: 'agent is still a DRAFT, approve it first' };
   }
+  const urls = Array.isArray(i.urls) ? [...new Set(i.urls.map((u) => clip(u, 500).trim()).filter(Boolean))].slice(0, MAX_SOURCES) : [];
   const id = crypto.randomUUID();
   const t: Doc = {
+    kind: urls.length ? 'research' : 'task',
+    urls,
     _id: id,
     goal,
     provider: clip(ag?.provider || i.provider || 'groq', 30),
@@ -76,6 +87,17 @@ const parsePlan = (text: string, max: number): string[] =>
     .filter((l) => l.length > 3 && !l.startsWith('['))
     .slice(0, max);
 
+/** done = at least one quote and every quote checked against the saved page. unverified = anything else. mock = no real model ran. */
+export function buildReport(t: Doc): Doc {
+  const steps: Doc[] = t.steps ?? [];
+  const verified = steps.reduce((a, s) => a + (s.verified?.length ?? 0), 0);
+  const unverified = steps.reduce((a, s) => a + (s.unverified?.length ?? 0), 0);
+  const failed = steps.filter((s) => s.error).length;
+  const mock = t.mock === true || steps.some((s) => s.mock);
+  const outcome = mock ? 'mock' : verified > 0 && unverified === 0 && failed === 0 ? 'done' : 'unverified';
+  return { outcome, report: { verified, unverified, failedSources: failed, sources: steps.map((s) => ({ url: s.url, title: s.title, error: s.error ?? null, verified: s.verified ?? [], unverified: s.unverified ?? [] })) } };
+}
+
 /** Execute exactly one checkpointed step. State lives in the database, so a restart resumes where it stopped. */
 export async function tick(db: any, id: string): Promise<Doc> {
   const col = db.collection('tasks');
@@ -97,6 +119,31 @@ export async function tick(db: any, id: string): Promise<Doc> {
   const role = t.agentPrompt ? `You are the agent "${t.agentName}". Instructions:\n${t.agentPrompt}\n\n` : '';
   const notes = (t.notes ?? []).map((n: Doc) => `- ${n.text}`).join('\n');
   const prior = (t.steps ?? []).map((s: Doc, i: number) => `${i + 1}. ${s.title}: ${clip(s.result, 300)}`).join('\n');
+
+  if (t.kind === 'research') {
+    if (t.phase === 'plan') return finish({ phase: 'steps', plan: t.urls.map((u: string) => `Read ${u}`), status: 'queued' });
+    const k = (t.steps ?? []).length;
+    if (k >= t.urls.length) return finish({ status: 'done', phase: 'done', finishedAt: now(), ...buildReport(t) });
+    const url = t.urls[k];
+    const got = await fetchPage(url, fetcher);
+    let step: Doc;
+    if (!got.ok) {
+      step = { n: k + 1, title: `Read ${url}`, result: `Could not read: ${got.error}`, url, error: got.error, verified: [], unverified: [], at: now() };
+    } else {
+      const text = got.page.text;
+      const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Research goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}Below is the saved text of one web page. Copy up to 3 sentences from it WORD FOR WORD that best help the goal. Output each on its own line, starting with QUOTE: and nothing else. If nothing helps, output NONE.\n\nPAGE (${got.page.url}):\n${text.slice(0, 6000)}` });
+      if (r.status !== 'ok') {
+        step = { n: k + 1, title: got.page.title, result: `Page saved, model step skipped: ${r.status} ${r.reason ?? ''}`.slice(0, 200), url: got.page.url, error: r.reason ?? r.status, verified: [], unverified: [], at: now() };
+      } else {
+        const qs = extractQuotes(String(r.text));
+        step = { n: k + 1, title: got.page.title, result: clip(String(r.text), 1200), url: got.page.url, mock: r.mock === true, model: r.model, costUsd: r.costUsd ?? 0, verified: qs.filter((q) => verifyQuote(q, text)), unverified: qs.filter((q) => !verifyQuote(q, text)), at: now() };
+      }
+    }
+    const steps = [...(t.steps ?? []), step];
+    const last = steps.length >= t.urls.length;
+    const nt = { ...t, steps };
+    return finish({ steps, usedUsd: t.usedUsd + (step.costUsd ?? 0), mock: t.mock === true || step.mock === true, status: last ? 'done' : 'queued', phase: last ? 'done' : 'steps', ...(last ? { finishedAt: now(), ...buildReport(nt) } : {}) });
+  }
 
   if (t.phase === 'plan') {
     const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Break this goal into at most ${t.maxSteps} short numbered steps, one per line, nothing else.\nGoal: ${t.goal}\n${notes ? `Steering notes:\n${notes}` : ''}` });

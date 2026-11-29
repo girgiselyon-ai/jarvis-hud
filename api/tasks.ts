@@ -22,7 +22,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     const b = req.body ?? {};
     const id = String(b.id ?? '');
-    if (b.action === 'create') res.status(200).json(await createTask(db, { goal: String(b.goal ?? ''), provider: b.provider, maxSteps: b.maxSteps, maxUsd: b.maxUsd, agentId: b.agentId }));
+    if (b.action === 'create') res.status(200).json(await createTask(db, { goal: String(b.goal ?? ''), provider: b.provider, maxSteps: b.maxSteps, maxUsd: b.maxUsd, agentId: b.agentId, urls: Array.isArray(b.urls) ? b.urls.map(String) : [] }));
     else if (b.action === 'agent_save') res.status(200).json(await saveAgent(db, String(b.source ?? ''), b.id ? String(b.id) : undefined));
     else if (b.action === 'agent_approve') res.status(200).json(await setAgentStatus(db, id, 'approved'));
     else if (b.action === 'agent_unapprove') res.status(200).json(await setAgentStatus(db, id, 'draft'));

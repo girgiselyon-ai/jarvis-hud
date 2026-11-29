@@ -16,6 +16,8 @@ interface Task {
   maxUsd: number;
   provider: string;
   agentName?: string | null;
+  kind?: string;
+  report?: { verified: number; unverified: number; failedSources: number; sources: { url: string; title: string; error: string | null; verified: string[]; unverified: string[] }[] };
 }
 
 const post = async (body: Record<string, unknown>) => {
@@ -30,6 +32,7 @@ export function TasksPanel() {
   const [note, setNote] = useState<Record<string, string>>({});
   const [agents, setAgents] = useState<{ id: string; name: string; status: string }[]>([]);
   const [agentId, setAgentId] = useState('');
+  const [urls, setUrls] = useState('');
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const busy = useRef(false);
@@ -69,9 +72,10 @@ export function TasksPanel() {
 
   const create = async () => {
     if (!goal.trim()) return;
-    const j = await post({ action: 'create', goal, agentId: agentId || undefined });
+    const j = await post({ action: 'create', goal, agentId: agentId || undefined, urls: urls.split('\n').map((u) => u.trim()).filter(Boolean) });
     if (!j.ok) setErr(j.error ?? 'failed');
     setGoal('');
+    setUrls('');
     await load();
   };
   const ctl = async (id: string, action: string, n?: string) => {
@@ -98,6 +102,7 @@ export function TasksPanel() {
         </select>
         <button className={btn} onClick={() => void create()}>START</button>
       </div>
+      <textarea className={`${field} min-h-[52px]`} placeholder="Optional: source URLs, one per line (up to 5). With sources the task becomes deep research: every quote is checked against the saved page." value={urls} maxLength={2600} onChange={(e) => setUrls(e.target.value)} />
       {err && <div className="font-mono-tech text-xs text-[var(--danger,#f87171)]">{err}</div>}
       {tasks.length === 0 && <div className="font-mono-tech text-xs text-[var(--text-dim)]">No tasks yet.</div>}
       {tasks.map((t) => (
@@ -108,7 +113,7 @@ export function TasksPanel() {
             </button>
             <span className="font-orbitron text-[10px] tracking-widest text-[var(--primary)]">
               {t.status.toUpperCase()}
-              {t.outcome === 'mock' ? ' . MOCK' : ''}
+              {t.outcome === 'mock' ? ' . MOCK' : t.outcome === 'unverified' ? ' . UNVERIFIED' : ''}
             </span>
           </div>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">
@@ -123,6 +128,24 @@ export function TasksPanel() {
                   {t.steps[i] && <div className="text-[var(--text-dim)] pl-5">{t.steps[i].result}</div>}
                 </div>
               ))}
+              {t.report && (
+                <div className="font-mono-tech text-[11px] mt-1 flex flex-col gap-1">
+                  <div className="text-[var(--primary)]">
+                    REPORT . {t.report.verified} quote(s) verified . {t.report.unverified} unverified . {t.report.failedSources} source(s) unreadable
+                  </div>
+                  {t.report.sources.map((src, i) => (
+                    <div key={i} className="text-[var(--text-dim)]">
+                      {src.url} {src.error ? `(could not read: ${src.error})` : ''}
+                      {src.verified.map((q, j) => (
+                        <div key={'v' + j} className="pl-4">[VERIFIED] "{q}"</div>
+                      ))}
+                      {src.unverified.map((q, j) => (
+                        <div key={'u' + j} className="pl-4 text-[var(--warn,#fbbf24)]">[NOT FOUND IN PAGE] "{q}"</div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              )}
               {t.notes.map((n, i) => (
                 <div key={i} className="font-mono-tech text-[11px] text-[var(--text-dim)]">steer: {n.text}</div>
               ))}

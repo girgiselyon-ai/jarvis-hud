@@ -95,3 +95,47 @@ test('agent stays DRAFT until approved, edits send it back to DRAFT, approved ag
   await saveAgent(db, MD + ' More.', id);
   assert.equal((await db.collection('agents_md').findOne({ _id: id })).status, 'draft');
 });
+
+import { setFetcher } from '../api/_lib/tasks.ts';
+import { extractQuotes, htmlToText, isPrivateIp, verifyQuote, checkUrl } from '../api/_lib/research.ts';
+
+test('quote verification is exact against the saved page, tolerant of case and spacing only', () => {
+  const page = htmlToText('<html><head><title>T</title><script>x=1</script></head><body><p>The  Nile is the longest river in Africa.</p><p>It flows north.</p></body></html>');
+  assert.equal(verifyQuote('the nile is the longest river in africa.', page), true);
+  assert.equal(verifyQuote('The Nile is the longest river in Asia.', page), false);
+  assert.deepEqual(extractQuotes('QUOTE: "The Nile is the longest river in Africa."\nrandom\nQUOTE: short'), ['The Nile is the longest river in Africa.']);
+});
+
+test('private, loopback and credentialed URLs are refused before any fetch', async () => {
+  assert.equal(isPrivateIp('10.0.0.5'), true);
+  assert.equal(isPrivateIp('169.254.169.254'), true);
+  assert.equal(isPrivateIp('8.8.8.8'), false);
+  assert.ok(await checkUrl('http://127.0.0.1/admin'));
+  assert.ok(await checkUrl('http://localhost/x'));
+  assert.ok(await checkUrl('https://user:pw@example.com/'));
+  assert.ok(await checkUrl('file:///etc/passwd'));
+  assert.ok(await checkUrl('http://8.8.8.8:8080/'));
+});
+
+test('research task: unreadable source is reported, mock output is never called verified', async () => {
+  const db = await setup();
+  setFetcher(async () => ({ status: 200, ok: true, headers: new Map([['content-type', 'text/html']]), arrayBuffer: async () => Buffer.from('<title>Doc</title><p>The Nile is the longest river in Africa.</p>') }));
+  const { task } = (await createTask(db, { goal: 'rivers', urls: ['http://8.8.8.8/a', 'http://127.0.0.1/b'] })) as any;
+  assert.equal(task.kind, 'research');
+  const t = await run(db, task._id);
+  setFetcher(undefined);
+  assert.equal(t.status, 'done');
+  assert.equal(t.outcome, 'mock');
+  assert.equal(t.report.failedSources, 1);
+  assert.match(t.steps[1].error, /private/);
+});
+
+import { buildReport } from '../api/_lib/tasks.ts';
+test('outcome: done only when every quote is verified, otherwise unverified', () => {
+  const ok = { steps: [{ url: 'a', verified: ['q'], unverified: [] }] };
+  assert.equal(buildReport(ok).outcome, 'done');
+  assert.equal(buildReport({ steps: [{ url: 'a', verified: ['q'], unverified: ['bad'] }] }).outcome, 'unverified');
+  assert.equal(buildReport({ steps: [{ url: 'a', verified: [], unverified: [] }] }).outcome, 'unverified');
+  assert.equal(buildReport({ steps: [{ url: 'a', verified: ['q'], unverified: [], error: 'x' }] }).outcome, 'unverified');
+  assert.equal(buildReport({ mock: true, steps: [{ url: 'a', verified: ['q'], unverified: [] }] }).outcome, 'mock');
+});
