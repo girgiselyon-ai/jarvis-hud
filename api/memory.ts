@@ -13,6 +13,9 @@ async function col() {
 
 export default async function handler(req: any, res: any) {
   res.setHeader('Cache-Control', 'no-store');
+  const key = process.env.MEMORY_TOKEN;
+  if (!key) return res.status(503).json({ error: 'Memory passcode not configured on the server' });
+  if (req.headers['x-jarvis-key'] !== key) return res.status(401).json({ error: 'Passcode required' });
   try {
     const c = await col();
     if (!c) return res.status(503).json({ error: 'Memory store not configured on the server' });

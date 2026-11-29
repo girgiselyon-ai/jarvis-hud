@@ -3,7 +3,9 @@ import {
   createProject,
   deleteProject,
   forgetFact,
+  getSyncStatus,
   rememberFact,
+  setPasscode,
   switchProject,
   useProjects,
 } from '../lib/projects';
@@ -13,6 +15,8 @@ export function ProjectsPanel() {
   const { projects, active } = useProjects();
   const [newName, setNewName] = useState('');
   const [factText, setFactText] = useState('');
+  const [code, setCode] = useState('');
+  const status = getSyncStatus();
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
@@ -24,6 +28,37 @@ export function ProjectsPanel() {
           {projects.length} FOLDER{projects.length === 1 ? '' : 'S'}
         </span>
       </div>
+
+      <div className="font-mono-tech text-[10px] tracking-wider text-[var(--text-dim)] flex items-center justify-between">
+        <span>
+          MEMORY LINK:{' '}
+          <span className={status === 'synced' ? 'text-[var(--primary)]' : status === 'locked' ? 'text-[var(--alert)]' : ''}>
+            {status === 'synced' ? 'SYNCED' : status === 'locked' ? 'LOCKED' : status === 'offline' ? 'LOCAL ONLY' : 'CHECKING'}
+          </span>
+        </span>
+      </div>
+      {status === 'locked' && (
+        <form
+          className="flex gap-2"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!code.trim()) return;
+            void setPasscode(code).then(() => setCode(''));
+          }}
+        >
+          <input
+            type="password"
+            value={code}
+            onChange={(event) => setCode(event.target.value)}
+            placeholder="memory passcode"
+            autoComplete="off"
+            className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none"
+          />
+          <button type="submit" className="px-3 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">
+            UNLOCK
+          </button>
+        </form>
+      )}
 
       {projects.length === 0 ? (
         <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">

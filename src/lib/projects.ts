@@ -32,6 +32,46 @@ function emit(): void {
 
 let pushTimer: number | undefined;
 let remoteAvailable = true;
+export type SyncStatus = 'checking' | 'locked' | 'synced' | 'offline';
+let syncStatus: SyncStatus = 'checking';
+export function getSyncStatus(): SyncStatus {
+  return syncStatus;
+}
+function setSync(next: SyncStatus): void {
+  if (syncStatus !== next) {
+    syncStatus = next;
+    emit();
+  }
+}
+const KEY_STORE = 'jarvis.passcode.v1';
+
+export function hasPasscode(): boolean {
+  try {
+    return !!window.localStorage.getItem(KEY_STORE);
+  } catch {
+    return false;
+  }
+}
+
+/** Saves the memory passcode on this device and pulls shared memory. */
+export async function setPasscode(code: string): Promise<boolean> {
+  try {
+    window.localStorage.setItem(KEY_STORE, code.trim());
+  } catch {
+    return false;
+  }
+  remoteAvailable = true;
+  await syncProjects();
+  return remoteAvailable;
+}
+
+function authHeaders(): Record<string, string> {
+  try {
+    return { 'x-jarvis-key': window.localStorage.getItem(KEY_STORE) ?? '' };
+  } catch {
+    return {};
+  }
+}
 
 function pushRemote(): void {
   if (!remoteAvailable) return;
@@ -39,11 +79,11 @@ function pushRemote(): void {
   pushTimer = window.setTimeout(() => {
     fetch('/api/memory', {
       method: 'PUT',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...authHeaders() },
       body: JSON.stringify({ data: { projects, activeId } }),
     })
       .then((r) => {
-        if (r.status === 503) remoteAvailable = false;
+        if (r.status === 503 || r.status === 401) remoteAvailable = false;
       })
       .catch(() => undefined);
   }, 800);
@@ -52,11 +92,13 @@ function pushRemote(): void {
 /** Pulls shared memory from the server. Remote wins when it has projects. */
 export async function syncProjects(): Promise<void> {
   try {
-    const r = await fetch('/api/memory');
+    const r = await fetch('/api/memory', { headers: authHeaders() });
     if (!r.ok) {
-      if (r.status === 503) remoteAvailable = false;
+      if (r.status === 503 || r.status === 401) remoteAvailable = false;
+      setSync(r.status === 401 ? 'locked' : 'offline');
       return;
     }
+    setSync('synced');
     const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null } | null };
     const remote = j.data;
     if (remote && Array.isArray(remote.projects) && remote.projects.length > 0) {
@@ -73,7 +115,7 @@ export async function syncProjects(): Promise<void> {
       pushRemote();
     }
   } catch {
-    /* offline: local copy keeps working */
+    setSync('offline');
   }
 }
 
@@ -202,7 +244,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
