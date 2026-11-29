@@ -387,7 +387,8 @@ export default async function handler(req: any, res: any): Promise<void> {
             { role: 'user', content: sample },
           ],
           temperature: 0.3,
-          max_tokens: 40,
+          max_tokens: 400,
+          reasoning_effort: 'low',
         }),
       });
       const d: any = await r.json();
