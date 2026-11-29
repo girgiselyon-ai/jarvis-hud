@@ -9,7 +9,7 @@ export function SubsystemMatrix() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">
-          02 // SUBSYSTEM MATRIX
+          03 // SUBSYSTEM MATRIX
         </span>
         <span id="activeSubCount" className="font-mono-tech text-[10px] text-[var(--primary)]">
           {activeCount}/{subsystems.length} ONLINE

@@ -18,7 +18,7 @@ export function ProjectsPanel() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">
-          03 // PROJECTS
+          02 // PROJECTS
         </span>
         <span className="font-mono-tech text-[10px] text-[var(--primary)]">
           {projects.length} FOLDER{projects.length === 1 ? '' : 'S'}

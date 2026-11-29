@@ -33,7 +33,7 @@ export function SonarPanel() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3 flex-1">
       <div className="panel-header pb-1.5 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">
-          03 // SONAR &amp; LOGS
+          04 // SONAR &amp; LOGS
         </span>
         <span id="radarContactCount" className="font-mono-tech text-[10px] text-[var(--accent)]">
           {state.subsystems.find((s) => s.id === 'radar')?.active ? 3 : 0} CONTACTS
