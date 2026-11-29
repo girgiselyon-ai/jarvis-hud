@@ -319,7 +319,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEURAL COSMOS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node{big && <> . <a href="?layout=full" className="underline text-[var(--primary)]">FULL PAGE</a></>}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node{big && <> . <a href="?" className="underline text-[var(--primary)]">FULL PAGE</a></>}</span>
       </div>
       <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
       {detail}

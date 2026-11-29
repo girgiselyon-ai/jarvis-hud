@@ -53,12 +53,14 @@ const readTab = (): TabId => {
 };
 
 // Cosmos in the centre is the default; ?layout=classic restores the old arc-reactor panel layout.
-const FULL = new URLSearchParams(window.location.search).get('layout') === 'full';
-const CENTER = new URLSearchParams(window.location.search).get('layout') !== 'classic';
+const LAYOUT = new URLSearchParams(window.location.search).get('layout');
+// Default: full-page cosmos with glass panels. ?layout=center is the framed cosmos, ?layout=classic the old arc-reactor layout.
+const FULL = LAYOUT !== 'classic' && LAYOUT !== 'center';
+const CENTER = LAYOUT !== 'classic';
 
 function Shell() {
   const [tab, setTab] = useState<TabId>(readTab);
-  const [sides, setSides] = useState({ l: true, r: true });
+  const [sides, setSides] = useState(() => { const wide = window.innerWidth >= 900; return { l: wide, r: wide }; });
   useEffect(() => {
     // The brain selector owns the theme; only set a default if it has not.
     if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'astral');
@@ -114,7 +116,7 @@ function Shell() {
               </aside>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>
-              <a href="?" className="hud-btn absolute top-3 right-4 z-10 px-2 py-1 font-mono-tech text-[10px] tracking-widest">EXIT FULL</a>
+              <a href="?layout=center" className="hud-btn absolute top-3 right-4 z-10 px-2 py-1 font-mono-tech text-[10px] tracking-widest">FRAMED VIEW</a>
             </div>
           ) : CENTER ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
