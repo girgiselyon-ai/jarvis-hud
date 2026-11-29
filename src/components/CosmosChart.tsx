@@ -145,7 +145,7 @@ export function CosmosChart({ big = false }: { big?: boolean }) {
       const arc = arcRef.current;
       if (arc) {
         renderArcCore(arc, now);
-        const sz = 120 * Math.min(cm.z, 1.5);
+        const sz = (bigRef.current ? 190 : 120) * Math.min(cm.z, 1.5);
         g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
       }
       g.font = '9px monospace';
