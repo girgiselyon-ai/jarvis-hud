@@ -1,5 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
+import { driveCallback, driveDelete, driveDisconnect, driveFinish, driveInline, driveList, driveMockSave, driveStart, driveStatus, driveUploadSession } from './_lib/drive.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -28,6 +29,16 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    // Google redirects the browser back here. The one-time state we issued is the proof. No data is shown, only a redirect.
+    if (req.method === 'GET' && req.query?.drive === 'callback') {
+      const db = await getDb();
+      let ok = false;
+      if (db && req.query?.code) ok = (await driveCallback(db, String(req.headers.host), String(req.query.code), String(req.query.state ?? ''))).ok;
+      res.setHeader('Location', `/?drive=${ok ? 'connected' : 'failed'}#settings`);
+      res.status(302).end();
+      return;
+    }
+
     // HUD side: needs the signed-in session.
     if (!(await requireSession(req, res))) return;
     const db = await getDb();
@@ -36,6 +47,17 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('drive_')) {
+        const host = String(req.headers.host);
+        if (a === 'drive_start') { const r = await driveStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_disconnect') { res.status(200).json({ ...(await driveDisconnect(db)), status: await driveStatus(db) }); return; }
+        if (a === 'drive_upload_session') { const r = await driveUploadSession(db, host, b.name, b.mime, b.size); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_finish') { const r = await driveFinish(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
+        if (a === 'drive_mock_save') { const r = await driveMockSave(db, b.name, b.mime, b.size); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
+        if (a === 'drive_delete') { const r = await driveDelete(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
+        res.status(400).json({ error: 'unknown action' });
         return;
       }
       if (a === 'artifact_save') {
@@ -67,8 +89,15 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+    } else if (req.method === 'GET' && req.query?.drivestatus) {
+      res.status(200).json(await driveStatus(db));
+      return;
+    } else if (req.method === 'GET' && req.query?.drivefile) {
+      const r = await driveInline(db, String(req.query.drivefile));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
     } else if (req.method === 'GET' && req.query?.artifacts) {
-      res.status(200).json({ artifacts: await listArtifacts(db) });
+      res.status(200).json({ artifacts: await listArtifacts(db), drive: await driveList(db), status: await driveStatus(db) });
       return;
     } else if (req.method === 'GET' && req.query?.artifact) {
       const x: any = await db.collection('artifacts').findOne({ _id: String(req.query.artifact) });

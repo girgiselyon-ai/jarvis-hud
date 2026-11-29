@@ -47,12 +47,30 @@ export function SettingsPanel() {
   useEffect(() => {
     void loadBrain();
   }, [loadBrain]);
+  const [drive, setDrive] = useState<{ configured: boolean; connected: boolean; email: string | null } | null>(null);
+  const [dDrive, setDDrive] = useState<boolean | null>(null);
+  const [driveNote, setDriveNote] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('drive');
+    return q === 'connected' ? 'Google Drive connected.' : q === 'failed' ? 'Drive connection failed or expired. Nothing was saved. Try again.' : '';
+  });
+  const loadDrive = useCallback(async () => {
+    try {
+      const r = await fetch('/api/companion?drivestatus=1', { headers: authHeaders() });
+      if (r.ok) setDrive(await r.json());
+    } catch { /* keep last known */ }
+  }, []);
+  useEffect(() => { void loadDrive(); }, [loadDrive]);
+  const driveOn = dDrive ?? !!drive?.connected;
+  const driveCall = async (action: string) => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
+    return { ok: r.ok, j: await r.json().catch(() => ({})) as { url?: string; error?: string } };
+  };
   const [dIdle, setDIdle] = useState<number | null>(null);
   const [dTitle, setDTitle] = useState<boolean | null>(null);
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null;
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null;
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -61,10 +79,17 @@ export function SettingsPanel() {
     if (dTitle !== null) { setAutoTitle(dTitle); changed.push(`autoTitle=${dTitle}`); }
     if (dWake !== null) { setWake(dWake); changed.push(`wakeWord=${dWake}`); }
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
+    if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files go back to MOCK mode. Files already in your Drive stay there.'); }
+    if (dDrive === true) {
+      const r = await driveCall('drive_start');
+      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'drive=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
+      setDriveNote(r.j.error ?? 'could not start the connection');
+    }
+    await loadDrive();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null);
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
@@ -119,6 +144,15 @@ export function SettingsPanel() {
         <span>Auto-title conversations</span>
         <input type="checkbox" checked={titleV} onChange={(e) => setDTitle(e.target.checked === getAutoTitle() ? null : e.target.checked)} />
       </label>
+
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+          <span>Google Drive storage for big files{drive?.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED . MOCK</b>}</span>
+          <input type="checkbox" aria-label="Google Drive storage" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
+        </label>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
+        {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+      </div>
 
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">

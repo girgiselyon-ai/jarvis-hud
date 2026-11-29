@@ -1,0 +1,28 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { DRIVE_MIMES, driveConfigured, driveMockSave, driveStart, redirectUri } from '../api/_lib/drive';
+
+const fakeDb = () => {
+  const rows: any[] = [];
+  return { rows, collection: (n: string) => ({ insertOne: async (d: any) => { rows.push({ n, ...d }); }, countDocuments: async () => 0, deleteMany: async () => {} }) };
+};
+
+test('is not configured without server credentials and refuses to start', async () => {
+    delete process.env.GOOGLE_CLIENT_ID;
+    assert.equal(driveConfigured(), false);
+    const r = await driveStart(fakeDb(), 'x.vercel.app');
+    assert.equal(r.ok, false);
+});
+test('mock save keeps no bytes and is audited', async () => {
+    const db = fakeDb();
+    assert.equal((await driveMockSave(db, 'a.mp4', 'video/mp4', 5_000_000)).ok, true);
+    const f = db.rows.find((x) => x.n === 'drive_files');
+    assert.equal(f.mock, true);
+    assert.equal(f.data, undefined);
+    assert.ok(db.rows.some((x) => x.n === 'net_audit' && x.type === 'drive_mock_file'));
+});
+test('rejects unsupported types and builds a fixed redirect uri', async () => {
+    assert.equal((await driveMockSave(fakeDb(), 'x.exe', 'application/x-msdownload', 1)).ok, false);
+    assert.equal(DRIVE_MIMES.has('text/html'), false);
+    assert.equal(redirectUri('h.app'), 'https://h.app/oauth/drive');
+});

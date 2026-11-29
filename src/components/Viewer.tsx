@@ -1,6 +1,12 @@
 import { useEffect, useState } from 'react';
 
-export interface ViewItem { kind: 'image' | 'text'; name: string; mime?: string; data: string }
+export interface ViewItem { kind: 'image' | 'text' | 'pdf'; name: string; mime?: string; data: string; link?: string }
+const pdfUrl = (b64: string): string => {
+  const bin = atob(b64);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([u], { type: 'application/pdf' }));
+};
 export const openViewer = (item: ViewItem): void => {
   window.dispatchEvent(new CustomEvent('jarvis:view', { detail: item }));
 };
@@ -26,10 +32,13 @@ export function Viewer() {
         <div className="overflow-auto flex-1 min-h-[120px]">
           {item.kind === 'image' ? (
             <img alt={item.name} src={`data:${item.mime ?? 'image/png'};base64,${item.data}`} className="max-w-full mx-auto rounded" />
+          ) : item.kind === 'pdf' ? (
+            <embed type="application/pdf" src={pdfUrl(item.data)} className="w-full h-[70vh] rounded" />
           ) : (
             <pre className="whitespace-pre-wrap break-words font-mono-tech text-[12px] text-[var(--text-main)] bg-black/40 rounded p-2">{item.data}</pre>
           )}
         </div>
+        {item.link && <a href={item.link} target="_blank" rel="noopener noreferrer" className="hud-btn self-start px-2 py-0.5 font-mono-tech text-[10px]">OPEN IN DRIVE</a>}
         <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">view only . nothing in this file is executed . Esc closes</div>
       </div>
     </div>
