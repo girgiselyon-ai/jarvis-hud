@@ -227,11 +227,14 @@ async function runTextCommand(raw: string): Promise<void> {
       if (route.fallback) addStep('Fallback', route.fallback, 'warn');
     }
 
-    if (first.functionCalls.length > 0) {
-      const modelParts = first.functionCalls.map((call) => ({
+    let calls = first.functionCalls;
+    const convo2: Array<{ role: string; parts: unknown[] }> = [...past, { role: 'user', parts: [{ text: raw }] }] as any;
+    // A few rounds so JARVIS can look (drive_list) and then act (propose_drive_action). Every action tool still waits for approval.
+    for (let round = 0; calls.length > 0 && round < 3; round++) {
+      const modelParts = calls.map((call) => ({
         functionCall: { name: call.name, args: call.args, id: call.id },
       }));
-      const responseParts = await Promise.all(first.functionCalls.map(async (call) => {
+      const responseParts = await Promise.all(calls.map(async (call) => {
         const result = await executeToolCall(call.name, call.args);
         addStep(`Tool: ${call.name}`, result.outcome ? `${result.status} / ${result.outcome}` : result.status, result.status === 'executed' && result.outcome !== 'unverified' ? 'done' : 'warn');
         logTerminal(
@@ -240,14 +243,11 @@ async function runTextCommand(raw: string): Promise<void> {
         );
         return { functionResponse: { name: call.name, id: call.id, response: result } };
       }));
-      const second = await postChat([
-        ...past,
-        { role: 'user', parts: [{ text: raw }] },
-        { role: 'model', parts: modelParts },
-        { role: 'user', parts: responseParts },
-      ], live);
-      text = second.text || text;
-      route = second.route ?? route;
+      convo2.push({ role: 'model', parts: modelParts }, { role: 'user', parts: responseParts });
+      const next = await postChat(convo2 as any, live);
+      text = next.text || text;
+      route = next.route ?? route;
+      calls = next.functionCalls;
     }
 
     if (text) {
