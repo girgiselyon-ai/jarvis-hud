@@ -1,5 +1,20 @@
-import { Type } from '@google/genai';
-import type { FunctionDeclaration } from '@google/genai';
+/**
+ * Pure, dependency-free tool declarations: this module is imported by the
+ * /api/chat serverless function, so it must not pull the browser SDK in.
+ */
+export interface JsonSchema {
+  type: 'OBJECT' | 'STRING' | 'BOOLEAN' | 'NUMBER' | 'ARRAY';
+  description?: string;
+  enum?: string[];
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+}
+
+export interface ToolDeclaration {
+  name: string;
+  description: string;
+  parameters?: JsonSchema;
+}
 
 /** Shared by the browser bundle and the /api/chat serverless proxy. */
 export const SYSTEM_INSTRUCTION =
@@ -35,16 +50,16 @@ export const SUBSYSTEM_ALIASES: Record<string, string> = {
   defense: 'defense',
 };
 
-export const functionDeclarations: FunctionDeclaration[] = [
+export const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'set_hud_protocol',
     description:
       'Switch the HUD colour protocol. mark7 = cyan standard, stealth = emerald recon, combat = crimson tactical. Logs the protocol shift.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'OBJECT' as const,
       properties: {
         protocol: {
-          type: Type.STRING,
+          type: 'STRING' as const,
           enum: ['mark7', 'stealth', 'combat'],
           description: 'Target HUD protocol.',
         },
@@ -57,15 +72,15 @@ export const functionDeclarations: FunctionDeclaration[] = [
     description:
       'Toggle one subsystem switch on the left-hand subsystem matrix. thrusters maps to NEURAL NET, weapons to DEFENSE GRID, shields to THERMAL OPTICS, diagnostics to SONAR/RADAR, comms to COMMS UPLINK.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'OBJECT' as const,
       properties: {
         subsystem: {
-          type: Type.STRING,
+          type: 'STRING' as const,
           enum: ['thrusters', 'weapons', 'shields', 'diagnostics', 'comms'],
           description: 'Subsystem to switch.',
         },
         state: {
-          type: Type.BOOLEAN,
+          type: 'BOOLEAN' as const,
           description: 'true to activate, false to stand by.',
         },
       },
@@ -77,7 +92,7 @@ export const functionDeclarations: FunctionDeclaration[] = [
     description:
       'Run a high-speed tactical radar sweep: flashes the diagnostic overlay, repositions contact blips and returns a summary of detected contacts.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'OBJECT' as const,
       properties: {},
     },
   },
@@ -86,15 +101,15 @@ export const functionDeclarations: FunctionDeclaration[] = [
     description:
       'Raise an alert on the top status banner and flash the HUD alert state. nominal clears the alert.',
     parameters: {
-      type: Type.OBJECT,
+      type: 'OBJECT' as const,
       properties: {
         level: {
-          type: Type.STRING,
+          type: 'STRING' as const,
           enum: ['nominal', 'caution', 'critical'],
           description: 'Alert severity.',
         },
         reason: {
-          type: Type.STRING,
+          type: 'STRING' as const,
           description: 'Short reason shown on the status banner.',
         },
       },

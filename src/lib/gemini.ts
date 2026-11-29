@@ -1,4 +1,5 @@
 import { GoogleGenAI, Modality } from '@google/genai';
+import type { FunctionDeclaration } from '@google/genai';
 import {
   JARVIS_VOICE,
   LIVE_MODELS,
@@ -111,7 +112,7 @@ export function liveConfig() {
       },
     },
     systemInstruction: { parts: [{ text: SYSTEM_INSTRUCTION }] },
-    tools: [{ functionDeclarations }],
+    tools: [{ functionDeclarations: functionDeclarations as unknown as FunctionDeclaration[] }],
     inputAudioTranscription: {},
     outputAudioTranscription: {},
   };
