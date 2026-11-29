@@ -139,3 +139,41 @@ test('outcome: done only when every quote is verified, otherwise unverified', ()
   assert.equal(buildReport({ steps: [{ url: 'a', verified: ['q'], unverified: [], error: 'x' }] }).outcome, 'unverified');
   assert.equal(buildReport({ mock: true, steps: [{ url: 'a', verified: ['q'], unverified: [] }] }).outcome, 'mock');
 });
+
+import { isQuiet, nextRun, quietEnd, runDue, saveQuiet, saveRoutine, validSchedule, localParts } from '../api/_lib/routines.ts';
+const Q = { enabled: true, start: '23:00', end: '07:00' };
+
+test('quiet hours wrap midnight in Cairo time', () => {
+  // January: Cairo is UTC+2
+  assert.equal(isQuiet(new Date('2026-01-10T21:30:00Z'), Q), true); // 23:30 local
+  assert.equal(isQuiet(new Date('2026-01-10T04:59:00Z'), Q), true); // 06:59 local
+  assert.equal(isQuiet(new Date('2026-01-10T05:00:00Z'), Q), false); // 07:00 local
+  assert.equal(isQuiet(new Date('2026-01-10T12:00:00Z'), Q), false);
+  assert.equal(isQuiet(new Date('2026-01-10T21:30:00Z'), { ...Q, enabled: false }), false);
+  assert.equal(quietEnd(new Date('2026-01-10T22:00:00Z'), Q).toISOString(), '2026-01-11T05:00:00.000Z');
+});
+
+test('schedules validate and compute the next run', () => {
+  assert.ok(validSchedule({ type: 'interval', everyMin: 5 }));
+  assert.ok(validSchedule({ type: 'daily', at: '25:00' }));
+  assert.equal(validSchedule({ type: 'weekly', at: '17:00', day: 'fri' }), null);
+  const n = nextRun({ type: 'daily', at: '08:30' }, new Date('2026-01-10T10:00:00Z'));
+  assert.equal(n.toISOString(), '2026-01-11T06:30:00.000Z');
+  const w = nextRun({ type: 'weekly', at: '17:00', day: 'fri' }, new Date('2026-01-10T10:00:00Z'));
+  assert.equal(localParts(w).day, 'fri');
+});
+
+test('due routines start a task; interval waits out quiet hours, exact-time still runs', async () => {
+  const db = await setup();
+  await saveQuiet(db, Q);
+  const a = (await saveRoutine(db, { name: 'Poll', goal: 'check news', schedule: { type: 'interval', everyMin: 30 } })) as any;
+  const b = (await saveRoutine(db, { name: 'Report', goal: 'weekly report', schedule: { type: 'daily', at: '23:30' } })) as any;
+  const past = new Date('2026-01-10T21:00:00Z').toISOString(); // 23:00 local, quiet
+  await db.collection('routines').updateOne({ _id: a.id }, { $set: { nextRunAt: past } });
+  await db.collection('routines').updateOne({ _id: b.id }, { $set: { nextRunAt: past } });
+  const r = await runDue(db, new Date('2026-01-10T21:30:00Z'));
+  assert.deepEqual(r.started, ['Report']);
+  assert.deepEqual(r.deferred, ['Poll']);
+  assert.equal(db.collection('tasks').rows.length, 1);
+  assert.equal((await db.collection('routines').findOne({ _id: a.id })).nextRunAt, '2026-01-11T05:00:00.000Z');
+});

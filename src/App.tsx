@@ -20,6 +20,7 @@ import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
+import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
 
@@ -99,7 +100,12 @@ function Shell() {
         {tab === 'chat' && <ConversationsPanel />}
         {tab === 'projects' && <ProjectsPanel />}
         {tab === 'memory' && <MemoryPanel />}
-        {tab === 'tasks' && <TasksPanel />}
+        {tab === 'tasks' && (
+          <div className="flex flex-col gap-4">
+            <TasksPanel />
+            <RoutinesPanel />
+          </div>
+        )}
         {tab === 'agents' && (
           <div className="flex flex-col gap-4">
             <AgentFilesPanel />
