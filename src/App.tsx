@@ -1,52 +1,106 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
 import { CommandConsole } from './components/CommandConsole';
-import { GatewayView } from './components/GatewayView';
-import { Header } from './components/Header';
 import { ConversationsPanel } from './components/ConversationsPanel';
+import { CoreStage } from './components/CoreStage';
+import { GatewayView } from './components/GatewayView';
+import { HardwarePanel } from './components/HardwarePanel';
+import { Header } from './components/Header';
 import { LockGate } from './components/LockGate';
-import { NetworkPanel } from './components/NetworkPanel';
-import { SettingsPanel } from './components/SettingsPanel';
 import { MemoryPanel } from './components/MemoryPanel';
-import { RegistryPanel } from './components/RegistryPanel';
+import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
+import { RegistryPanel } from './components/RegistryPanel';
+import { SettingsPanel } from './components/SettingsPanel';
+import { SonarPanel } from './components/SonarPanel';
+import { SubsystemMatrix } from './components/SubsystemMatrix';
+import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
+import { syncThemeColors } from './lib/runtime';
+import { startTelemetry } from './lib/telemetry';
+
+const TABS = [
+  { id: 'home', label: 'HOME' },
+  { id: 'chat', label: 'CONVERSATIONS' },
+  { id: 'projects', label: 'PROJECTS' },
+  { id: 'memory', label: 'MEMORY' },
+  { id: 'agents', label: 'AGENTS & SKILLS' },
+  { id: 'providers', label: 'PROVIDERS' },
+  { id: 'activity', label: 'ACTIVITY' },
+  { id: 'gateway', label: 'GATEWAY MAP' },
+  { id: 'settings', label: 'SETTINGS' },
+] as const;
+type TabId = (typeof TABS)[number]['id'];
+
+const readTab = (): TabId => {
+  const h = window.location.hash.replace('#', '');
+  return (TABS.find((t) => t.id === h)?.id ?? 'home') as TabId;
+};
 
 function Shell() {
+  const [tab, setTab] = useState<TabId>(readTab);
   useEffect(() => {
     document.body.setAttribute('data-theme', 'astral');
+    syncThemeColors();
     loadProjects();
     void syncProjects();
+    startFrameLoop();
+    const stopTelemetry = startTelemetry();
     bootSequence();
+    const onHash = () => setTab(readTab());
+    window.addEventListener('hashchange', onHash);
+    return () => {
+      stopTelemetry();
+      window.removeEventListener('hashchange', onHash);
+    };
   }, []);
+  const go = (id: TabId) => {
+    window.location.hash = id;
+    setTab(id);
+  };
 
   return (
     <>
       <Background />
       <Header />
-      <main className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 flex-1 items-stretch">
-        <section className="lg:col-span-12 flex flex-col gap-3 sm:gap-4">
-          <GatewayView />
-        </section>
-        <section className="lg:col-span-12">
-          <ProjectsPanel />
-        </section>
-        <section className="lg:col-span-8">
-          <RegistryPanel />
-        </section>
-        <section className="lg:col-span-4">
-          <ConversationsPanel />
-        </section>
-        <section className="lg:col-span-6">
-          <MemoryPanel />
-        </section>
-        <section className="lg:col-span-6">
-          <SettingsPanel />
-        </section>
-        <section className="lg:col-span-12">
-          <NetworkPanel />
-        </section>
+      <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Sections">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            onClick={() => go(t.id)}
+            aria-current={tab === t.id}
+            className={`hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest whitespace-nowrap ${tab === t.id ? 'active' : ''}`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
+      <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
+        {tab === 'home' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
+            <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+              <HardwarePanel />
+            </section>
+            <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+              <CoreStage />
+            </section>
+            <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+              <SubsystemMatrix />
+              <SonarPanel />
+            </section>
+          </div>
+        )}
+        {tab === 'chat' && <ConversationsPanel />}
+        {tab === 'projects' && <ProjectsPanel />}
+        {tab === 'memory' && <MemoryPanel />}
+        {tab === 'agents' && <RegistryPanel />}
+        {tab === 'providers' && <NetworkPanel />}
+        {tab === 'activity' && <ActivityPanel />}
+        {tab === 'gateway' && <GatewayView />}
+        {tab === 'settings' && <SettingsPanel />}
       </main>
       <CommandConsole />
     </>

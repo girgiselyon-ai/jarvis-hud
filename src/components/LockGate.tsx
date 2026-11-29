@@ -53,9 +53,9 @@ export function LockGate({ children }: { children: ReactNode }) {
           }
         }}
       >
-        <div className="font-orbitron text-2xl font-bold tracking-[0.35em] text-[var(--primary)]">JARVIS</div>
+        <div className="font-orbitron text-2xl font-bold tracking-[0.35em] text-[var(--primary)]">J.A.R.V.I.S.</div>
         <div className="font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]">
-          {phase === 'checking' ? 'VERIFYING...' : 'ENTER YOUR PASSCODE'}
+          {phase === 'checking' ? 'VERIFYING...' : 'IDENTIFY YOURSELF, SIR'}
         </div>
         {phase === 'locked' && (
           <>

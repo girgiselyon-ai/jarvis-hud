@@ -1,5 +1,6 @@
+import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
-import { logTerminal } from './store';
+import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
   configured: boolean;
@@ -34,10 +35,51 @@ export interface ToolResult {
   fact?: string;
 }
 
+const SUBSYSTEM_ALIASES: Record<string, string> = {
+  thrusters: 'neural',
+  weapons: 'thermal',
+  shields: 'defense',
+  diagnostics: 'radar',
+  comms: 'comms',
+};
 
 /** Executes a HUD or project tool call requested by the brain. */
 export function executeToolCall(name: string, args: Record<string, unknown>): ToolResult {
   switch (name) {
+    case 'set_hud_protocol': {
+      const protocol = String(args.protocol ?? '').toLowerCase();
+      if (!['astral', 'mark7', 'stealth', 'combat'].includes(protocol)) {
+        return { status: 'failed', detail: `unknown protocol "${protocol}"` };
+      }
+      setHudTheme(protocol as 'astral' | 'mark7' | 'stealth' | 'combat');
+      return { status: 'executed', protocol };
+    }
+    case 'toggle_subsystem': {
+      const requested = String(args.subsystem ?? '').toLowerCase();
+      const id = SUBSYSTEM_ALIASES[requested];
+      const state = Boolean(args.state);
+      if (!id) return { status: 'failed', detail: `unknown subsystem "${requested}"` };
+      const ok = setSubsystemActive(id, state);
+      if (!ok) return { status: 'failed', detail: `subsystem "${requested}" not present` };
+      return { status: 'executed', subsystem: requested, active: state };
+    }
+    case 'trigger_tactical_scan': {
+      triggerScanEffect();
+      refreshRadarContacts();
+      const contacts = contactSummary();
+      const activeCount = getHudState().subsystems.filter((s) => s.active).length;
+      logTerminal(`FULL-SPECTRUM DIAGNOSTIC & PERIMETER SWEEP INITIATED... (${activeCount} SUBSYSTEMS ONLINE)`, 'info');
+      return { status: 'executed', contacts, detail: `${getHudState().subsystems.length} subsystems monitored` };
+    }
+    case 'trigger_alert': {
+      const level = String(args.level ?? 'nominal').toLowerCase();
+      const reason = String(args.reason ?? '');
+      if (level !== 'nominal' && level !== 'caution' && level !== 'critical') {
+        return { status: 'failed', detail: `unknown alert level "${level}"` };
+      }
+      triggerAlert(level as 'nominal' | 'caution' | 'critical', reason);
+      return { status: 'executed', level, reason };
+    }
     case 'create_project': {
       const project = createProject(String(args.name ?? ''), String(args.note ?? ''), {
         contextSummary: args.context ? String(args.context) : undefined,
