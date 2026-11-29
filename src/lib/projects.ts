@@ -66,6 +66,20 @@ let proposals: MemoryProposal[] = [];
 let audit: AuditEntry[] = [];
 let undoStack: UndoStep[] = [];
 
+export interface ConvoMessage {
+  role: 'user' | 'jarvis';
+  text: string;
+  at: string;
+}
+export interface Conversation {
+  id: string;
+  title: string;
+  updatedAt: string;
+  messages: ConvoMessage[];
+}
+let convos: Conversation[] = [];
+let activeConvoId: string | null = null;
+
 function log(actor: AuditEntry['actor'], action: string, detail: string): void {
   audit = [{ id: newId('aud'), at: new Date().toISOString(), actor, action, detail }, ...audit].slice(0, 100);
 }
@@ -144,7 +158,7 @@ function pushRemote(): void {
     fetch('/api/memory', {
       method: 'PUT',
       headers: { 'content-type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit } }),
+      body: JSON.stringify({ data: { projects, activeId, registry, proposals, audit, convos, activeConvoId } }),
     })
       .then((r) => {
         if (r.status === 503 || r.status === 401) remoteAvailable = false;
@@ -163,8 +177,14 @@ export async function syncProjects(): Promise<void> {
       return;
     }
     setSync('synced');
-    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[] } | null };
+    const j = (await r.json()) as { data: { projects?: Project[]; activeId?: string | null; registry?: RegistryItem[]; proposals?: MemoryProposal[]; audit?: AuditEntry[]; convos?: Conversation[]; activeConvoId?: string | null } | null };
     const remote = j.data;
+    if (remote && Array.isArray(remote.convos)) {
+      convos = remote.convos;
+      activeConvoId = convos.some((c) => c.id === remote.activeConvoId) ? (remote.activeConvoId ?? null) : (convos[0]?.id ?? null);
+      saveMemCtl();
+      emit();
+    }
     if (remote && (Array.isArray(remote.proposals) || Array.isArray(remote.audit))) {
       if (Array.isArray(remote.proposals)) proposals = remote.proposals;
       if (Array.isArray(remote.audit)) audit = remote.audit;
@@ -200,7 +220,7 @@ export async function syncProjects(): Promise<void> {
 
 function saveMemCtl(): void {
   try {
-    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit }));
+    window.localStorage.setItem(MEM_KEY, JSON.stringify({ proposals, audit, convos, activeConvoId }));
   } catch {
     /* ignore */
   }
@@ -232,6 +252,9 @@ export function loadProjects(): void {
       const parsedMc = JSON.parse(mc) as { proposals?: MemoryProposal[]; audit?: AuditEntry[] };
       proposals = Array.isArray(parsedMc.proposals) ? parsedMc.proposals : [];
       audit = Array.isArray(parsedMc.audit) ? parsedMc.audit : [];
+      const pc = parsedMc as { convos?: Conversation[]; activeConvoId?: string | null };
+      convos = Array.isArray(pc.convos) ? pc.convos : [];
+      activeConvoId = convos.some((c) => c.id === pc.activeConvoId) ? (pc.activeConvoId ?? null) : (convos[0]?.id ?? null);
     }
     const reg = window.localStorage.getItem(REGISTRY_KEY);
     registry = reg ? (JSON.parse(reg) as RegistryItem[]) : [];
@@ -348,7 +371,7 @@ export function subscribeProjects(listener: () => void): () => void {
 }
 
 function snapshot(): string {
-  return `${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
+  return `${convos.length}:${activeConvoId ?? ''}:${convos.map((c) => c.messages.length).join('.')}|${proposals.length}:${audit.length}:${undoStack.length}|${registry.map((i) => i.id + i.status).join(',')}|${syncStatus}|${activeId ?? ''}|${projects.length}|${projects.map((p) => `${p.id}:${p.facts.length}`).join(',')}`;
 }
 
 /** Re-renders on any project change; read the data through the getters above. */
@@ -467,4 +490,65 @@ export function undoLast(): boolean {
   persist();
   emit();
   return true;
+}
+
+export function listConversations(): Conversation[] {
+  return convos;
+}
+export function activeConversation(): Conversation | null {
+  return convos.find((c) => c.id === activeConvoId) ?? null;
+}
+
+export function newConversation(): Conversation {
+  const convo: Conversation = { id: newId('chat'), title: 'New conversation', updatedAt: new Date().toISOString(), messages: [] };
+  convos = [convo, ...convos].slice(0, 40);
+  activeConvoId = convo.id;
+  persist();
+  emit();
+  return convo;
+}
+
+export function switchConversation(id: string): void {
+  if (!convos.some((c) => c.id === id)) return;
+  activeConvoId = id;
+  persist();
+  emit();
+}
+
+export function deleteConversation(id: string): void {
+  convos = convos.filter((c) => c.id !== id);
+  if (activeConvoId === id) activeConvoId = convos[0]?.id ?? null;
+  persist();
+  emit();
+}
+
+export function appendMessage(role: ConvoMessage['role'], text: string): void {
+  const clean = text.trim().slice(0, 2000);
+  if (!clean) return;
+  let convo = activeConversation();
+  if (!convo) convo = newConversation();
+  const id = convo.id;
+  const at = new Date().toISOString();
+  convos = convos.map((c) =>
+    c.id === id
+      ? {
+          ...c,
+          title: c.messages.length === 0 && role === 'user' ? clean.slice(0, 40) : c.title,
+          updatedAt: at,
+          messages: [...c.messages, { role, text: clean, at }].slice(-100),
+        }
+      : c,
+  );
+  persist();
+  emit();
+}
+
+/** The last turns of the active conversation, in the chat API's turn format. */
+export function recentTurns(limit = 12): Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> {
+  const convo = activeConversation();
+  if (!convo) return [];
+  return convo.messages.slice(-limit).map((m) => ({
+    role: m.role === 'user' ? ('user' as const) : ('model' as const),
+    parts: [{ text: m.text }],
+  }));
 }

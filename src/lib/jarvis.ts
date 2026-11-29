@@ -4,7 +4,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
-import { projectContext, rememberFact } from './projects';
+import { appendMessage, projectContext, recentTurns, rememberFact } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, setHudState } from './store';
 
@@ -142,7 +142,9 @@ async function runTextCommand(raw: string): Promise<void> {
     return;
   }
   try {
-    const first = await postChat([{ role: 'user', parts: [{ text: raw }] }]);
+    const past = recentTurns();
+    appendMessage('user', raw);
+    const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }]);
     let text = first.text;
 
     if (first.functionCalls.length > 0) {
@@ -158,6 +160,7 @@ async function runTextCommand(raw: string): Promise<void> {
         return { functionResponse: { name: call.name, id: call.id, response: result } };
       });
       const second = await postChat([
+        ...past,
         { role: 'user', parts: [{ text: raw }] },
         { role: 'model', parts: modelParts },
         { role: 'user', parts: responseParts },
@@ -166,6 +169,7 @@ async function runTextCommand(raw: string): Promise<void> {
     }
 
     if (text) {
+      appendMessage('jarvis', text);
       logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       speakText(text);
     } else {

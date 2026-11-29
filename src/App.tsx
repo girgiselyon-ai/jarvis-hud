@@ -5,6 +5,7 @@ import { CoreStage } from './components/CoreStage';
 import { HardwarePanel } from './components/HardwarePanel';
 import { Header } from './components/Header';
 import { SonarPanel } from './components/SonarPanel';
+import { ConversationsPanel } from './components/ConversationsPanel';
 import { LockGate } from './components/LockGate';
 import { RegistryPanel } from './components/RegistryPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -43,8 +44,11 @@ function Shell() {
           <SubsystemMatrix />
           <SonarPanel />
         </section>
-        <section className="lg:col-span-12">
+        <section className="lg:col-span-8">
           <RegistryPanel />
+        </section>
+        <section className="lg:col-span-4">
+          <ConversationsPanel />
         </section>
       </main>
       <CommandConsole />
