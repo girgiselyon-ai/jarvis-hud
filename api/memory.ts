@@ -2,7 +2,9 @@ import { MongoClient } from 'mongodb';
 
 let client: MongoClient | null = null;
 async function col() {
-  const uri = process.env.MONGODB_URI;
+  const raw = process.env.MONGODB_URI ?? '';
+  const m = raw.match(/mongodb(?:\+srv)?:\/\/[^\s"'<>]+/);
+  const uri = m ? m[0] : raw.trim();
   if (!uri) return null;
   if (!client) client = new MongoClient(uri, { serverSelectionTimeoutMS: 6000 });
   await client.connect();
@@ -29,6 +31,6 @@ export default async function handler(req: any, res: any) {
     }
     return res.status(405).json({ error: 'Method not allowed' });
   } catch (e: any) {
-    return res.status(502).json({ error: 'Memory store unreachable', detail: String(e?.message ?? e).slice(0, 120) });
+    return res.status(502).json({ error: 'Memory store unreachable', detail: String(e?.message ?? e).slice(0, 120), len: (process.env.MONGODB_URI ?? '').length, hasScheme: /mongodb(\+srv)?:\/\//.test(process.env.MONGODB_URI ?? '') });
   }
 }
