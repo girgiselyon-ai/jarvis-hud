@@ -1,13 +1,5 @@
-import { setHudTheme } from '../lib/hudActions';
+import { BrainSelector } from './BrainSelector';
 import { useHud } from '../lib/store';
-import type { ThemeName } from '../lib/store';
-
-const THEMES: Array<{ id: ThemeName; label: string }> = [
-  { id: 'astral', label: 'ASTRAL' },
-  { id: 'mark7', label: 'MARK VII' },
-  { id: 'stealth', label: 'STEALTH' },
-  { id: 'combat', label: 'COMBAT' },
-];
 
 export function Header() {
   const state = useHud();
@@ -78,26 +70,7 @@ export function Header() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 ml-auto sm:ml-0">
-        <div
-          className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-[rgba(var(--primary-rgb),0.25)]"
-          role="group"
-          aria-label="HUD Color Protocol"
-        >
-          {THEMES.map((theme) => (
-            <button
-              key={theme.id}
-              type="button"
-              onClick={() => setHudTheme(theme.id)}
-              id={`theme-${theme.id}`}
-              aria-pressed={state.theme === theme.id}
-              className={`hud-btn px-2 py-1 text-[10px] font-orbitron tracking-wide whitespace-nowrap ${
-                state.theme === theme.id ? 'active' : ''
-              }`}
-            >
-              {theme.label}
-            </button>
-          ))}
-        </div>
+        <BrainSelector />
 
         <div className="text-right font-mono-tech pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">
           <div id="hudClock" className="text-sm sm:text-base font-bold text-[var(--primary)] glow-text leading-tight">

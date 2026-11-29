@@ -10,7 +10,7 @@ const LEVEL_CLASS: Record<string, string> = {
   jarvis: 'text-white font-semibold',
 };
 
-export function SonarPanel() {
+export function SonarPanel({ showTerminal = true }: { showTerminal?: boolean }) {
   const state = useHud();
   const radarRef = useRef<HTMLCanvasElement>(null);
   const terminalRef = useRef<HTMLDivElement>(null);
@@ -58,6 +58,7 @@ export function SonarPanel() {
         </div>
       </div>
 
+      {showTerminal && (
       <div
         id="terminalLog"
         ref={terminalRef}
@@ -71,6 +72,7 @@ export function SonarPanel() {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }

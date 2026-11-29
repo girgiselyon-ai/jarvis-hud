@@ -6,7 +6,10 @@ import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { CoreStage } from './components/CoreStage';
 import { GatewayView } from './components/GatewayView';
-import { HardwarePanel } from './components/HardwarePanel';
+import { HomeChat } from './components/HomeChat';
+import { HomeTasks } from './components/HomeTasks';
+import { CosmosChart } from './components/CosmosChart';
+import { ProvidersCard } from './components/ProvidersCard';
 import { Header } from './components/Header';
 import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
@@ -15,7 +18,6 @@ import { ProjectsPanel } from './components/ProjectsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { SonarPanel } from './components/SonarPanel';
-import { SubsystemMatrix } from './components/SubsystemMatrix';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
@@ -87,14 +89,16 @@ function Shell() {
         {tab === 'home' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <HardwarePanel />
+              <HomeTasks />
+              <CosmosChart />
             </section>
             <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
               <CoreStage />
             </section>
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <SubsystemMatrix />
-              <SonarPanel />
+              <HomeChat />
+              <ProvidersCard />
+              <SonarPanel showTerminal={false} />
             </section>
           </div>
         )}
@@ -119,7 +123,7 @@ function Shell() {
         {tab === 'settings' && <SettingsPanel />}
       </main>
       <ConfirmBanner />
-      <CommandConsole />
+      {tab !== 'home' && <CommandConsole />}
     </>
   );
 }

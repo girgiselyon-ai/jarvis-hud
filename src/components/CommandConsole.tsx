@@ -1,19 +1,10 @@
 import { useState } from 'react';
 import { executeCommand } from '../lib/jarvis';
-import { getOpMode, setOpMode, useProjects, type OpMode } from '../lib/projects';
-
-const OPS: Array<{ id: OpMode; label: string; hint: string }> = [
-  { id: 'standard', label: 'STANDARD', hint: 'fast, light reasoning' },
-  { id: 'deep_thinking', label: 'DEEP', hint: 'strongest model, high reasoning' },
-  { id: 'automatic', label: 'AUTO', hint: 'JARVIS picks per request' },
-];
 
 const QUICK_COMMANDS = ['status', 'scan', 'protocol house party', 'alert', 'help'];
 
 export function CommandConsole() {
   const [value, setValue] = useState('');
-  useProjects();
-  const mode = getOpMode();
 
   return (
     <footer className="relative z-10 hud-panel corner-brackets px-3.5 py-2.5 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-2.5">
@@ -27,21 +18,6 @@ export function CommandConsole() {
             className="hud-btn px-2.5 py-1 font-mono-tech text-xs"
           >
             {command.toUpperCase()}
-          </button>
-        ))}
-      </div>
-
-      <div className="flex items-center gap-1 font-mono-tech text-[10px] tracking-widest">
-        <span className="text-[var(--text-dim)] mr-1">BRAIN:</span>
-        {OPS.map((o) => (
-          <button
-            key={o.id}
-            type="button"
-            title={o.hint}
-            onClick={() => setOpMode(o.id)}
-            className={`px-2 py-1 rounded-lg border ${mode === o.id ? 'border-[rgba(var(--primary-rgb),0.7)] text-[var(--primary)] bg-[rgba(var(--primary-rgb),0.1)]' : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-dim)]'}`}
-          >
-            {o.label}
           </button>
         ))}
       </div>

@@ -1,0 +1,57 @@
+import { useEffect, useRef, useState } from 'react';
+import { executeCommand } from '../lib/jarvis';
+import { useHud } from '../lib/store';
+
+const QUICK = ['status', 'scan', 'alert', 'help'];
+const LEVEL_CLASS: Record<string, string> = {
+  info: 'text-[var(--primary)]',
+  warn: 'text-[var(--accent)]',
+  alert: 'text-[#ff2a55] font-bold',
+  jarvis: 'text-white font-semibold',
+};
+
+export function HomeChat() {
+  const state = useHud();
+  const [value, setValue] = useState('');
+  const log = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (log.current) log.current.scrollTop = log.current.scrollHeight;
+  }, [state.terminal]);
+
+  return (
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
+      <div className="panel-header pb-2 flex items-center justify-between">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">02 // JARVIS CHAT</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">commands and questions</span>
+      </div>
+      <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] space-y-1 leading-relaxed">
+        {state.terminal.map((e) => (
+          <div key={e.id}>
+            <span className="text-[var(--text-dim)]">[{e.ts}]</span> <span className={LEVEL_CLASS[e.level] ?? LEVEL_CLASS.info}>{e.text}</span>
+          </div>
+        ))}
+      </div>
+      <form
+        onSubmit={(ev) => {
+          ev.preventDefault();
+          const raw = value.trim();
+          if (!raw) return;
+          setValue('');
+          executeCommand(raw);
+        }}
+        className="flex items-center gap-2"
+      >
+        <div className="flex items-center flex-1 bg-black/50 border border-[rgba(var(--primary-rgb),0.35)] focus-within:border-[var(--primary)] rounded-lg px-3 py-1.5">
+          <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
+          <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
+        </div>
+        <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
+      </form>
+      <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] tracking-widest">
+        {QUICK.map((c) => (
+          <button key={c} type="button" onClick={() => executeCommand(c)} className="hud-btn px-2 py-1">{c.toUpperCase()}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
