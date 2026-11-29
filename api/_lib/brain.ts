@@ -15,13 +15,13 @@ export type BrainPlan =
   | { kind: 'mock'; brain: BrainId; label: string }
   | { kind: 'real'; brain: BrainId; label: string; url: string; model: string; secret: string };
 
-function masterKey(): Buffer | null {
+export function masterKey(): Buffer | null {
   const raw = process.env.JARVIS_MASTER_KEY;
   if (!raw || raw.length < 32) return null;
   return crypto.scryptSync(raw, 'jarvis-net-v1', 32);
 }
 
-function openSecret(provider: string, rec: Doc, key: Buffer): string {
+export function openSecret(provider: string, rec: Doc, key: Buffer): string {
   const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
   d.setAAD(Buffer.from(provider));
   d.setAuthTag(Buffer.from(rec.tag, 'base64'));

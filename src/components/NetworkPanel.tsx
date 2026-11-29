@@ -50,6 +50,29 @@ export function NetworkPanel() {
   const [showAudit, setShowAudit] = useState(false);
   const [gDraft, setGDraft] = useState<Record<string, unknown>>({});
   const [pDraft, setPDraft] = useState<Record<string, Partial<Policy>>>({});
+  const [tProv, setTProv] = useState('openai');
+  const [tSens, setTSens] = useState('internal');
+  const [tPrompt, setTPrompt] = useState('');
+  const [tRes, setTRes] = useState<Record<string, any> | null>(null);
+  const [tBusy, setTBusy] = useState(false);
+  const runDispatch = async (approvalId?: string) => {
+    setTBusy(true);
+    try {
+      const r = await fetch('/api/dispatch', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ provider: tProv, sensitivity: tSens, prompt: tPrompt, approvalId }) });
+      setTRes(await r.json());
+    } catch {
+      setTRes({ status: 'failed', reason: 'gateway unreachable' });
+    }
+    setTBusy(false);
+    void call();
+  };
+  const decide = async (approve: boolean) => {
+    if (!tRes?.approvalId) return;
+    const r = await fetch('/api/dispatch', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'decide', approvalId: tRes.approvalId, fingerprint: tRes.fingerprint, approve }) });
+    const j = await r.json();
+    if (approve && j.ok) await runDispatch(tRes.approvalId);
+    else setTRes({ status: j.ok ? 'rejected' : 'failed', reason: j.error ?? 'you rejected this request' });
+  };
   const dirty = Object.keys(gDraft).length > 0 || Object.keys(pDraft).length > 0;
 
   const call = useCallback(async (body?: Record<string, unknown>) => {
@@ -189,6 +212,31 @@ export function NetworkPanel() {
         ))}
       </div>
 
+      <div className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30 p-2.5 flex flex-col gap-2 font-mono-tech text-[11px]">
+        <span className="text-[10px] tracking-widest text-[var(--text-dim)]">GATEWAY TEST (policy, DLP, budget, approval)</span>
+        <div className="flex gap-1.5">
+          <select className={input} value={tProv} onChange={(e) => setTProv(e.target.value)}>{ov.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select className={input} value={tSens} onChange={(e) => setTSens(e.target.value)}>{SENS.map((x) => <option key={x} value={x}>{x}</option>)}</select>
+        </div>
+        <div className="flex gap-1.5">
+          <input className={`${input} flex-1 min-w-0`} value={tPrompt} onChange={(e) => setTPrompt(e.target.value)} placeholder="test prompt" />
+          <button type="button" className={btn} disabled={tBusy || !tPrompt} onClick={() => void runDispatch()}>SEND</button>
+        </div>
+        {tRes && (
+          <div className="text-[var(--text-main)] break-words">
+            <b className={tRes.status === 'ok' ? 'text-[var(--primary)]' : 'text-[var(--alert)]'}>{String(tRes.status).toUpperCase()}</b>{' '}
+            {tRes.mock && <b className="text-[var(--alert)]">MOCK </b>}
+            {tRes.reason ?? ''} {tRes.text ?? ''}
+            {tRes.status === 'approval_required' && (
+              <span className="flex items-center gap-2 mt-1">
+                <span>est ${tRes.estUsd}</span>
+                <button type="button" className={btn} onClick={() => void decide(true)}>APPROVE</button>
+                <button type="button" className="text-[var(--text-dim)] text-[10px]" onClick={() => void decide(false)}>REJECT</button>
+              </span>
+            )}
+          </div>
+        )}
+      </div>
       <button type="button" className="self-start font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]" onClick={() => setShowAudit((v) => !v)}>
         {showAudit ? 'HIDE NETWORK AUDIT' : 'NETWORK AUDIT'}
       </button>
