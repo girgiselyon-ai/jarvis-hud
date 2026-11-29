@@ -42,7 +42,7 @@ export function Header() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-orbitron font-bold text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
-              J.A.R.V.I.S. // OS v7.4
+              OS v3.6.9
             </h1>
             <span
               id="sysAlertBadge"

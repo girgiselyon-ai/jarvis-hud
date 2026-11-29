@@ -343,7 +343,7 @@ export function executeCommand(rawCmd: string): void {
 }
 
 export function bootSequence(): void {
-  logTerminal('J.A.R.V.I.S. KERNEL v7.4 INITIALIZED.', 'info');
+  logTerminal('J.A.R.V.I.S. KERNEL v3.6.9 INITIALIZED.', 'info');
   logTerminal('BIOMETRIC & HARDWARE TELEMETRY BRIDGES LOCKED.', 'info');
   void fetchServerStatus().then((status) => {
     serverConfigured = status.configured;
