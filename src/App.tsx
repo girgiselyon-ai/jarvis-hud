@@ -50,10 +50,12 @@ const readTab = (): TabId => {
 };
 
 // Cosmos in the centre is the default; ?layout=classic restores the old arc-reactor panel layout.
+const FULL = new URLSearchParams(window.location.search).get('layout') === 'full';
 const CENTER = new URLSearchParams(window.location.search).get('layout') !== 'classic';
 
 function Shell() {
   const [tab, setTab] = useState<TabId>(readTab);
+  const [sides, setSides] = useState({ l: true, r: true });
   useEffect(() => {
     // The brain selector owns the theme; only set a default if it has not.
     if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'astral');
@@ -95,7 +97,23 @@ function Shell() {
       </nav>
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {tab === 'home' && (
-          CENTER ? (
+          FULL ? (
+            <div className="cosmos-stage">
+              <CosmosChart full />
+              <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
+                <SonarPanel />
+                <HomeActivity />
+                <HomeTasks />
+              </aside>
+              <aside className={`cosmos-side right ${sides.r ? '' : 'closed'}`} aria-label="Right panels">
+                <HomeChat />
+                <ProvidersCard />
+              </aside>
+              <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
+              <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>
+              <a href="?" className="hud-btn absolute top-3 right-4 z-10 px-2 py-1 font-mono-tech text-[10px] tracking-widest">EXIT FULL</a>
+            </div>
+          ) : CENTER ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
                 <SonarPanel />

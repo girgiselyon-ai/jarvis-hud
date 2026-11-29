@@ -19,7 +19,43 @@ const ago = (iso?: string | null) => {
 };
 const LIVE = ['queued', 'running'];
 
-export function CosmosChart({ big = false }: { big?: boolean }) {
+const themeRgb = (): [number, number, number] => {
+  const v = getComputedStyle(document.body).getPropertyValue('--primary-rgb') || '157,107,255';
+  const a = v.split(',').map((x) => parseInt(x, 10));
+  return [a[0] || 0, a[1] || 0, a[2] || 0];
+};
+/** Pre-rendered nebula: a few huge soft gradients in the theme colour and two rotated hues. Drawn once per resize or theme change. */
+function paintNebula(w: number, h: number, [r, g, b]: [number, number, number]): HTMLCanvasElement {
+  const n = document.createElement('canvas');
+  n.width = Math.max(2, Math.round(w)); n.height = Math.max(2, Math.round(h));
+  const x = n.getContext('2d')!;
+  x.fillStyle = '#02030a'; x.fillRect(0, 0, n.width, n.height);
+  const blobs: Array<[number, number, number, [number, number, number], number]> = [
+    [0.5, 0.5, 0.55, [r, g, b], 0.2],
+    [0.18, 0.28, 0.5, [b, r, g], 0.2],
+    [0.82, 0.72, 0.55, [g, b, r], 0.17],
+    [0.7, 0.18, 0.35, [r, g, b], 0.12],
+    [0.3, 0.85, 0.4, [b, r, g], 0.12],
+  ];
+  for (const [fx, fy, fr, [cr, cg, cb], al] of blobs) {
+    const rad = fr * Math.max(n.width, n.height);
+    const gr = x.createRadialGradient(fx * n.width, fy * n.height, 0, fx * n.width, fy * n.height, rad);
+    gr.addColorStop(0, `rgba(${cr},${cg},${cb},${al})`);
+    gr.addColorStop(0.5, `rgba(${cr},${cg},${cb},${al * 0.35})`);
+    gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
+    x.fillStyle = gr; x.fillRect(0, 0, n.width, n.height);
+  }
+  return n;
+}
+interface Star { x: number; y: number; z: number; s: number; t: number }
+
+export function CosmosChart({ big = false, full = false }: { big?: boolean; full?: boolean }) {
+  big = big || full;
+  const fullRef = useRef(full);
+  fullRef.current = full;
+  const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
+  const stars = useRef<Star[]>([]);
+  const nebula = useRef<{ c: HTMLCanvasElement | null; key: string }>({ c: null, key: '' });
   const act = useActivity();
   const bigRef = useRef(big);
   bigRef.current = big;
@@ -105,26 +141,54 @@ export function CosmosChart({ big = false }: { big?: boolean }) {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
+      const isFull = fullRef.current;
+      const RX = isFull ? Math.min(w * 0.36, R * 1.9) : R * 1.15, RY = isFull ? R * 0.82 : R * 0.78;
+      const rgb = themeRgb();
+      const tc = `${rgb[0]},${rgb[1]},${rgb[2]}`;
+      if (isFull) {
+        const m = mouse.current;
+        m.sx += (m.x - m.sx) * 0.05; m.sy += (m.y - m.sy) * 0.05;
+        const key = `${w}x${h}:${tc}`;
+        if (nebula.current.key !== key) { nebula.current = { c: paintNebula(w * 1.12, h * 1.12, rgb), key }; }
+        if (!stars.current.length) stars.current = Array.from({ length: 240 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: i % 3, s: 0.5 + Math.random() * 1.4, t: Math.random() * 6.28 }));
+        const nb = nebula.current.c;
+        if (nb) g.drawImage(nb, -w * 0.06 - m.sx * 16, -h * 0.06 - m.sy * 12, w * 1.12, h * 1.12);
+        const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+        for (let z = 0; z < 3; z++) {
+          g.fillStyle = z === 0 ? 'rgba(190,200,255,0.5)' : z === 1 ? `rgba(${tc},0.75)` : 'rgba(255,255,255,0.9)';
+          for (const st of stars.current) {
+            if (st.z !== z) continue;
+            const drift = calm ? 0 : now * (0.000004 + z * 0.000006);
+            const px = (((st.x + drift) % 1) * w - m.sx * (6 + z * 14) - cam.current.fx * 0.01 * (z + 1) + w) % w;
+            const py = (st.y * h - m.sy * (4 + z * 10) + h) % h;
+            g.globalAlpha = 0.35 + 0.45 * Math.sin(now / (900 + z * 500) + st.t) ** 2;
+            g.fillRect(px, py, st.s * (1 + z * 0.5), st.s * (1 + z * 0.5));
+          }
+        }
+        g.globalAlpha = 1;
+      }
       const pos = nodes.current.map((n) => {
         const a = n.phase + now * n.speed;
-        return { n, x: cx + Math.cos(a) * R * n.r * 1.15, y: cy + Math.sin(a) * R * n.r * 0.78 };
+        return { n, x: cx + Math.cos(a) * RX * n.r, y: cy + Math.sin(a) * RY * n.r };
       });
       // camera: ease toward the selected node (or back to full view)
       const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
       const cm = cam.current;
-      const tz = target ? 2.3 : 1;
+      const tz = target ? (fullRef.current ? 2.8 : 2.3) : 1;
       const tx = target ? target.x : cx, ty = target ? target.y : cy;
-      cm.z += (tz - cm.z) * 0.12;
-      cm.fx += (tx - (cm.fx || cx)) * 0.12 + (cm.fx ? 0 : cx - cm.fx);
-      cm.fy += (ty - (cm.fy || cy)) * 0.12 + (cm.fy ? 0 : cy - cm.fy);
+      cm.z += (tz - cm.z) * (fullRef.current ? 0.07 : 0.12);
+      cm.fx += (tx - (cm.fx || cx)) * (fullRef.current ? 0.07 : 0.12) + (cm.fx ? 0 : cx - cm.fx);
+      cm.fy += (ty - (cm.fy || cy)) * (fullRef.current ? 0.07 : 0.12) + (cm.fy ? 0 : cy - cm.fy);
       const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z, y: cy + (y - cm.fy) * cm.z });
       g.lineWidth = 1;
       for (const k of (bigRef.current ? [0.46, 0.72, 1.0] : [0.52, 0.84])) {
-        g.strokeStyle = 'rgba(167,139,250,0.16)';
+        g.strokeStyle = isFull ? `rgba(${tc},0.22)` : 'rgba(167,139,250,0.16)';
         const o = P(cx, cy);
-        g.beginPath(); g.ellipse(o.x, o.y, R * k * 1.15 * cm.z, R * k * 0.78 * cm.z, 0, 0, Math.PI * 2); g.stroke();
+        if (isFull) g.setLineDash([2, 7]);
+        g.beginPath(); g.ellipse(o.x, o.y, RX * k * cm.z, RY * k * cm.z, 0, 0, Math.PI * 2); g.stroke();
+        g.setLineDash([]);
       }
-      for (let i = 0; i < 26; i++) {
+      for (let i = 0; i < (isFull ? 0 : 26); i++) {
         const a = i * 2.4 + now / 9000, d = ((i * 37) % 100) / 100;
         g.fillStyle = `rgba(200,190,255,${0.15 + 0.2 * Math.sin(now / 700 + i)})`;
         g.fillRect(cx + Math.cos(a) * R * (0.25 + d) * 1.1, cy + Math.sin(a) * R * (0.25 + d) * 0.75, 1.4, 1.4);
@@ -145,10 +209,10 @@ export function CosmosChart({ big = false }: { big?: boolean }) {
       const arc = arcRef.current;
       if (arc) {
         renderArcCore(arc, now);
-        const sz = (bigRef.current ? 190 : 120) * Math.min(cm.z, 1.5);
+        const sz = (isFull ? 260 : bigRef.current ? 190 : 120) * Math.min(cm.z, 1.5);
         g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
       }
-      g.font = '9px monospace';
+      g.font = isFull ? '11px monospace' : '9px monospace';
       pos.forEach(({ n }, i) => {
         const s = sp[i + 1];
         const isSel = selRef.current === n.id;
@@ -216,15 +280,13 @@ export function CosmosChart({ big = false }: { big?: boolean }) {
   }
   const doing = sel && node && (node.kind === 'provider' || node.kind === 'agent') ? work(node) : sel === 'core' ? work() : node?.kind === 'task' && LIVE.includes(node.raw.status) ? [node.raw] : [];
 
-  return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
-      <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEURAL COSMOS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node</span>
-      </div>
-      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
-      {sel ? (
-        <div className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1">
+  const onMove = (e: React.MouseEvent) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    mouse.current.x = ((e.clientX - r.left) / r.width - 0.5) * 2;
+    mouse.current.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
+  };
+  const detail = sel ? (
+        <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`}>
           <div className="flex items-center justify-between">
             <span className="font-orbitron text-[11px] tracking-widest" style={{ color: COLORS[tone] }}>{title}</span>
             <button type="button" onClick={() => select(null)} className="hud-btn px-2 py-0.5 text-[10px]">BACK</button>
@@ -240,10 +302,27 @@ export function CosmosChart({ big = false }: { big?: boolean }) {
           </div>
         </div>
       ) : (
-        <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
+        <div className={`${full ? 'glass-card ' : ''}font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3`}>
           <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▭ task</span><span>· activity</span></>}
         </div>
-      )}
+      );
+  if (full) {
+    return (
+      <div className="absolute inset-0" onMouseMove={onMove}>
+        <canvas ref={cv} onClick={onClick} className="w-full h-full block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
+        <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
+        <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
+      </div>
+    );
+  }
+  return (
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
+      <div className="panel-header pb-2 flex items-center justify-between">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEURAL COSMOS</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node{big && <> . <a href="?layout=full" className="underline text-[var(--primary)]">FULL PAGE</a></>}</span>
+      </div>
+      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
+      {detail}
     </div>
   );
 }
