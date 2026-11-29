@@ -1,0 +1,315 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+        /* ==========================================================================
+           1. THEME VARIABLES & COLOR PROTOCOLS
+           ========================================================================== */
+        :root {
+            --bg-deep: #03080e;
+            --bg-panel: rgba(6, 18, 30, 0.68);
+            --primary: #00f0ff;
+            --primary-rgb: 0, 240, 255;
+            --secondary: #0088ff;
+            --secondary-rgb: 0, 136, 255;
+            --accent: #ffaa00;
+            --accent-rgb: 255, 170, 0;
+            --danger: #ff2a55;
+            --text-main: #d8f8ff;
+            --text-dim: rgba(165, 230, 245, 0.55);
+            --border-glow: rgba(0, 240, 255, 0.35);
+            --scanline-opacity: 0.08;
+        }
+
+        [data-theme="stealth"] {
+            --bg-deep: #020a07;
+            --bg-panel: rgba(5, 24, 16, 0.72);
+            --primary: #00ff9d;
+            --primary-rgb: 0, 255, 157;
+            --secondary: #00a86b;
+            --secondary-rgb: 0, 168, 107;
+            --accent: #7cffcb;
+            --accent-rgb: 124, 255, 203;
+            --text-main: #d4ffed;
+            --text-dim: rgba(145, 235, 195, 0.55);
+            --border-glow: rgba(0, 255, 157, 0.35);
+        }
+
+        [data-theme="combat"] {
+            --bg-deep: #0d0306;
+            --bg-panel: rgba(32, 7, 13, 0.74);
+            --primary: #ff2a55;
+            --primary-rgb: 255, 42, 85;
+            --secondary: #ffaa00;
+            --secondary-rgb: 255, 170, 0;
+            --accent: #ffd000;
+            --accent-rgb: 255, 208, 0;
+            --text-main: #ffe3e8;
+            --text-dim: rgba(255, 165, 180, 0.6);
+            --border-glow: rgba(255, 42, 85, 0.42);
+        }
+
+        /* ==========================================================================
+           2. BASE & HOLOGRAPHIC BACKGROUND LAYERS
+           ========================================================================== */
+        * {
+            box-sizing: border-box;
+            scrollbar-width: thin;
+            scrollbar-color: rgba(var(--primary-rgb), 0.4) transparent;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg-deep);
+            color: var(--text-main);
+            font-family: 'Rajdhani', sans-serif;
+            overflow-x: hidden;
+            min-height: 100vh;
+            transition: background-color 0.5s ease, color 0.4s ease;
+            user-select: none;
+        }
+
+        .font-orbitron { font-family: 'Orbitron', sans-serif; }
+        .font-mono-tech { font-family: 'Share Tech Mono', monospace; }
+
+        /* Animated Holographic Hex & Grid Background */
+        .holo-grid-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            background-image:
+                radial-gradient(circle at 50% 48%, rgba(var(--primary-rgb), 0.14) 0%, transparent 58%),
+                linear-gradient(rgba(var(--primary-rgb), 0.05) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(var(--primary-rgb), 0.05) 1px, transparent 1px);
+            background-size: 100% 100%, 42px 42px, 42px 42px;
+            background-position: center center;
+        }
+
+        /* Subtle Hex Pattern Overlay */
+        .holo-hex-bg {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            opacity: 0.16;
+            background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='100' viewBox='0 0 56 100'%3E%3Cpath d='M28 66L0 50L0 16L28 0L56 16L56 50L28 66L28 100' fill='none' stroke='%2300f0ff' stroke-width='0.7' stroke-opacity='0.35'/%3E%3Cpath d='M28 0L28 34L0 50L0 84L28 100L56 84L56 50L28 34' fill='none' stroke='%230088ff' stroke-width='0.5' stroke-opacity='0.25'/%3E%3C/svg%3E");
+        }
+
+        /* CRT / Hologram Scanline Sweep */
+        .scanlines {
+            position: fixed;
+            inset: 0;
+            z-index: 50;
+            pointer-events: none;
+            background: repeating-linear-gradient(
+                to bottom,
+                transparent 0px,
+                transparent 2px,
+                rgba(0, 0, 0, 0.25) 3px,
+                rgba(0, 0, 0, 0.25) 4px
+            );
+            opacity: 0.55;
+        }
+
+        .scan-beam {
+            position: fixed;
+            left: 0;
+            right: 0;
+            height: 110px;
+            z-index: 49;
+            pointer-events: none;
+            background: linear-gradient(
+                to bottom,
+                transparent,
+                rgba(var(--primary-rgb), 0.06),
+                transparent
+            );
+            animation: scanSweep 7s linear infinite;
+        }
+
+        @keyframes scanSweep {
+            0% { top: -120px; }
+            100% { top: 105vh; }
+        }
+
+        /* ==========================================================================
+           3. HUD PANELS, CORNER BRACKETS & GLOW EFFECTS
+           ========================================================================== */
+        .glow-text {
+            text-shadow: 0 0 8px rgba(var(--primary-rgb), 0.75), 0 0 18px rgba(var(--primary-rgb), 0.35);
+        }
+
+        .glow-text-accent {
+            text-shadow: 0 0 8px rgba(var(--accent-rgb), 0.8);
+        }
+
+        .hud-panel {
+            position: relative;
+            background: var(--bg-panel);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            border: 1px solid rgba(var(--primary-rgb), 0.22);
+            box-shadow:
+                inset 0 0 24px rgba(var(--primary-rgb), 0.06),
+                0 0 20px rgba(0, 0, 0, 0.65);
+            border-radius: 10px;
+            transition: border-color 0.35s ease, box-shadow 0.35s ease;
+        }
+
+        .hud-panel:hover {
+            border-color: rgba(var(--primary-rgb), 0.45);
+            box-shadow:
+                inset 0 0 28px rgba(var(--primary-rgb), 0.1),
+                0 0 22px rgba(var(--primary-rgb), 0.14);
+        }
+
+        /* Sci-Fi Corner Brackets */
+        .corner-brackets::before,
+        .corner-brackets::after {
+            content: '';
+            position: absolute;
+            width: 14px;
+            height: 14px;
+            pointer-events: none;
+            border-color: var(--primary);
+            border-style: solid;
+            transition: border-color 0.35s ease;
+        }
+
+        .corner-brackets::before {
+            top: -1px;
+            left: -1px;
+            border-width: 2px 0 0 2px;
+            border-top-left-radius: 10px;
+        }
+
+        .corner-brackets::after {
+            bottom: -1px;
+            right: -1px;
+            border-width: 0 2px 2px 0;
+            border-bottom-right-radius: 10px;
+        }
+
+        .panel-header {
+            border-bottom: 1px solid rgba(var(--primary-rgb), 0.22);
+            background: linear-gradient(90deg, rgba(var(--primary-rgb), 0.14), transparent);
+        }
+
+        /* ==========================================================================
+           4. INTERACTIVE CONTROLS, BUTTONS & TOGGLE SWITCHES
+           ========================================================================== */
+        .hud-btn {
+            background: rgba(var(--primary-rgb), 0.09);
+            border: 1px solid rgba(var(--primary-rgb), 0.4);
+            color: var(--primary);
+            transition: all 0.22s ease;
+            border-radius: 8px;
+            cursor: pointer;
+        }
+
+        .hud-btn:hover {
+            background: rgba(var(--primary-rgb), 0.22);
+            box-shadow: 0 0 14px rgba(var(--primary-rgb), 0.45);
+            transform: translateY(-1px);
+        }
+
+        .hud-btn:active {
+            transform: translateY(0);
+        }
+
+        .hud-btn.active {
+            background: rgba(var(--primary-rgb), 0.28);
+            border-color: var(--primary);
+            box-shadow: 0 0 16px rgba(var(--primary-rgb), 0.55), inset 0 0 8px rgba(var(--primary-rgb), 0.3);
+            color: #ffffff;
+        }
+
+        /* Subsystem Toggle Switch */
+        .sys-switch {
+            position: relative;
+            width: 44px;
+            height: 22px;
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(var(--primary-rgb), 0.35);
+            border-radius: 999px;
+            cursor: pointer;
+            transition: all 0.25s ease;
+            flex-shrink: 0;
+        }
+
+        .sys-switch::after {
+            content: '';
+            position: absolute;
+            top: 2px;
+            left: 3px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: rgba(var(--primary-rgb), 0.5);
+            transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+
+        .sys-switch.on {
+            background: rgba(var(--primary-rgb), 0.25);
+            border-color: var(--primary);
+            box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.45);
+        }
+
+        .sys-switch.on::after {
+            left: 23px;
+            background: var(--primary);
+            box-shadow: 0 0 8px var(--primary);
+        }
+
+        /* Diagnostic Sweep Flash Overlay */
+        @keyframes diagnosticPulse {
+            0% { opacity: 0; transform: scale(0.96); }
+            30% { opacity: 0.5; }
+            100% { opacity: 0; transform: scale(1.03); }
+        }
+
+        .scan-flash {
+            position: fixed;
+            inset: 12px;
+            border: 2px solid var(--primary);
+            border-radius: 16px;
+            box-shadow: inset 0 0 60px rgba(var(--primary-rgb), 0.35);
+            pointer-events: none;
+            z-index: 45;
+            opacity: 0;
+        }
+
+        .scan-flash.trigger {
+            animation: diagnosticPulse 1.1s ease-out forwards;
+        }
+
+        /* Custom Scrollbar for Terminal */
+        .terminal-scroll::-webkit-scrollbar {
+            width: 5px;
+        }
+        .terminal-scroll::-webkit-scrollbar-thumb {
+            background: rgba(var(--primary-rgb), 0.4);
+            border-radius: 4px;
+        }
+
+/* ==========================================================================
+   5. APP SHELL (mirrors the original body layout on the React root node)
+   ========================================================================== */
+#root {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 0.75rem;
+    padding: 0.5rem;
+    min-height: 100vh;
+}
+
+@media (min-width: 640px) {
+    #root { gap: 1rem; padding: 1rem; }
+}
+
+@media (min-width: 1024px) {
+    #root { padding: 1.25rem; }
+}

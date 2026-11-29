@@ -1,0 +1,43 @@
+import { useEffect } from 'react';
+import { Background } from './components/Background';
+import { CommandConsole } from './components/CommandConsole';
+import { CoreStage } from './components/CoreStage';
+import { HardwarePanel } from './components/HardwarePanel';
+import { Header } from './components/Header';
+import { SonarPanel } from './components/SonarPanel';
+import { SubsystemMatrix } from './components/SubsystemMatrix';
+import { startFrameLoop } from './lib/frameLoop';
+import { bootSequence } from './lib/jarvis';
+import { syncThemeColors } from './lib/runtime';
+import { startTelemetry } from './lib/telemetry';
+
+export default function App() {
+  useEffect(() => {
+    document.body.setAttribute('data-theme', 'mark7');
+    syncThemeColors();
+    startFrameLoop();
+    const stopTelemetry = startTelemetry();
+    bootSequence();
+    return stopTelemetry;
+  }, []);
+
+  return (
+    <>
+      <Background />
+      <Header />
+      <main className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 flex-1 items-stretch">
+        <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+          <HardwarePanel />
+        </section>
+        <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+          <CoreStage />
+        </section>
+        <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+          <SubsystemMatrix />
+          <SonarPanel />
+        </section>
+      </main>
+      <CommandConsole />
+    </>
+  );
+}
