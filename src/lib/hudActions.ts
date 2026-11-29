@@ -52,17 +52,11 @@ export function triggerScanEffect(): void {
   setHudState((prev) => ({ scanToken: prev.scanToken + 1 }));
 }
 
-export function refreshRadarContacts(): void {
-  runtime.radarContacts.forEach((contact) => {
-    contact.angle = (contact.angle + 1.1) % (Math.PI * 2);
-    contact.dist = 0.25 + Math.random() * 0.6;
-  });
-}
+/** Radar blips are real (providers, agents, running tasks), so a scan never invents or moves them. */
+export function refreshRadarContacts(): void {}
 
 export function contactSummary(): string {
-  return runtime.radarContacts
-    .map((c) => `${c.label} @ ${Math.round(c.dist * 100)}% range bearing ${Math.round((c.angle * 180) / Math.PI)}°`)
-    .join('; ');
+  return runtime.radarContacts.length ? runtime.radarContacts.map((c) => c.label).join('; ') : 'no live contacts yet';
 }
 
 const ALERT_TEXT: Record<AlertLevel, string> = {

@@ -36,11 +36,8 @@ export const runtime = {
     secondary: '#0088ff',
     accent: '#ffaa00',
   } as HudColors,
-  radarContacts: [
-    { angle: 0.8, dist: 0.45, label: 'UAV-01' },
-    { angle: 2.6, dist: 0.72, label: 'SAT-LINK' },
-    { angle: 4.7, dist: 0.34, label: 'DRONE-X' },
-  ] as RadarContact[],
+  /** Filled by the gateway radar with real providers, agents and running tasks. */
+  radarContacts: [] as RadarContact[],
   /** Extra sweep speed after a tactical scan, decays each frame. */
   sweepBoost: 0,
   particles: Array.from({ length: 44 }, (): CoreParticle => ({

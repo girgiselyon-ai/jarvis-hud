@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { renderRadar, type RadarBlip } from '../lib/renderers';
 import { authHeaders } from '../lib/projects';
+import { runtime } from '../lib/runtime';
 
 const ago = (iso?: string | null) => {
   if (!iso) return 'never';
@@ -31,11 +32,12 @@ export function SonarPanel(_props: { showTerminal?: boolean }) {
         const agents: any[] = (t.agents ?? []).filter((a: any) => a.status === 'approved');
         const live: any[] = (t.tasks ?? []).filter((x: any) => ['queued', 'running'].includes(x.status));
         const b: RadarBlip[] = [
-          ...provs.filter((p) => p.policy.enabled).map((_p, i, a) => ({ angle: (i / a.length) * Math.PI * 2, dist: 0.42 })),
-          ...agents.map((_a, i, a) => ({ angle: (i / Math.max(1, a.length)) * Math.PI * 2 + 0.5, dist: 0.68 })),
-          ...live.map((_x, i, a) => ({ angle: (i / Math.max(1, a.length)) * Math.PI * 2 + 1.1, dist: 0.9, hot: true })),
+          ...provs.filter((p) => p.policy.enabled).map((p, i, a) => ({ angle: (i / a.length) * Math.PI * 2, dist: 0.42, label: `provider ${p.name} (${String(p.state).replace(/_/g, ' ')})` })),
+          ...agents.map((ag, i, a) => ({ angle: (i / Math.max(1, a.length)) * Math.PI * 2 + 0.5, dist: 0.68, label: `agent ${ag.name}` })),
+          ...live.map((x, i, a) => ({ angle: (i / Math.max(1, a.length)) * Math.PI * 2 + 1.1, dist: 0.9, hot: true, label: `running task: ${String(x.goal).slice(0, 40)}` })),
         ];
         blips.current = b;
+        runtime.radarContacts = b.map((x) => ({ angle: x.angle, dist: x.dist, label: x.label ?? '' }));
         let lastErr: { at: string; who: string } | null = null;
         for (const p of provs) {
           const e = p.health?.lastError;

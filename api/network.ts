@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
+import { badRegistryUrl, normalizeLadder, slug } from './_lib/brain.js';
+import { checkUrl } from './_lib/research.js';
 
 type Doc = Record<string, any>;
 
@@ -70,7 +72,7 @@ async function audit(db: any, type: string, target: string, detail = ''): Promis
   if (old.length) await col.deleteMany({ _id: { $in: old.map((d: any) => d._id) } });
 }
 
-async function verifyKey(provider: string, secret: string): Promise<'verified' | 'failed' | 'unverified'> {
+async function verifyKey(provider: string, secret: string, reg?: Doc | null): Promise<'verified' | 'failed' | 'unverified'> {
   const get = async (url: string, headers: Record<string, string>): Promise<'verified' | 'failed'> => {
     try {
       const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
@@ -85,7 +87,7 @@ async function verifyKey(provider: string, secret: string): Promise<'verified' |
     case 'openrouter': return get('https://openrouter.ai/api/v1/auth/key', { Authorization: `Bearer ${secret}` });
     case 'anthropic': return get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
     case 'gemini': return get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret });
-    default: return 'unverified';
+    default: return reg ? get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) : 'unverified';
   }
 }
 
@@ -112,12 +114,15 @@ async function overview(db: any): Promise<Doc> {
       fail24h: recent.filter((a) => badT.includes(a.type)).length,
     };
   };
-  const providers = PROVIDERS.map((p) => {
+  const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
+  const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
+  const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
+  const providers = all.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
     delete (pol as Doc)._id;
     return {
-      id: p.id, name: p.name, category: p.category, docs: p.docs,
+      id: p.id, name: p.name, category: p.category, docs: p.docs, registry: p.registry, baseUrl: p.baseUrl, model: p.model,
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
       policy: pol,
       health: healthOf(p.id),
@@ -132,7 +137,8 @@ async function overview(db: any): Promise<Doc> {
   delete (global as Doc)._id;
   return {
     masterKey: { configured: !!masterKey() },
-    brain: ['openai', 'gemini'].includes(brainDoc?.brain) ? brainDoc!.brain : 'groq',
+    brain: ['openai', 'gemini'].includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
+    ladder: normalizeLadder(ladderDoc?.order, all.map((x) => x.id)),
     global,
     spend,
     providers,
@@ -172,7 +178,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       await audit(db, 'settings_saved', String(b.scope ?? 'settings').slice(0, 20), String(b.detail ?? ''));
     } else if (action === 'set_brain') {
       const brain = String(b.brain ?? '');
-      if (!['groq', 'openai', 'gemini'].includes(brain)) {
+      const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
+      if (!['groq', 'openai', 'gemini', ...regIds].includes(brain)) {
         res.status(400).json({ error: 'unknown brain' });
         return;
       }
@@ -197,7 +204,38 @@ export default async function handler(req: any, res: any): Promise<void> {
       };
       await policies.updateOne({ _id: 'global' }, { $set: patch }, { upsert: true });
       await audit(db, 'network_policy_updated', 'global', JSON.stringify(patch).slice(0, 140));
-    } else if (IDS.includes(provider)) {
+    } else if (action === 'registry_add') {
+      const name = String(b.name ?? '').trim().slice(0, 30);
+      const baseUrl = String(b.baseUrl ?? '').trim().replace(/\/+$/, '');
+      const model = String(b.model ?? '').trim().slice(0, 80);
+      const id = 'x-' + slug(name);
+      const count = await db.collection('net_registry').countDocuments({});
+      const bad = name.length < 2 || !slug(name) ? 'name too short' : !model ? 'model required' : badRegistryUrl(baseUrl) ?? (await checkUrl(baseUrl)) ?? (count >= 5 ? 'registry full (5)' : IDS.includes(id) || (await db.collection('net_registry').findOne({ _id: id })) ? 'name already used' : null);
+      if (bad) {
+        res.status(400).json({ error: `Cannot add provider: ${bad}` });
+        return;
+      }
+      await db.collection('net_registry').insertOne({ _id: id, name, baseUrl, model, createdAt: new Date().toISOString() });
+      await policies.updateOne({ _id: id }, { $set: { ...PROVIDER_DEFAULT, allowedModels: [model] } }, { upsert: true });
+      await audit(db, 'registry_added', id, `${name} ${new URL(baseUrl).host}`);
+    } else if (action === 'registry_remove') {
+      const id = String(b.provider ?? '');
+      if (!(await db.collection('net_registry').findOne({ _id: id }))) {
+        res.status(400).json({ error: 'not a registry provider' });
+        return;
+      }
+      await db.collection('net_registry').deleteOne({ _id: id });
+      await creds.deleteOne({ _id: id });
+      await policies.deleteOne({ _id: id });
+      const ld: Doc | null = await policies.findOne({ _id: 'ladder' });
+      if (ld) await policies.updateOne({ _id: 'ladder' }, { $set: { order: (ld.order ?? []).filter((x: string) => x !== id) } });
+      await audit(db, 'registry_removed', id);
+    } else if (action === 'ladder_save') {
+      const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
+      const order = normalizeLadder(b.order, [...IDS.filter((x) => ['openai', 'gemini'].includes(x)), ...regIds]);
+      await policies.updateOne({ _id: 'ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
+      await audit(db, 'ladder_saved', 'ladder', order.join(' > ') || 'empty');
+    } else if (IDS.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
       if (action === 'set_provider') {
         const patch: Doc = {
           enabled: b.enabled === true,
@@ -254,7 +292,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         let status: 'verified' | 'failed' | 'unverified' = 'failed';
         try {
-          status = await verifyKey(provider, open(provider, rec, key));
+          status = await verifyKey(provider, open(provider, rec, key), await db.collection('net_registry').findOne({ _id: provider }));
         } catch {
           status = 'failed';
         }

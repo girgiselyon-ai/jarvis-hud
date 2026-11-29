@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 type Doc = Record<string, any>;
 
 export const BRAINS = ['groq', 'openai', 'gemini'] as const;
-export type BrainId = (typeof BRAINS)[number];
+export type BrainId = string;
 
 const EXTERNAL: Record<string, { url: string; model: string; label: string }> = {
   openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini', label: 'OpenAI' },
@@ -36,24 +36,61 @@ export async function brainAudit(db: any, type: string, target: string, detail =
   }
 }
 
+export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
+
+/** Pure: keep only known, non-groq, unique ids, in order, at most 5. */
+export function normalizeLadder(order: unknown, known: string[]): string[] {
+  const out: string[] = [];
+  for (const x of Array.isArray(order) ? order : []) {
+    const id = String(x);
+    if (id !== 'groq' && known.includes(id) && !out.includes(id)) out.push(id);
+    if (out.length >= 5) break;
+  }
+  return out;
+}
+
+/** Pure: the base URL of an OpenAI-compatible provider must be plain https without credentials or odd ports. */
+export function badRegistryUrl(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return 'not a valid URL';
+  }
+  if (u.protocol !== 'https:') return 'https only';
+  if (u.username || u.password) return 'URL carries credentials';
+  if (u.port && u.port !== '443') return 'unusual port';
+  if (u.search || u.hash) return 'no query or fragment';
+  return null;
+}
+
+type Def = { url: string; model: string; label: string };
+async function defOf(db: any, id: string): Promise<Def | null> {
+  if (EXTERNAL[id]) return EXTERNAL[id];
+  const r: Doc | null = await db.collection('net_registry').findOne({ _id: id });
+  return r ? { url: String(r.baseUrl).replace(/\/+$/, '') + '/chat/completions', model: String(r.model), label: String(r.name) } : null;
+}
+
+export async function ladderFor(db: any, primary: string): Promise<string[]> {
+  const doc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
+  return (Array.isArray(doc?.order) ? doc!.order : []).filter((x: string) => x !== primary && x !== 'groq');
+}
+
 /**
- * The server decides the brain for every chat from the stored selection.
- * Anything that stops the selected provider from running (kill switch, network
- * off, missing/failed key, disabled) is an explicit, logged fallback to Groq.
+ * Build a plan for one provider. Anything that stops it from running (kill switch, network off,
+ * missing or failed key, disabled) is an explicit, logged fallback.
  */
-export async function planBrain(db: any): Promise<BrainPlan> {
-  if (!db) return { kind: 'groq', brain: 'groq' };
-  const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
-  const brain = (BRAINS as readonly string[]).includes(sel?.brain) ? (sel!.brain as BrainId) : 'groq';
+export async function planFor(db: any, brain: string, asLadder = false): Promise<BrainPlan> {
   if (brain === 'groq') return { kind: 'groq', brain };
-  const ext = EXTERNAL[brain];
+  const ext = await defOf(db, brain);
+  if (!ext) return { kind: 'groq', brain, fallback: 'provider not found; used Groq' };
   const [gl, pol, cred] = await Promise.all([
     db.collection('net_policy').findOne({ _id: 'global' }),
     db.collection('net_policy').findOne({ _id: brain }),
     db.collection('net_credentials').findOne({ _id: brain }),
   ]);
   const fb = async (why: string): Promise<BrainPlan> => {
-    await brainAudit(db, 'brain_fallback', brain, why);
+    await brainAudit(db, asLadder ? 'ladder_skip' : 'brain_fallback', brain, why);
     return { kind: 'groq', brain, fallback: `${ext.label} unavailable (${why}); used Groq` };
   };
   if (gl?.killSwitch?.active) return fb('kill switch active');
@@ -72,4 +109,13 @@ export async function planBrain(db: any): Promise<BrainPlan> {
   }
   const model = Array.isArray(pol.allowedModels) && pol.allowedModels[0] ? String(pol.allowedModels[0]) : ext.model;
   return { kind: 'real', brain, label: ext.label, url: ext.url, model, secret };
+}
+
+/** The server decides the brain for every chat from the stored selection. */
+export async function planBrain(db: any): Promise<BrainPlan> {
+  if (!db) return { kind: 'groq', brain: 'groq' };
+  const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
+  const id = String(sel?.brain ?? 'groq');
+  const ok = (BRAINS as readonly string[]).includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
+  return planFor(db, ok ? id : 'groq');
 }

@@ -13,6 +13,7 @@ import { ProvidersCard } from './components/ProvidersCard';
 import { Header } from './components/Header';
 import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
+import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
@@ -91,6 +92,7 @@ function Shell() {
           CENTER ? (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+                <SonarPanel />
                 <HomeActivity />
                 <HomeTasks />
               </section>
@@ -98,7 +100,6 @@ function Shell() {
                 <CosmosChart big />
               </section>
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-                <SonarPanel showTerminal={false} />
                 <HomeChat />
                 <ProvidersCard />
               </section>
@@ -106,6 +107,7 @@ function Shell() {
           ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
+              <SonarPanel />
               <CosmosChart />
               <HomeActivity />
               <HomeTasks />
@@ -114,7 +116,6 @@ function Shell() {
               <CoreStage />
             </section>
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <SonarPanel showTerminal={false} />
               <HomeChat />
               <ProvidersCard />
             </section>
@@ -136,7 +137,12 @@ function Shell() {
             <RegistryPanel />
           </div>
         )}
-        {tab === 'providers' && <NetworkPanel />}
+        {tab === 'providers' && (
+          <>
+            <NetworkPanel />
+            <LadderPanel />
+          </>
+        )}
         {tab === 'activity' && <ActivityPanel />}
         {tab === 'settings' && <SettingsPanel />}
       </main>

@@ -1,6 +1,6 @@
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
-import { brainAudit, planBrain, type BrainPlan } from './_lib/brain.js';
+import { brainAudit, ladderFor, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
  * /api/chat serverless function, so it must not pull the browser SDK in.
@@ -508,26 +508,42 @@ export default async function handler(req: any, res: any): Promise<void> {
     });
   try {
     let response: Response | null = null;
-    if (plan.kind === 'real') {
+    // Model ladder: the selected provider first, then the saved ladder in order, then Groq. Every miss is logged and shown.
+    const cands: Array<Extract<BrainPlan, { kind: 'real' }>> = plan.kind === 'real' ? [plan] : [];
+    const notes: string[] = plan.kind === 'groq' && plan.fallback ? [plan.fallback.replace(/; used Groq$/, '')] : [];
+    if (plan.brain !== 'groq' && plan.kind !== 'mock' && dbRef) {
       try {
-        response = await callExternal(plan);
+        for (const id of await ladderFor(dbRef, plan.brain)) {
+          const lp = await planFor(dbRef, id, true);
+          if (lp.kind === 'real') cands.push(lp);
+        }
       } catch {
-        response = null;
-      }
-      if (response && response.ok) {
-        route.provider = plan.brain;
-        route.requested = plan.brain;
-        route.resolved = 'standard';
-        route.model = `${plan.brain}/${plan.model}`;
-        route.reason = 'real provider selected';
-        route.classified = false;
-      } else {
-        const why = `${plan.label} call failed (${response ? response.status : 'network'})`;
-        await brainAudit(dbRef, 'brain_fallback', plan.brain, why);
-        route.fallback = `${why}; used Groq`;
-        response = null;
+        /* ladder is optional */
       }
     }
+    for (const c of cands) {
+      let r: Response | null = null;
+      try {
+        r = await callExternal(c);
+      } catch {
+        r = null;
+      }
+      if (r && r.ok) {
+        response = r;
+        route.provider = c.brain;
+        route.requested = plan.brain;
+        route.resolved = 'standard';
+        route.model = `${c.brain}/${c.model}`;
+        route.reason = c.brain === plan.brain ? 'real provider selected' : `ladder fallback to ${c.label}`;
+        route.classified = false;
+        if (notes.length) route.fallback = `${notes.join('; ')}; used ${c.label}`;
+        break;
+      }
+      const why = `${c.label} call failed (${r ? r.status : 'network'})`;
+      await brainAudit(dbRef, 'brain_fallback', c.brain, why);
+      notes.push(why);
+    }
+    if (!response && notes.length) route.fallback = `${notes.join('; ')}; used Groq`;
     if (!response) response = await callGroq(route.model, route.resolved === 'deep_thinking');
     if (plan.kind !== 'real' || route.fallback) {
     if (!response.ok && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
