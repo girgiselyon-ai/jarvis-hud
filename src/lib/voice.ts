@@ -19,7 +19,20 @@ function pickMimeType(): string {
   return '';
 }
 
+let analyser: AnalyserNode | null = null;
+/** Live mic bars (0-1) for the HUD waveform; empty when not recording. Local only, nothing is sent. */
+export function micBars(n = 24): number[] {
+  if (!analyser) return [];
+  const d = new Uint8Array(analyser.frequencyBinCount);
+  analyser.getByteFrequencyData(d);
+  const step = Math.max(1, Math.floor(d.length / n));
+  return Array.from({ length: n }, (_, i) => d[i * step] / 255);
+}
+
 function releaseStream(): void {
+  try { void context?.close(); } catch { /* ignore */ }
+  context = null;
+  analyser = null;
   stream?.getTracks().forEach((track) => track.stop());
   stream = null;
 }
@@ -31,6 +44,12 @@ export function isRecording(): boolean {
 /** Opens the microphone and starts recording one turn. */
 export async function startRecording(): Promise<void> {
   stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  try {
+    context = new AudioContext();
+    analyser = context.createAnalyser();
+    analyser.fftSize = 128;
+    context.createMediaStreamSource(stream).connect(analyser);
+  } catch { analyser = null; }
   chunks = [];
   const mimeType = pickMimeType();
   const instance = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);

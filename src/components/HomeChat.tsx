@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { executeCommand, toggleMicrophone } from '../lib/jarvis';
+import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
 
@@ -10,6 +11,23 @@ const LEVEL_CLASS: Record<string, string> = {
   alert: 'text-[#ff2a55] font-bold',
   jarvis: 'text-white font-semibold',
 };
+
+function Wave({ on }: { on: boolean }) {
+  const [bars, setBars] = useState<number[]>([]);
+  useEffect(() => {
+    if (!on) { setBars([]); return; }
+    const t = setInterval(() => setBars(micBars()), 70);
+    return () => clearInterval(t);
+  }, [on]);
+  if (!on) return null;
+  return (
+    <div aria-label="live microphone level" className="flex items-end gap-[2px] h-7 px-1">
+      {(bars.length ? bars : Array(24).fill(0)).map((b, i) => (
+        <span key={i} className="flex-1 rounded-sm bg-[var(--primary)]" style={{ height: `${Math.max(6, b * 100)}%`, opacity: 0.4 + b * 0.6 }} />
+      ))}
+    </div>
+  );
+}
 
 export function HomeChat() {
   const state = useHud();
@@ -34,6 +52,7 @@ export function HomeChat() {
           </div>
         ))}
       </div>
+      <Wave on={micOn} />
       <form
         onSubmit={(ev) => {
           ev.preventDefault();
