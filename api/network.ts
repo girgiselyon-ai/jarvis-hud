@@ -124,6 +124,9 @@ async function overview(db: any): Promise<Doc> {
       state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
+  const day = new Date().toISOString().slice(0, 10);
+  const budgetRows: Doc[] = await db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month: day.slice(0, 7) }).toArray();
+  const spend = { day: budgetRows.filter((r) => r.day === day).reduce((a, r) => a + (r.usd ?? 0), 0), month: budgetRows.reduce((a, r) => a + (r.usd ?? 0), 0) };
   const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
   delete (global as Doc)._id;
@@ -131,6 +134,7 @@ async function overview(db: any): Promise<Doc> {
     masterKey: { configured: !!masterKey() },
     brain: ['openai', 'gemini'].includes(brainDoc?.brain) ? brainDoc!.brain : 'groq',
     global,
+    spend,
     providers,
     audit: auditRows.slice(0, 40).map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
   };

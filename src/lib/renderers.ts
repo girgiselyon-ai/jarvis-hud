@@ -193,7 +193,8 @@ export function renderArcCore(canvas: HTMLCanvasElement, timeMs: number): number
 }
 
 /** CANVAS 2: mini tactical radar sweep. */
-export function renderRadar(canvas: HTMLCanvasElement, timeMs: number, radarActive: boolean): void {
+export interface RadarBlip { angle: number; dist: number; hot?: boolean }
+export function renderRadar(canvas: HTMLCanvasElement, timeMs: number, radarActive: boolean, blips?: RadarBlip[]): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   const { width, height, dpr } = resizeCanvasToDisplaySize(canvas);
@@ -248,7 +249,7 @@ export function renderRadar(canvas: HTMLCanvasElement, timeMs: number, radarActi
   ctx.stroke();
   ctx.restore();
 
-  runtime.radarContacts.forEach((contact) => {
+  (blips ?? runtime.radarContacts).forEach((contact) => {
     const bx = cx + Math.cos(contact.angle) * (r * contact.dist);
     const by = cy + Math.sin(contact.angle) * (r * contact.dist);
     const diff = Math.abs(((sweepAngle - contact.angle + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
