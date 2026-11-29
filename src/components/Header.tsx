@@ -1,8 +1,14 @@
+import { useEffect, useState } from 'react';
 import { useActivity } from '../lib/activity';
 import { useHud } from '../lib/store';
 
 export function Header() {
   const hud = useHud();
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(t);
+  }, []);
   const act = useActivity();
   const label = act.thinking ? 'THINKING' : hud.coreState === 'SPEAKING' ? 'SPEAKING' : hud.coreState === 'LISTENING' ? 'LISTENING' : 'READY';
   return (
@@ -13,8 +19,8 @@ export function Header() {
         <span className="font-mono-tech text-[10px] tracking-widest px-2 py-0.5 rounded-full border border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)]">{label}</span>
       </div>
       <div className="text-right font-mono-tech">
-        <div className="text-sm font-bold text-[var(--primary)] leading-tight">{hud.clock}</div>
-        <div className="text-[10px] text-[var(--text-dim)] tracking-widest uppercase">{hud.dateLabel}</div>
+        <div className="text-sm font-bold text-[var(--primary)] leading-tight">{now.toTimeString().slice(0, 8)}</div>
+        <div className="text-[10px] text-[var(--text-dim)] tracking-widest uppercase">{now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}</div>
       </div>
     </header>
   );
