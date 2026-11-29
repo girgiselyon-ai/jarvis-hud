@@ -1,4 +1,4 @@
-import { SYSTEM_INSTRUCTION, TEXT_MODEL, functionDeclarations } from '../src/lib/tools';
+import { SYSTEM_INSTRUCTION, TEXT_MODEL, functionDeclarations } from './_tools';
 
 /**
  * Text-console proxy: the browser sends the turn history, the server calls
