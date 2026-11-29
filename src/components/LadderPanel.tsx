@@ -5,7 +5,7 @@ interface Prov { id: string; name: string; category: string; registry?: boolean;
 
 const input = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
-const ELIGIBLE = (p: Prov) => p.id === 'openai' || p.id === 'gemini' || p.registry;
+const ELIGIBLE = (p: Prov) => p.id !== 'groq';
 
 export function LadderPanel() {
   const [provs, setProvs] = useState<Prov[]>([]);

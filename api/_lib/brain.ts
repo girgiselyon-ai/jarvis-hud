@@ -2,12 +2,17 @@ import crypto from 'node:crypto';
 
 type Doc = Record<string, any>;
 
-export const BRAINS = ['groq', 'openai', 'gemini'] as const;
+export const BRAINS = ['groq', 'openai', 'gemini', 'openrouter', 'anthropic', 'manus'] as const;
 export type BrainId = string;
 
 const EXTERNAL: Record<string, { url: string; model: string; label: string }> = {
   openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini', label: 'OpenAI' },
   gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.0-flash', label: 'Gemini' },
+  openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini', label: 'OpenRouter' },
+  // Anthropic's OpenAI-compatible endpoint (their compatibility layer, beta). Not tested with a real key yet.
+  anthropic: { url: 'https://api.anthropic.com/v1/chat/completions', model: 'claude-3-5-haiku-latest', label: 'Anthropic Claude' },
+  // Manus is an agent service, not a chat model: it can be selected in MOCK mode only.
+  manus: { url: '', model: 'manus', label: 'Manus' },
 };
 
 export type BrainPlan =
@@ -38,13 +43,13 @@ export async function brainAudit(db: any, type: string, target: string, detail =
 
 export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
 
-/** Pure: keep only known, non-groq, unique ids, in order, at most 5. */
+/** Pure: keep only known, non-groq, unique ids, in order, at most 10. */
 export function normalizeLadder(order: unknown, known: string[]): string[] {
   const out: string[] = [];
   for (const x of Array.isArray(order) ? order : []) {
     const id = String(x);
     if (id !== 'groq' && known.includes(id) && !out.includes(id)) out.push(id);
-    if (out.length >= 5) break;
+    if (out.length >= 10) break;
   }
   return out;
 }
@@ -95,6 +100,7 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
   };
   if (gl?.killSwitch?.active) return fb('kill switch active');
   if (pol?.mode === 'mock') return { kind: 'mock', brain, label: ext.label };
+  if (brain === 'manus') return fb('Manus is an agent service, not a chat model');
   if (gl?.networkEnabled !== true) return fb('network disabled');
   if (!pol?.enabled) return fb('provider disabled');
   if (!cred) return fb('no key');

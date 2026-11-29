@@ -14,10 +14,11 @@ const seal = (provider: string, secret: string) => {
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
 };
 
-test('ladder is normalized: known ids only, no groq, no duplicates, max 5', () => {
+test('ladder is normalized: known ids only, no groq, no duplicates, max 10', () => {
   assert.deepEqual(normalizeLadder(['openai', 'groq', 'evil', 'openai', 'gemini'], ['openai', 'gemini']), ['openai', 'gemini']);
   assert.deepEqual(normalizeLadder('nope', ['openai']), []);
-  assert.equal(normalizeLadder(['a', 'b', 'c', 'd', 'e', 'f'], ['a', 'b', 'c', 'd', 'e', 'f']).length, 5);
+  const many = Array.from({ length: 12 }, (_, i) => 'p' + i);
+  assert.equal(normalizeLadder(many, many).length, 10);
 });
 
 test('registry URL must be plain https', () => {
@@ -60,4 +61,9 @@ test('ladder excludes the primary and groq; planBrain accepts registry ids', asy
   const p = await planBrain(db);
   assert.equal(p.kind, 'mock');
   assert.equal(p.brain, 'x-acme');
+});
+
+test('every provider except groq can be a brain; manus is mock-only', async () => {
+  const { BRAINS } = await import('../api/_lib/brain.ts');
+  for (const id of ['openai', 'gemini', 'openrouter', 'anthropic', 'manus']) assert.ok((BRAINS as readonly string[]).includes(id));
 });

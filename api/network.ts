@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { badRegistryUrl, normalizeLadder, slug } from './_lib/brain.js';
+import { BRAINS, badRegistryUrl, normalizeLadder, slug } from './_lib/brain.js';
 import { checkUrl } from './_lib/research.js';
 
 type Doc = Record<string, any>;
@@ -137,7 +137,7 @@ async function overview(db: any): Promise<Doc> {
   delete (global as Doc)._id;
   return {
     masterKey: { configured: !!masterKey() },
-    brain: ['openai', 'gemini'].includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
+    brain: (BRAINS as readonly string[]).includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
     ladder: normalizeLadder(ladderDoc?.order, all.map((x) => x.id)),
     global,
     spend,
@@ -179,7 +179,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     } else if (action === 'set_brain') {
       const brain = String(b.brain ?? '');
       const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
-      if (!['groq', 'openai', 'gemini', ...regIds].includes(brain)) {
+      if (![...BRAINS, ...regIds].includes(brain as any)) {
         res.status(400).json({ error: 'unknown brain' });
         return;
       }
@@ -232,7 +232,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       await audit(db, 'registry_removed', id);
     } else if (action === 'ladder_save') {
       const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
-      const order = normalizeLadder(b.order, [...IDS.filter((x) => ['openai', 'gemini'].includes(x)), ...regIds]);
+      const order = normalizeLadder(b.order, [...IDS.filter((x) => x !== 'groq'), ...regIds]);
       await policies.updateOne({ _id: 'ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
       await audit(db, 'ladder_saved', 'ladder', order.join(' > ') || 'empty');
     } else if (IDS.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {

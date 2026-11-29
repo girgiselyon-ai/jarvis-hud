@@ -27,6 +27,7 @@ export function SettingsPanel() {
   const [note, setNote] = useState('');
   const [brain, setBrainState] = useState('groq');
   const [brainInfo, setBrainInfo] = useState<Record<string, string>>({});
+  const [brainList, setBrainList] = useState<Array<{ id: string; name: string }>>([]);
   const loadBrain = useCallback(async (body?: Record<string, unknown>) => {
     try {
       const r = await fetch('/api/network', {
@@ -35,9 +36,10 @@ export function SettingsPanel() {
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
       if (!r.ok) return;
-      const j = (await r.json()) as { brain: string; providers: Array<{ id: string; state: string }> };
+      const j = (await r.json()) as { brain: string; providers: Array<{ id: string; name: string; state: string }> };
       setBrainState(j.brain);
       setBrainInfo(Object.fromEntries(j.providers.map((p) => [p.id, p.state])));
+      setBrainList(j.providers.filter((p) => p.id !== 'groq').map((p) => ({ id: p.id, name: p.name })));
     } catch {
       /* keep last known */
     }
@@ -96,8 +98,11 @@ export function SettingsPanel() {
           className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
         >
           <option value="groq">Groq (real)</option>
-          <option value="openai">OpenAI{brainInfo.openai?.startsWith('mock') ? ' (MOCK)' : ''}</option>
-          <option value="gemini">Gemini{brainInfo.gemini?.startsWith('mock') ? ' (MOCK)' : ''}</option>
+          {brainList.map((p) => {
+            const st = brainInfo[p.id] ?? '';
+            const tag = st.startsWith('mock') ? ' (MOCK)' : st === 'ready' ? ' (live)' : st === 'no_credential' ? ' (no key)' : st === 'disabled' ? ' (off)' : '';
+            return <option key={p.id} value={p.id}>{p.name}{tag}</option>;
+          })}
         </select>
       </label>
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
