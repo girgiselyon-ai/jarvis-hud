@@ -31,11 +31,11 @@ function paintNebula(w: number, h: number, [r, g, b]: [number, number, number]):
   const x = n.getContext('2d')!;
   x.fillStyle = '#02030a'; x.fillRect(0, 0, n.width, n.height);
   const blobs: Array<[number, number, number, [number, number, number], number]> = [
-    [0.5, 0.5, 0.55, [r, g, b], 0.2],
-    [0.18, 0.28, 0.5, [b, r, g], 0.2],
-    [0.82, 0.72, 0.55, [g, b, r], 0.17],
-    [0.7, 0.18, 0.35, [r, g, b], 0.12],
-    [0.3, 0.85, 0.4, [b, r, g], 0.12],
+    [0.5, 0.5, 0.55, [r, g, b], 0.34],
+    [0.18, 0.28, 0.5, [b, r, g], 0.3],
+    [0.82, 0.72, 0.55, [g, b, r], 0.26],
+    [0.7, 0.18, 0.35, [r, g, b], 0.2],
+    [0.3, 0.85, 0.4, [b, r, g], 0.2],
   ];
   for (const [fx, fy, fr, [cr, cg, cb], al] of blobs) {
     const rad = fr * Math.max(n.width, n.height);
@@ -142,7 +142,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       g.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
       const isFull = fullRef.current;
-      const RX = isFull ? Math.min(w * 0.36, R * 1.9) : R * 1.15, RY = isFull ? R * 0.82 : R * 0.78;
+      const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.82 : R * 0.78;
       const rgb = themeRgb();
       const tc = `${rgb[0]},${rgb[1]},${rgb[2]}`;
       if (isFull) {
