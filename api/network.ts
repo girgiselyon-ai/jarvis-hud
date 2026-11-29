@@ -107,10 +107,12 @@ async function overview(db: any): Promise<Doc> {
       state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
+  const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
   delete (global as Doc)._id;
   return {
     masterKey: { configured: !!masterKey() },
+    brain: ['openai', 'gemini'].includes(brainDoc?.brain) ? brainDoc!.brain : 'groq',
     global,
     providers,
     audit: auditRows.map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
@@ -145,6 +147,22 @@ export default async function handler(req: any, res: any): Promise<void> {
       const reason = String(b.reason ?? '').slice(0, 120);
       await policies.updateOne({ _id: 'global' }, { $set: { killSwitch: { active, at: new Date().toISOString(), reason } } }, { upsert: true });
       await audit(db, active ? 'kill_switch_activated' : 'kill_switch_deactivated', 'global', reason);
+    } else if (action === 'set_brain') {
+      const brain = String(b.brain ?? '');
+      if (!['groq', 'openai', 'gemini'].includes(brain)) {
+        res.status(400).json({ error: 'unknown brain' });
+        return;
+      }
+      await policies.updateOne({ _id: 'brain' }, { $set: { brain, at: new Date().toISOString() } }, { upsert: true });
+      await audit(db, 'brain_changed', brain);
+      if (brain !== 'groq') {
+        const hasKey = !!(await creds.findOne({ _id: brain }));
+        const pol: Doc | null = await policies.findOne({ _id: brain });
+        if (!hasKey && !pol?.mode) {
+          await policies.updateOne({ _id: brain }, { $set: { mode: 'mock', enabled: true } }, { upsert: true });
+          await audit(db, 'provider_mode_mock', brain, 'no key yet, auto MOCK');
+        }
+      }
     } else if (action === 'set_global') {
       const patch: Doc = {
         networkEnabled: b.networkEnabled === true,
@@ -190,6 +208,11 @@ export default async function handler(req: any, res: any): Promise<void> {
         const now = new Date().toISOString();
         await creds.replaceOne({ _id: provider }, { _id: provider, ...seal(provider, secret, key), last4: secret.slice(-4), keyVersion: 'v1', status: 'unverified', createdAt: now, updatedAt: now }, { upsert: true });
         await audit(db, existed ? 'credential_replaced' : 'credential_added', provider, `ending ${secret.slice(-4)}`);
+        const prevPol: Doc | null = await policies.findOne({ _id: provider });
+        if (prevPol?.mode === 'mock') {
+          await policies.updateOne({ _id: provider }, { $set: { mode: 'real', enabled: true } });
+          await audit(db, 'provider_mode_real', provider, 'real key saved, MOCK off');
+        }
       } else if (action === 'remove_credential') {
         await creds.deleteOne({ _id: provider });
         await policies.updateOne({ _id: provider }, { $set: { enabled: false } }, { upsert: true });

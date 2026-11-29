@@ -1,4 +1,6 @@
 import { requireSession } from './_lib/session.js';
+import { getDb } from './_lib/db.js';
+import { brainAudit, planBrain, type BrainPlan } from './_lib/brain.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
  * /api/chat serverless function, so it must not pull the browser SDK in.
@@ -435,12 +437,18 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
-  const brain = String(req.body?.brain ?? 'groq');
-  if (brain === 'openai_mock' || brain === 'gemini_mock') {
-    const label = brain === 'openai_mock' ? 'OpenAI' : 'Gemini';
+  let plan: BrainPlan = { kind: 'groq', brain: 'groq' };
+  let dbRef: any = null;
+  try {
+    dbRef = await getDb();
+    plan = await planBrain(dbRef);
+  } catch {
+    plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
+  }
+  if (plan.kind === 'mock') {
     const q = String(req.body?.query ?? '').slice(0, 120);
-    const text = `[MOCK ${label}] Simulated reply, no real model was called. You said: "${q}". Real ${label} replies need a real API key.`;
-    const mockRoute = { requested: brain, resolved: 'standard', model: `MOCK/${label.toLowerCase()}`, reason: 'mock brain selected, no real model called, no spend', classified: false, mock: true };
+    const text = `[MOCK ${plan.label}] Simulated reply, no real model was called. You said: "${q}". Real ${plan.label} replies need a real API key.`;
+    const mockRoute = { requested: plan.brain, resolved: 'standard', model: `MOCK/${plan.label.toLowerCase()}`, reason: 'mock brain selected, no real model called, no spend', classified: false, mock: true };
     if (req.body?.stream === true) {
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
@@ -451,10 +459,12 @@ export default async function handler(req: any, res: any): Promise<void> {
     } else {
       res.status(200).json({ text, functionCalls: [], route: mockRoute });
     }
+    await brainAudit(dbRef, 'mock_reply', plan.brain, 'simulated, no spend');
     return;
   }
   const wantStream = req.body?.stream === true;
-  const route = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
+  const route: Route & { provider?: string } = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
+  if (plan.kind === 'groq' && plan.fallback) route.fallback = plan.fallback;
   const callGroq = (model: string, deep: boolean): Promise<Response> =>
     fetch(GROQ_URL, {
       method: 'POST',
@@ -473,13 +483,50 @@ export default async function handler(req: any, res: any): Promise<void> {
         ...(wantStream ? { stream: true } : {}),
       }),
     });
+  const callExternal = (p: Extract<BrainPlan, { kind: 'real' }>): Promise<Response> =>
+    fetch(p.url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.secret}` },
+      body: JSON.stringify({
+        model: p.model,
+        messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)],
+        tools: groqTools,
+        tool_choice: 'auto',
+        temperature: 0.6,
+        max_tokens: 1500,
+        ...(wantStream ? { stream: true } : {}),
+      }),
+    });
   try {
-    let response = await callGroq(route.model, route.resolved === 'deep_thinking');
+    let response: Response | null = null;
+    if (plan.kind === 'real') {
+      try {
+        response = await callExternal(plan);
+      } catch {
+        response = null;
+      }
+      if (response && response.ok) {
+        route.provider = plan.brain;
+        route.requested = plan.brain;
+        route.resolved = 'standard';
+        route.model = `${plan.brain}/${plan.model}`;
+        route.reason = 'real provider selected';
+        route.classified = false;
+      } else {
+        const why = `${plan.label} call failed (${response ? response.status : 'network'})`;
+        await brainAudit(dbRef, 'brain_fallback', plan.brain, why);
+        route.fallback = `${why}; used Groq`;
+        response = null;
+      }
+    }
+    if (!response) response = await callGroq(route.model, route.resolved === 'deep_thinking');
+    if (plan.kind !== 'real' || route.fallback) {
     if (!response.ok && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
       // Never silent: the trace records that the standard model was unavailable.
-      route.fallback = `${route.model} unavailable (${response.status}); used ${DEEP_MODEL}`;
+      route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}${route.model} unavailable (${response.status}); used ${DEEP_MODEL}`;
       route.model = DEEP_MODEL;
       response = await callGroq(DEEP_MODEL, false);
+    }
     }
     if (wantStream && response.ok && response.body) {
       res.status(200);

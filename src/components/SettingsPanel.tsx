@@ -1,12 +1,10 @@
-import { useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyImport,
   exportWorkspace,
   fetchHealth,
   getAutoTitle,
-  getBrain,
-  setBrain,
-  type Brain,
+  authHeaders,
   getCaptureMode,
   getIdleMinutes,
   getOpMode,
@@ -26,6 +24,28 @@ export function SettingsPanel() {
   const fileRef = useRef<HTMLInputElement>(null);
   const [health, setHealth] = useState<HealthReport | null | 'fail'>(null);
   const [note, setNote] = useState('');
+  const [brain, setBrainState] = useState('groq');
+  const [brainInfo, setBrainInfo] = useState<Record<string, string>>({});
+  const loadBrain = useCallback(async (body?: Record<string, unknown>) => {
+    try {
+      const r = await fetch('/api/network', {
+        method: body ? 'POST' : 'GET',
+        headers: { 'content-type': 'application/json', ...authHeaders() },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      if (!r.ok) return;
+      const j = (await r.json()) as { brain: string; providers: Array<{ id: string; state: string }> };
+      setBrainState(j.brain);
+      setBrainInfo(Object.fromEntries(j.providers.map((p) => [p.id, p.state])));
+    } catch {
+      /* keep last known */
+    }
+  }, []);
+  useEffect(() => {
+    void loadBrain();
+  }, [loadBrain]);
+  const brainState = brain === 'groq' ? 'real' : brainInfo[brain] ?? '';
+  const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
 
   return (
@@ -40,15 +60,15 @@ export function SettingsPanel() {
       </div>
 
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-        <span>Brain provider{getBrain() !== 'groq' && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}</span>
+        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brain !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> FALLS BACK TO GROQ</b>}</span>
         <select
-          value={getBrain()}
-          onChange={(e) => setBrain(e.target.value as Brain)}
+          value={brain}
+          onChange={(e) => void loadBrain({ action: 'set_brain', brain: e.target.value })}
           className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none"
         >
           <option value="groq">Groq (real)</option>
-          <option value="openai_mock">OpenAI (MOCK)</option>
-          <option value="gemini_mock">Gemini (MOCK)</option>
+          <option value="openai">OpenAI{brainInfo.openai?.startsWith('mock') ? ' (MOCK)' : ''}</option>
+          <option value="gemini">Gemini{brainInfo.gemini?.startsWith('mock') ? ' (MOCK)' : ''}</option>
         </select>
       </label>
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
