@@ -1,7 +1,9 @@
 import { BrainSelector } from './BrainSelector';
+import { useWake } from '../lib/wake';
 import { useHud } from '../lib/store';
 
 export function Header() {
+  const wake = useWake();
   const state = useHud();
 
   const badgeLabel =
@@ -50,6 +52,7 @@ export function Header() {
             >
               {badgeLabel}
             </span>
+            {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
           <p className="font-mono-tech text-[11px] text-[var(--text-dim)] tracking-wider">
             Elyon 936

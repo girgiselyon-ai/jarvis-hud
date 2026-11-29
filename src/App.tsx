@@ -27,6 +27,7 @@ import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
+import { savedWake, setWake } from './lib/wake';
 
 const TABS = [
   { id: 'home', label: 'HOME' },
@@ -58,6 +59,7 @@ function Shell() {
     startFrameLoop();
     const stopTelemetry = startTelemetry();
     bootSequence();
+    if (savedWake()) setWake(true, false);
     const onHash = () => setTab(readTab());
     window.addEventListener('hashchange', onHash);
     return () => {

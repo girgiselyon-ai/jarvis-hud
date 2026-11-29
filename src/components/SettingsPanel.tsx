@@ -16,6 +16,7 @@ import {
   type HealthReport,
   type ImportCounts,
 } from '../lib/projects';
+import { savedWake, setWake, useWake, wakeSupported } from '../lib/wake';
 
 const btn = 'px-3 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]';
 
@@ -47,18 +48,21 @@ export function SettingsPanel() {
   const [dIdle, setDIdle] = useState<number | null>(null);
   const [dTitle, setDTitle] = useState<boolean | null>(null);
   const [dBrain, setDBrain] = useState<string | null>(null);
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null;
+  const [dWake, setDWake] = useState<boolean | null>(null);
+  const wake = useWake();
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null;
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
     const changed: string[] = [];
     if (dIdle !== null) { setIdleMinutes(dIdle); changed.push(`idle=${dIdle}`); }
     if (dTitle !== null) { setAutoTitle(dTitle); changed.push(`autoTitle=${dTitle}`); }
+    if (dWake !== null) { setWake(dWake); changed.push(`wakeWord=${dWake}`); }
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null);
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
@@ -110,6 +114,14 @@ export function SettingsPanel() {
         <span>Auto-title conversations</span>
         <input type="checkbox" checked={titleV} onChange={(e) => setDTitle(e.target.checked === getAutoTitle() ? null : e.target.checked)} />
       </label>
+
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+          <span>Wake word "JARVIS" (this browser){wake.status === 'listening' && <b className="text-[var(--primary)]"> LISTENING</b>}{wake.status === 'denied' && <b className="text-[var(--alert)]"> MIC DENIED</b>}{!wakeSupported() && <b className="text-[var(--alert)]"> NOT SUPPORTED HERE</b>}</span>
+          <input type="checkbox" disabled={!wakeSupported()} checked={dWake ?? (wake.enabled || savedWake())} onChange={(e) => setDWake(e.target.checked === (wake.enabled || savedWake()) ? null : e.target.checked)} />
+        </label>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. While on, this browser's speech recognition listens for the wake word, and Chrome may send that audio to Google to transcribe it. It only runs while the HUD tab is open. Spoken words can start a chat or a recording, but risky actions still need a click on CONFIRM, never a spoken yes.</span>
+      </div>
 
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} onClick={async () => setNote((await exportWorkspace()) ? 'Export downloaded.' : 'Export failed.')}>EXPORT</button>
