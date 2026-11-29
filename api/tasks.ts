@@ -1,0 +1,32 @@
+import { getDb, resetDb } from './_lib/db.js';
+import { requireSession } from './_lib/session.js';
+import { control, createTask, listTasks, tick } from './_lib/tasks.js';
+
+export default async function handler(req: any, res: any): Promise<void> {
+  res.setHeader('Cache-Control', 'no-store');
+  if (!(await requireSession(req, res))) return;
+  try {
+    const db = await getDb();
+    if (!db) {
+      res.status(503).json({ error: 'Store not configured' });
+      return;
+    }
+    if (req.method === 'GET') {
+      res.status(200).json({ tasks: await listTasks(db) });
+      return;
+    }
+    if (req.method !== 'POST') {
+      res.status(405).json({ error: 'method not allowed' });
+      return;
+    }
+    const b = req.body ?? {};
+    const id = String(b.id ?? '');
+    if (b.action === 'create') res.status(200).json(await createTask(db, { goal: String(b.goal ?? ''), provider: b.provider, maxSteps: b.maxSteps, maxUsd: b.maxUsd, agentId: b.agentId }));
+    else if (b.action === 'tick') res.status(200).json(await tick(db, id));
+    else if (['pause', 'resume', 'stop', 'steer'].includes(b.action)) res.status(200).json(await control(db, id, b.action, b.note));
+    else res.status(400).json({ error: 'unknown action' });
+  } catch (e: any) {
+    await resetDb();
+    res.status(502).json({ error: 'Task store unreachable', detail: String(e?.message ?? e).slice(0, 100) });
+  }
+}

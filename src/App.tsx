@@ -19,6 +19,7 @@ import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
 import { loadProjects, syncProjects } from './lib/projects';
 import { syncThemeColors } from './lib/runtime';
+import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
 
 const TABS = [
@@ -26,6 +27,7 @@ const TABS = [
   { id: 'chat', label: 'CONVERSATIONS' },
   { id: 'projects', label: 'PROJECTS' },
   { id: 'memory', label: 'MEMORY' },
+  { id: 'tasks', label: 'TASKS' },
   { id: 'agents', label: 'AGENTS & SKILLS' },
   { id: 'providers', label: 'PROVIDERS' },
   { id: 'activity', label: 'ACTIVITY' },
@@ -96,6 +98,7 @@ function Shell() {
         {tab === 'chat' && <ConversationsPanel />}
         {tab === 'projects' && <ProjectsPanel />}
         {tab === 'memory' && <MemoryPanel />}
+        {tab === 'tasks' && <TasksPanel />}
         {tab === 'agents' && <RegistryPanel />}
         {tab === 'providers' && <NetworkPanel />}
         {tab === 'activity' && <ActivityPanel />}
