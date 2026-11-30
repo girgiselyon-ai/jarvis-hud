@@ -52,23 +52,24 @@ export function RunsPanel() {
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">12 // AGENT RUNNER (MULTI-STEP JOBS)</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">research: search, read, report . build: writes files into Drive JARVIS/projects/ (view only, never run) . stop any time</span>
       </div>
-      <textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Job goal, e.g. Compare three free vector databases for a small app, with sources" className="min-h-[70px] bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-xs text-[var(--text-main)] outline-none" />
+      <textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Job goal, e.g. Compare three free vector databases for a small app, with sources" className="min-h-[70px] w-full min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-xs text-[var(--text-main)] outline-none" />
       <div className="flex gap-2 items-center flex-wrap">
-        <select value={mode} onChange={(e) => setMode(e.target.value as 'research' | 'build')} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
-          <option value="research">Research (web, report)</option>
-          <option value="build">Build project (web dev, design, app or system plan)</option>
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'research' | 'build')} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)] min-w-0 max-w-full">
+          <option value="research">Research</option>
+          <option value="build">Build project</option>
         </select>
-        <select value={projId} onChange={(e) => setProjId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
+        <select value={projId} onChange={(e) => setProjId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)] min-w-0 max-w-full">
           <option value="">No project</option>
           {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
         </select>
-        <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
-          <option value="">{mode === 'build' ? 'Project builder (built in)' : 'Web researcher (built in)'}</option>
+        <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)] min-w-0 max-w-full">
+          <option value="">{mode === 'build' ? 'Project builder' : 'Web researcher'}</option>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         <button className="hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest" disabled={goal.trim().length < 5} onClick={start}>START JOB</button>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Build files are created inside JARVIS/projects only (create-only, DLP, nothing is executed or deployed). Open them from FILES.</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)] min-w-0 break-words">Build files are created inside JARVIS/projects only (create-only, DLP, nothing is executed or deployed). Open them from FILES.</span>
       </div>
+      <div className="font-mono-tech text-[10px] text-[var(--text-dim)] break-words">RESEARCH: web search, read the pages, write a report with sources. BUILD PROJECT: web dev, design, app or system plan, written as files only.</div>
       {msg && <div className="font-mono-tech text-[11px] text-[var(--warn,#ffbe3c)]">{msg}</div>}
       {runs.map((r) => (
         <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-1.5">
