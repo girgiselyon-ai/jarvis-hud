@@ -100,7 +100,17 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (passError) { res.status(400).json({ error: passError }); return; }
       const envOk = !!process.env.MEMORY_TOKEN && !!current && safeEqual(current, process.env.MEMORY_TOKEN);
       const ownerOk = !!owner?.passcode && !!current && verifyPasscode(current, owner.passcode);
-      if (!envOk && !ownerOk) { res.status(401).json({ error: 'The current passcode is not correct.' }); return; }
+      // Same lockout as recovery: a stolen session must not be able to guess the current passcode without limit.
+      const tries = db.collection<{ _id: string; n: number; since: Date }>('setup_attempts');
+      const trec = await tries.findOne({ _id: 'change' });
+      const tWindow = trec && Date.now() - trec.since.getTime() < 10 * 60_000;
+      if (tWindow && trec.n >= 5) { res.status(429).json({ error: 'Too many wrong passcodes. Wait a few minutes.' }); return; }
+      if (!envOk && !ownerOk) {
+        await tries.updateOne({ _id: 'change' }, tWindow ? { $inc: { n: 1 } } : { $set: { n: 1, since: new Date() } }, { upsert: true });
+        res.status(401).json({ error: 'The current passcode is not correct.' });
+        return;
+      }
+      await tries.deleteOne({ _id: 'change' });
       if (owner) {
         await col.updateOne({ _id: 'owner' as any }, { $set: { passcode: hashPasscode(next) } });
         res.status(200).json({ ok: true });
@@ -110,13 +120,18 @@ export default async function handler(req: any, res: any): Promise<void> {
       const nameError = validateOwnerName(name);
       if (nameError) { res.status(400).json({ error: nameError }); return; }
       const recoveryCode = newRecoveryCode();
-      await col.insertOne({
-        _id: 'owner' as any,
-        name: name.trim(),
-        passcode: hashPasscode(next),
-        recoveryHash: hashRecovery(recoveryCode),
-        createdAt: new Date().toISOString(),
-      });
+      try {
+        await col.insertOne({
+          _id: 'owner' as any,
+          name: name.trim(),
+          passcode: hashPasscode(next),
+          recoveryHash: hashRecovery(recoveryCode),
+          createdAt: new Date().toISOString(),
+        });
+      } catch {
+        res.status(409).json({ error: 'The owner was recorded a moment ago. Try again.' });
+        return;
+      }
       res.status(200).json({ ok: true, recoveryCode });
       return;
     }
