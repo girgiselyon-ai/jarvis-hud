@@ -16,7 +16,7 @@ export interface FilePayload {
 }
 export interface ViewerItem {
   kind: string; name: string; mime?: string; data?: string; link?: string;
-  fileId?: string; size?: number; items?: It[];
+  fileId?: string; size?: number; items?: It[]; path?: string[];
 }
 
 export interface Deps {
@@ -67,7 +67,7 @@ async function runShowInner(query: string, d: Deps): Promise<Outcome> {
   };
   if (!q) {
     print(root.folder?.name ?? 'JARVIS', root.items ?? []);
-    const mounted = await d.openViewer({ kind: 'folder', name: root.folder?.name ?? 'JARVIS', data: '', items: root.items ?? [] });
+    const mounted = await d.openViewer({ kind: 'folder', name: root.folder?.name ?? 'JARVIS', data: '', items: root.items ?? [], path: [root.folder?.name ?? 'JARVIS'] });
     return mounted
       ? { status: 'executed', detail: 'The root folder listing is displayed in the viewer. No file was opened or changed.' }
       : { status: 'failed', detail: 'Folder listing was fetched and printed in the terminal, but viewer opening was not confirmed.' };
@@ -97,4 +97,21 @@ async function runShowInner(query: string, d: Deps): Promise<Outcome> {
   }
   if (pick.kind === 'partial') d.log(`NAME WAS NOT EXACT: "${query}" -> ${pick.item.name}`, 'warn');
   return openFile(pick.item, d);
+}
+
+/** List one folder by id, showing its trail. The viewer's breadcrumb is the only place the path is claimed. */
+export async function runOpenFolder(id: string, name: string, d: Deps, trail: string[] = []): Promise<Outcome> {
+  const l = await d.ls(id);
+  const path = [...trail, name].filter(Boolean);
+  if (!l.ok) {
+    d.log(`FOLDER: ${String(l.error ?? 'unavailable').toUpperCase()}`, 'warn');
+    return { status: 'failed', detail: String(l.error ?? 'That folder could not be listed.') };
+  }
+  for (const line of listingLines(name, l.items ?? []).lines) d.log(line, 'info');
+  const mounted = await d.openViewer({ kind: 'folder', name, data: '', items: l.items ?? [], path });
+  const outcome: Outcome = mounted
+    ? { status: 'executed', detail: `Folder "${path.join(' / ')}" is displayed in the viewer. ${(l.items ?? []).length} items. Nothing was opened or changed.` }
+    : { status: 'failed', detail: 'The folder was listed, but the viewer did not confirm opening it.' };
+  d.log(receiptLine({ id: newReceiptId(), action: 'OPEN FOLDER', state: fromOutcome(outcome), detail: outcome.detail }));
+  return outcome;
 }

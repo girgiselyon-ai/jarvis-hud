@@ -2,7 +2,7 @@
 import { authHeaders } from './projects';
 import { logTerminal } from './store';
 import { openViewerConfirmed } from '../components/Viewer';
-import { runShow, openFile, type Deps, type FilePayload, type It, type Listing, type Outcome } from './driveOpen';
+import { runShow, runOpenFolder, openFile, type Deps, type FilePayload, type It, type Listing, type Outcome } from './driveOpen';
 
 async function ls(id?: string): Promise<Listing> {
   try {
@@ -33,4 +33,8 @@ export function openDriveFile(it: It, deps: Partial<Deps> = {}): Promise<Outcome
 
 export function showDrive(query: string, deps: Partial<Deps> = {}): Promise<Outcome> {
   return runShow(query, { ...real, ...deps });
+}
+
+export function openFolder(id: string, name: string, trail: string[] = [], deps: Partial<Deps> = {}): Promise<Outcome> {
+  return runOpenFolder(id, name, { ...real, ...deps }, trail);
 }

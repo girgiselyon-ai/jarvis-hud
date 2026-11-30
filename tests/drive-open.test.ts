@@ -159,3 +159,26 @@ test('every show ends with one receipt line carrying its own id and state', asyn
   assert.equal(failLine.length, 1);
   assert.match(failLine[0], /· FAILED ·/);
 });
+
+test('opening a folder lists it with a trail and an honest empty state', async () => {
+  const h = harness({ listings: { root: { ok: true, folder: { id: 'root', name: 'JARVIS' }, items: [] } } });
+  const { runOpenFolder } = await import('../src/lib/driveOpen');
+  const r = await runOpenFolder('root', 'JARVIS', h.deps);
+  assert.equal(r.status, 'executed');
+  assert.match(r.detail, /0 items/);
+  assert.deepEqual(h.opened[0]?.path, ['JARVIS']);
+  assert.equal(h.opened[0]?.kind, 'folder');
+  assert.ok(h.logs.some((l) => l.startsWith('EXEC: OPEN FOLDER · SUCCEEDED')));
+});
+
+test('a nested folder carries the whole trail, and a failure opens nothing', async () => {
+  const { runOpenFolder } = await import('../src/lib/driveOpen');
+  const ok = harness({ listings: { sub: { ok: true, folder: { id: 'sub', name: 'Notes' }, items: [file('f1', 'a.txt')] } } });
+  await runOpenFolder('sub', 'Notes', ok.deps, ['JARVIS']);
+  assert.deepEqual(ok.opened[0]?.path, ['JARVIS', 'Notes']);
+
+  const bad = harness({ listings: {} });
+  const r = await runOpenFolder('gone', 'Gone', bad.deps);
+  assert.equal(r.status, 'failed');
+  assert.equal(bad.opened.length, 0);
+});

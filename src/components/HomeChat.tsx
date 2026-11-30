@@ -6,7 +6,7 @@ import { useHud } from '../lib/store';
 import { listRegistry, useProjects, type RegistryItem } from '../lib/projects';
 import { ATTACH_ACCEPT, isText, setPendingImages, shareText, storeAttachment, type Chip } from '../lib/attach';
 import { logTerminal } from '../lib/store';
-import { showDrive } from '../lib/driveShow';
+import { openFolder, showDrive } from '../lib/driveShow';
 import { decideRun, mostUsed, runItem, slug, usePendingRun } from '../lib/launcher';
 
 const LEVEL_CLASS: Record<string, string> = {
@@ -35,6 +35,14 @@ function Wave({ on }: { on: boolean }) {
 
 export function HomeChat() {
   const state = useHud();
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent<{ id: string; name: string; path: string[] }>).detail;
+      if (d?.id) void openFolder(d.id, d.name, (d.path ?? []).slice(0, -1));
+    };
+    window.addEventListener('jarvis:folder:open', on);
+    return () => window.removeEventListener('jarvis:folder:open', on);
+  }, []);
   const wake = useWake();
   const [value, setValue] = useState('');
   useProjects();
