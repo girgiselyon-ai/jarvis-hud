@@ -21,6 +21,7 @@ class Col {
       if (o.upsert) this.rows.push({ ...(q._id ? { _id: q._id } : {}), ...(u.$set ?? {}) });
       return { modifiedCount: 0 };
     }
+    for (const [k, v] of Object.entries(u.$inc ?? {})) d[k] = (d[k] ?? 0) + (v as number);
     Object.assign(d, u.$set ?? {});
     return { modifiedCount: 1 };
   }

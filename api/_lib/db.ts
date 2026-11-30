@@ -19,6 +19,8 @@ if (!(globalThis as any).__jarvisLimits) {
 }
 
 export async function getDb(): Promise<Db | null> {
+  // Test seam: only active when a test sets both switches in its own process. Production never sets them.
+  if (process.env.JARVIS_TEST_DB === '1' && (globalThis as any).__jarvisTestDb) return (globalThis as any).__jarvisTestDb as Db;
   const raw = process.env.MONGODB_URI ?? '';
   const m = raw.match(/mongodb(?:\+srv)?:\/\/[^\s"'<>]+/);
   const uri = m ? m[0] : raw.trim();

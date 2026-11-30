@@ -228,7 +228,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       if (!g) return;
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
-      const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
+      if (w < 40 || h < 40) return; // not laid out yet (or collapsed): nothing sensible to draw, and negative radii throw
+      const cx = w / 2, cy = h / 2, R = Math.max(8, Math.min(w, h) / 2 - 18);
       const isFull = fullRef.current;
       const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.72 : R * 0.78;
       const rgb = themeRgb();
