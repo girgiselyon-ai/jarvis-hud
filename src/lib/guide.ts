@@ -37,16 +37,13 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
-    id: 'tabs', title: 'The tabs, one by one', tags: 'home conversations projects memory wiki tasks agents providers companion files activity settings guide',
+    id: 'tabs', title: 'The tabs, one by one', tags: 'home work chat library settings projects files memory wiki helpers tools providers usage',
     lines: [
       'HOME: the neural cosmos (providers, agents, tasks and the story of the latest run) plus the chat panel and the radar.',
-      'CONVERSATIONS: saved conversations, titles and history.',
-      'PROJECTS: your project folders and their notes; a project scopes what JARVIS remembers while you work.',
-      'MEMORY: core memory (facts you approve), knowledge (files and text you upload) and the memory list with sources.',
-      'WIKI: pages JARVIS writes and edits. A new page is a DRAFT he cannot read; a change to an existing page is a proposal you approve.',
-      'TASKS: routines and scheduled work. AGENTS & SKILLS: runs, MCP servers, pull requests, agent files and the registry of skills, agents and plugins.',
-      'PROVIDERS: every model provider, its key, its limits, the model ladder and the search order. COMPANION: pairing your device and approving what it may do.',
-      'FILES: your Drive inside the JARVIS folder. ACTIVITY: the real audit log. SETTINGS: keys, backups, restore, voice and the ladder again.',
+      'WORK: PROJECTS, TASKS & ROUTINES, RUNS, PULL REQUESTS and ACTIVITY - what you are building and what JARVIS ran for you.',
+      'CHAT: your saved conversations, the live thread and the tasks running right now.',
+      'LIBRARY: FILES (Drive and the vault, plus creating files), MEMORY & KNOWLEDGE, WIKI, HELPERS (agents, skills, plugins) and TOOLS (MCP).',
+      'SETTINGS: PROVIDERS, ACCESS CENTER, USAGE, DEVICES & ACCESS, PREFERENCES and this HELP.',
     ],
   },
   {
