@@ -72,6 +72,7 @@ export interface RegistryItem {
   authRef?: string;
   /** Base-library items: where the text came from, its license, and what it still needs before it can run. */
   catalogId?: string;
+  summary?: string;
   source?: string;
   license?: string;
   needs?: 'mcp' | 'runner';
@@ -752,7 +753,7 @@ export function draftItem(input: Omit<RegistryItem, 'id' | 'status' | 'createdAt
   return item;
 }
 
-export interface CatalogEntry { catalogId: string; kind: RegistryKind; name: string; description: string; source: string; license: string; needs?: 'mcp' | 'runner' }
+export interface CatalogEntry { catalogId: string; kind: RegistryKind; name: string; /** One short English line shown in the Registry; the long instruction text stays in description. */ summary?: string; description: string; source: string; license: string; needs?: 'mcp' | 'runner' }
 /** Adds base-library items. Elyon decided they start APPROVED. Items already imported (same catalogId) are skipped. Returns the new ones. */
 export function importCatalog(entries: CatalogEntry[]): RegistryItem[] {
   const have = new Set(registry.map((i) => i.catalogId).filter(Boolean));

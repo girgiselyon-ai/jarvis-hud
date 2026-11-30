@@ -107,6 +107,7 @@ export function RegistryPanel() {
                   {item.status.toUpperCase()}
                 </span>
               </div>
+              {item.summary && <p className="font-mono-tech text-[11px] text-[var(--text-main)] leading-snug">{item.summary}</p>}
               {item.description && (item.description.length > 200 ? (
                 <details className="text-[11px] text-[var(--text-dim)] leading-snug"><summary className="cursor-pointer">{item.description.slice(0, 160)}...</summary><p className="whitespace-pre-wrap mt-1">{item.description}</p></details>
               ) : <p className="text-[11px] text-[var(--text-dim)] leading-snug">{item.description}</p>)}
