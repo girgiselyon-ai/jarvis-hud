@@ -70,6 +70,8 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
     const r = await recoverOwner(code, newPass);
     setBusy(false);
     if (!r.ok) { setError(r.error ?? 'Recovery was refused.'); return; }
+    // The code that was just used is spent. Show the replacement once before going in.
+    if (r.recoveryCode) { setSaved(false); setRecovery(r.recoveryCode); return; }
     onDone();
   };
 

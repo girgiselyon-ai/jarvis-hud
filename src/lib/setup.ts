@@ -29,7 +29,7 @@ export async function createOwner(ownerName: string, passcode: string): Promise<
   }
 }
 
-export async function recoverOwner(recoveryCode: string, newPasscode: string): Promise<SimpleResult> {
+export async function recoverOwner(recoveryCode: string, newPasscode: string): Promise<{ ok: true; recoveryCode: string } | { ok: false; error: string }> {
   try {
     const r = await fetch('/api/setup', {
       method: 'POST',
@@ -38,7 +38,7 @@ export async function recoverOwner(recoveryCode: string, newPasscode: string): P
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j?.ok) return { ok: false, error: String(j?.error ?? 'Recovery was refused.') };
-    return { ok: true };
+    return { ok: true, recoveryCode: String(j.recoveryCode ?? '') };
   } catch {
     return { ok: false, error: 'The setup link is unavailable.' };
   }

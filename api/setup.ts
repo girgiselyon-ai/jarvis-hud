@@ -84,9 +84,11 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       await attempts.deleteOne({ _id: 'recover' });
-      await col.updateOne({ _id: 'owner' as any }, { $set: { passcode: hashPasscode(newPasscode) } });
+      // The code just used is spent: a fresh one replaces it and is shown once, so a leaked old code stops working.
+      const freshCode = newRecoveryCode();
+      await col.updateOne({ _id: 'owner' as any }, { $set: { passcode: hashPasscode(newPasscode), recoveryHash: hashRecovery(freshCode) } });
       const csrf = await createSession(req, res);
-      res.status(200).json({ ok: true, csrf });
+      res.status(200).json({ ok: true, csrf, recoveryCode: freshCode });
       return;
     }
 
