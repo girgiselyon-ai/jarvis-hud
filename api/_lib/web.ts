@@ -9,7 +9,7 @@ const audit = async (db: any, type: string, target: string, detail = ''): Promis
 const DAILY_SEARCH_CAP = 30;
 const DAILY_FETCH_CAP = 60;
 const MAX_BYTES = 400_000;
-const OUT_CHARS = 6000;
+const OUT_CHARS = 4000;
 
 export async function webStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
