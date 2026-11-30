@@ -215,6 +215,18 @@ export async function checkSession(): Promise<'ok' | 'bad' | 'error'> {
   }
 }
 
+/** Explicit logout only reports success after the server confirms revocation. */
+export async function logoutSession(): Promise<void> {
+  const r = await fetch('/api/auth', {
+    method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() },
+    body: JSON.stringify({ action: 'lock' }),
+  });
+  if (!r.ok && r.status !== 401) throw new Error('Could not confirm logout. Check your connection and try again.');
+  clearPasscode();
+  // Drop account-scoped UI state from memory by reloading after confirmed revocation.
+  window.location.reload();
+}
+
 /** Ends the session on the server and reloads to the lock screen. */
 export async function lockNow(everywhere = false): Promise<void> {
   try {
