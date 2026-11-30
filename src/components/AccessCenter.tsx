@@ -15,7 +15,7 @@ const btn = 'hud-btn px-2 py-1 font-mono-tech text-[10px] tracking-widest';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const acct = (id: string, label: string, plan: Plan, spendCap: number, enabled = true): Account => ({ id, label, plan, spendCap, enabled, perms: { read: true, write: false, send: false, spend: false } });
 const SEED: Provider[] = [
-  { id: 'google', name: 'GOOGLE', kind: 'Gemini . Gmail . Drive . Calendar', note: 'Each Google account is separate. Scopes are granted per account by the user.', accounts: [acct('g1', 'girgiselyon@gmail.com', 'paid', 0), acct('g2', 'second Google (work)', 'free', 0, false)] },
+  { id: 'google', name: 'GOOGLE', kind: 'Gemini . Gmail . Drive . Calendar', note: 'Each Google account is separate. Scopes are granted per account by the user.', accounts: [acct('g1', 'your Google account', 'paid', 0), acct('g2', 'second Google (work)', 'free', 0, false)] },
   { id: 'openai', name: 'OPENAI (CHATGPT)', kind: 'ChatGPT . images', note: 'Plus and free accounts behave differently, so the plan is per account.', accounts: [acct('o1', 'ChatGPT Plus', 'paid', 20), acct('o2', 'ChatGPT free account', 'free', 0)] },
   { id: 'anthropic', name: 'ANTHROPIC (CLAUDE)', kind: 'Claude', note: 'One account here for now. Add a second at any time.', accounts: [acct('a1', 'Claude Pro', 'paid', 20)] },
   { id: 'groq', name: 'GROQ', kind: 'fast models', note: 'No account added yet.', accounts: [] },

@@ -11,13 +11,13 @@ import { useState } from 'react';
 const btn = 'hud-btn px-2 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const ACCOUNTS = [
-  { id: 'g1', label: 'GOOGLE . girgiselyon@gmail.com . PAID', enabled: true },
+  { id: 'g1', label: 'GOOGLE . your Google account . PAID', enabled: true },
   { id: 'g2', label: 'GOOGLE . second Google (work) . FREE', enabled: false },
   { id: 'o1', label: 'OPENAI . ChatGPT Plus . PAID', enabled: true },
   { id: 'o2', label: 'OPENAI . ChatGPT free account . FREE', enabled: true },
   { id: 'a1', label: 'ANTHROPIC . Claude Pro . PAID', enabled: true },
 ];
-const PLAN = 'WRITE on GOOGLE account "girgiselyon@gmail.com" for FILES. Reason: to create the Google Doc you asked for.';
+const PLAN = 'WRITE on GOOGLE account "your Google account" for FILES. Reason: to create the Google Doc you asked for.';
 const CODE = 'A1B2C3';
 
 export function MainBrainAndPermission() {
@@ -69,7 +69,7 @@ export function MainBrainAndPermission() {
           You can approve in the app or by voice. Approval is tied to one exact plan and never carries over to another.
         </p>
         <div className="border border-[rgba(var(--primary-rgb),0.25)] rounded p-2 flex flex-col gap-1 bg-black/30">
-          <span className="font-mono-tech text-[11px] text-[var(--text-main)]">NEEDS <b>WRITE</b> on <b>GOOGLE . girgiselyon@gmail.com</b> for <b>FILES</b></span>
+          <span className="font-mono-tech text-[11px] text-[var(--text-main)]">NEEDS <b>WRITE</b> on <b>GOOGLE . your Google account</b> for <b>FILES</b></span>
           <span className="font-mono-tech text-[11px] text-[var(--text-main)]">WHY to create the Google Doc you asked for.</span>
           <span className="font-mono-tech text-[11px] text-[var(--text-main)]">HOW TO GRANT open Access Center, choose the account, switch WRITE on, or say "approve plan {CODE}".</span>
           <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">plan {PLAN}</span>

@@ -12,8 +12,8 @@ const DAY = 24 * 60 * 60 * 1000;
 interface Row { account: string; provider: string; tokensIn: number; tokensOut: number; cost: number; quota: number | null; feature: string; project: string; at: number }
 const NOW = Date.UTC(2026, 10, 30, 12);
 const SAMPLE: Row[] = [
-  { account: 'girgiselyon@gmail.com', provider: 'GOOGLE', tokensIn: 182_400, tokensOut: 41_200, cost: 0, quota: 1_000_000, feature: 'CHAT', project: 'general', at: NOW - 2 * 3600_000 },
-  { account: 'girgiselyon@gmail.com', provider: 'GOOGLE', tokensIn: 12_000, tokensOut: 3_000, cost: 0, quota: 1_000_000, feature: 'FILES & DRIVE', project: 'jarvis-hud', at: NOW - 26 * 3600_000 },
+  { account: 'your Google account', provider: 'GOOGLE', tokensIn: 182_400, tokensOut: 41_200, cost: 0, quota: 1_000_000, feature: 'CHAT', project: 'general', at: NOW - 2 * 3600_000 },
+  { account: 'your Google account', provider: 'GOOGLE', tokensIn: 12_000, tokensOut: 3_000, cost: 0, quota: 1_000_000, feature: 'FILES & DRIVE', project: 'jarvis-hud', at: NOW - 26 * 3600_000 },
   { account: 'ChatGPT Plus', provider: 'OPENAI', tokensIn: 240_000, tokensOut: 96_000, cost: 0.42, quota: 500_000, feature: 'CHAT', project: 'jarvis-hud', at: NOW - 5 * 3600_000 },
   { account: 'ChatGPT Plus', provider: 'OPENAI', tokensIn: 0, tokensOut: 0, cost: 0.0336, quota: 500_000, feature: 'IMAGES', project: 'jarvis-hud', at: NOW - 9 * 3600_000 },
   { account: 'Claude Pro', provider: 'ANTHROPIC', tokensIn: 96_000, tokensOut: 38_000, cost: 0.18, quota: null, feature: 'CODE', project: 'jarvis-hud', at: NOW - 3 * DAY },
