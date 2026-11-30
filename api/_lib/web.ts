@@ -13,7 +13,7 @@ const OUT_CHARS = 4000;
 
 export async function webStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
-  return { enabled: c?.enabled !== false, keyed: !!process.env.TAVILY_API_KEY, provider: 'Tavily', mode: process.env.TAVILY_API_KEY ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+  return { enabled: c?.enabled !== false, keyed: !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY), provider: process.env.GEMINI_API_KEY ? 'Gemini (Tavily fallback)' : 'Tavily', mode: (process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY) ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
 }
 export async function setWebEnabled(db: any, on: boolean): Promise<void> {
   await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
@@ -37,6 +37,27 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
   if (!f.clean) { await audit(db, 'web_search_blocked', 'dlp', `query withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `query blocked by DLP (${f.findings.join(', ')})` }; }
   const g = await gate(db, 'search');
   if (g) return { ok: false, error: g };
+  const gk = process.env.GEMINI_API_KEY;
+  if (gk) {
+    try {
+      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ parts: [{ text: `Answer this query with current web facts, briefly: ${q}` }] }], tools: [{ google_search: {} }] }), signal: AbortSignal.timeout(15_000) });
+      const j: any = await r.json().catch(() => ({}));
+      if (r.ok) {
+        const cand = j.candidates?.[0];
+        const summary = (cand?.content?.parts ?? []).map((p: Doc) => String(p.text ?? '')).join(' ').trim();
+        const chunks = Array.isArray(cand?.groundingMetadata?.groundingChunks) ? cand.groundingMetadata.groundingChunks : [];
+        const results = chunks.filter((c: Doc) => c.web?.uri).slice(0, 6).map((c: Doc) => ({ title: String(c.web.title ?? c.web.uri).slice(0, 160), url: String(c.web.uri).slice(0, 300), snippet: summary.slice(0, 500) }));
+        if (results.length || summary) {
+          await audit(db, 'web_search', q, `Gemini grounding, ${results.length} source(s)`);
+          return { ok: true, results: results.length ? results : [{ title: 'Gemini search summary', url: 'https://ai.google.dev', snippet: summary.slice(0, 500) }] };
+        }
+        await audit(db, 'web_search_failed', q, 'Gemini grounding returned nothing, trying Tavily');
+      } else {
+        await audit(db, 'web_search_failed', q, `Gemini grounding said ${r.status}, trying Tavily`);
+      }
+    } catch { await audit(db, 'web_search_failed', q, 'Gemini grounding unreachable, trying Tavily'); }
+  }
   const key = process.env.TAVILY_API_KEY;
   if (!key) {
     await audit(db, 'web_search', q, 'MOCK, no search key set');
