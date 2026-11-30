@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { brainAudit } from './brain.js';
 import { canon } from './companion.js';
-import { driveEnsureFolder, driveInline, driveLs } from './drive.js';
+import { driveInline, driveLs } from './drive.js';
 
 type Doc = Record<string, any>;
 
@@ -27,9 +27,12 @@ interface BackupFile { id: string; name: string; part: string; modified: string 
 interface BackupSet { stamp: string; files: BackupFile[]; complete: boolean }
 
 export async function restoreList(db: any): Promise<{ ok: boolean; backups?: BackupSet[]; error?: string }> {
-  const f = await driveEnsureFolder(db, 'backups');
-  if (!f.ok) return { ok: false, error: f.error };
-  const ls = await driveLs(db, f.id);
+  // Read-only lookup: never create the folder here, so no auto-create permission is needed to list.
+  const root = await driveLs(db);
+  if (!root.ok) return { ok: false, error: root.error };
+  const bf = root.items.find((it) => it.folder && it.name === 'backups');
+  if (!bf) return { ok: true, backups: [] };
+  const ls = await driveLs(db, bf.id);
   if (!ls.ok) return { ok: false, error: ls.error };
   const sets: Record<string, BackupFile[]> = {};
   for (const it of ls.items) {
