@@ -14,3 +14,9 @@ test('parseStep rejects junk and unsafe schemes', () => {
   assert.equal(parseStep('{"action":"finish","report":"short"}').ok, false);
 });
 test('fileSlug is safe', () => { assert.equal(fileSlug('../Hi There!!'), 'hi-there'); assert.equal(fileSlug('***'), 'report'); });
+test('parseStep write action: flat safe names only', () => {
+  assert.equal(parseStep('{"action":"write","name":"index.html","content":"<p>hi</p>"}').ok, true);
+  assert.equal(parseStep('{"action":"write","name":"../x.html","content":"a"}').ok, false);
+  assert.equal(parseStep('{"action":"write","name":"run.sh","content":"a"}').ok, false);
+  assert.equal(parseStep('{"action":"write","name":"a/b.js","content":"a"}').ok, false);
+});

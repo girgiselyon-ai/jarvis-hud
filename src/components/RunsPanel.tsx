@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { authHeaders, listRegistry } from '../lib/projects';
 
 interface Step { n: number; kind: string; text: string; mock?: boolean; result?: string }
-interface Run { id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
+interface Run { mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
 
 async function post(body: Record<string, unknown>) {
   const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
@@ -12,6 +12,7 @@ async function post(body: Record<string, unknown>) {
 export function RunsPanel() {
   const [goal, setGoal] = useState('');
   const [agentId, setAgentId] = useState('');
+  const [mode, setMode] = useState<'research' | 'build'>('research');
   const [runs, setRuns] = useState<Run[]>([]);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState('');
@@ -37,7 +38,7 @@ export function RunsPanel() {
 
   const start = async () => {
     setMsg('');
-    const { ok, j } = await post({ action: 'run_start', goal, agentId: agentId || undefined });
+    const { ok, j } = await post({ action: 'run_start', goal, agentId: agentId || undefined, mode });
     if (!ok) { setMsg(String(j.error ?? 'refused')); return; }
     setGoal(''); setOpen(String(j.id)); await refresh(); void drive(String(j.id));
   };
@@ -47,23 +48,27 @@ export function RunsPanel() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
       <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">12 // AGENT RUNNER (MULTI-STEP JOBS)</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">search, read, report . max 8 steps . stop any time . web tools only</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">research: search, read, report . build: writes files into Drive JARVIS/projects/ (view only, never run) . stop any time</span>
       </div>
       <textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Job goal, e.g. Compare three free vector databases for a small app, with sources" className="min-h-[70px] bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-xs text-[var(--text-main)] outline-none" />
       <div className="flex gap-2 items-center flex-wrap">
+        <select value={mode} onChange={(e) => setMode(e.target.value as 'research' | 'build')} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
+          <option value="research">Research (web, report)</option>
+          <option value="build">Build project (web dev, design, app or system plan)</option>
+        </select>
         <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
-          <option value="">Web researcher (built in)</option>
+          <option value="">{mode === 'build' ? 'Project builder (built in)' : 'Web researcher (built in)'}</option>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         <button className="hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest" disabled={goal.trim().length < 5} onClick={start}>START JOB</button>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">The report is saved to Drive JARVIS folder when Drive is connected.</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Build files are created inside JARVIS/projects only (create-only, DLP, nothing is executed or deployed). Open them from FILES.</span>
       </div>
       {msg && <div className="font-mono-tech text-[11px] text-[var(--warn,#ffbe3c)]">{msg}</div>}
       {runs.map((r) => (
         <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-1.5">
           <div className="flex justify-between gap-2 flex-wrap items-center">
             <button className="text-left font-mono-tech text-xs text-[var(--text-main)]" onClick={() => setOpen(open === r.id ? '' : r.id)}>{r.goal.slice(0, 90)}</button>
-            <span className="font-mono-tech text-[10px] text-[var(--primary)]">{r.status.toUpperCase()} . {r.steps.length}/{r.maxSteps} steps . {r.agent}</span>
+            <span className="font-mono-tech text-[10px] text-[var(--primary)]">{r.status.toUpperCase()} . {r.steps.length}/{r.maxSteps} steps . {r.agent}{r.mode === 'build' ? ` . ${r.files?.length ?? 0} files` : ''}</span>
           </div>
           {open === r.id && (
             <div className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">
