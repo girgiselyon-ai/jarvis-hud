@@ -113,11 +113,17 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+      if (a.startsWith('restore_')) {
+        let r: any;
+        if (a === 'restore_list') r = await restoreList(db);
+        else if (a === 'restore_propose') r = await restorePropose(db, b.stamp);
+        else if (a === 'restore_decide') r = await restoreDecide(db, b.id, b.approve === true, String(b.hash ?? ''));
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
       if (a.startsWith('mcp_')) {
         if (a === 'mcp_list') { res.status(200).json({ servers: await mcpList(db) }); return; }
-        if (a === 'restore_list') { const r = await restoreList(db); res.status(r.ok ? 200 : 400).json(r); return; }
-        if (a === 'restore_propose') { const r = await restorePropose(db, b.stamp); res.status(r.ok ? 200 : 400).json(r); return; }
-        if (a === 'restore_decide') { const r = await restoreDecide(db, b.id, b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_save') { const r = await mcpSave(db, b); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_allow') { const r = await mcpAllow(db, String(b.id ?? ''), b.tools); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_remove') { res.status(200).json(await mcpRemove(db, String(b.id ?? ''))); return; }
