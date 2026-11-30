@@ -429,6 +429,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   }
   const doing = sel && node && (node.kind === 'provider' || node.kind === 'agent') ? work(node) : sel === 'core' ? work() : node?.kind === 'task' && LIVE.includes(node.raw.status) ? [node.raw] : [];
 
+  const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
   const storyBar = bigRef.current ? (
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
@@ -509,10 +510,14 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
         <canvas ref={cv} onClick={onClick} className="w-full h-full block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
-        <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
+        {narrow ? (
+          <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[40%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
+        ) : (
+          <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
+        )}
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
-        <div className="absolute left-3 top-8 pointer-events-auto glass-card p-1.5">{storyBar}</div>
-        {nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
+        <div className={narrow ? 'absolute left-2 right-2 top-10 pointer-events-auto glass-card p-1.5' : 'absolute left-3 top-8 pointer-events-auto glass-card p-1.5'}>{storyBar}</div>
+        {!narrow && nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
       </div>
     );
   }

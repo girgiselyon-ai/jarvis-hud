@@ -35,7 +35,6 @@ import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { CompanionPanel } from './components/CompanionPanel';
 import { FilesPanel } from './components/FilesPanel';
-import { HomeOverview } from './components/HomeOverview';
 import { Viewer } from './components/Viewer';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
@@ -104,7 +103,6 @@ function Shell() {
   const view = useView();
   const FULL = view === 'full';
   const [loc, setLoc] = useState<Loc>(readLoc);
-  const [hud, setHud] = useState(false);
   const [sides, setSides] = useState(() => { const wide = window.innerWidth >= 900; return { l: wide, r: wide }; });
   useEffect(() => {
     // The brain selector owns the theme; only set a default if it has not.
@@ -164,12 +162,7 @@ function Shell() {
         )}
         {loc.dest === 'home' && (
           <>
-            <HomeOverview go={go} />
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 items-start"><HomeTasks /><HomeActivity /></div>
-            <button type="button" className="hud-btn self-start px-3 py-1.5 font-mono-tech text-[10px] tracking-widest" aria-expanded={hud} onClick={() => setHud(!hud)}>
-              {hud ? 'HIDE LIVE HUD VISUALIZATION' : 'SHOW LIVE HUD VISUALIZATION'}
-            </button>
-        {hud && (
+        {(
           FULL ? (
             <div className="cosmos-stage">
               <CosmosChart full />
