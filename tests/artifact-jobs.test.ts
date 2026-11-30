@@ -1,0 +1,14 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {closedEnrollmentContext} from '../api/_lib/owner.ts';
+import {serializeTextArtifact,createArtifactJob,targetArtifact,verifyArtifactSave,artifactSummary,artifactPreview} from '../api/_lib/artifact-jobs.ts';
+const enrollment=[{issuer:'test',subject:'one',ownerId:'U1',workspaceId:'W1'},{issuer:'test',subject:'two',ownerId:'U2',workspaceId:'W2'}];
+const ctx=(n=0)=>closedEnrollmentContext({issuer:'test',subject:enrollment[n].subject,sessionId:'S'},enrollment);
+const make=()=>{const c=ctx(),bytes=serializeTextArtifact('txt','Hello');return {c,bytes,j:createArtifactJob(c,'hello.txt','txt',bytes)};};
+test('text bytes are real UTF-8 and JSON is parseable',()=>{assert.equal(new TextDecoder().decode(serializeTextArtifact('txt','مرحبا')),'مرحبا');assert.deepEqual(JSON.parse(new TextDecoder().decode(serializeTextArtifact('json',{a:1}))),{a:1});});
+test('CSV formula injection escaped, commas and quotes retained',()=>{const out=new TextDecoder().decode(serializeTextArtifact('csv',[['=1+1','a,b','say "yes"']]));assert.equal(out,'"\'=1+1","a,b","say ""yes"""');assert.throws(()=>serializeTextArtifact('csv',[[1],[2,3]]));});
+test('unsafe filename, traversal and extension mismatch rejected',()=>{const c=ctx(),b=serializeTextArtifact('txt','x');for(const n of ['../x.txt','a/b.txt','hidden..txt','a.exe'])assert.throws(()=>createArtifactJob(c,n,'txt',b));});
+test('generated is never claimed saved, no default target or silent fallback',()=>{const {j}=make();assert.equal(j.target,null);assert.equal(j.state,'generated');assert(artifactSummary(j).includes('not saved'));});
+test('cross-user destination and receipt changes denied',()=>{const {j}=make();assert.throws(()=>targetArtifact(ctx(1),j,{kind:'drive',connectionId:'C',folderId:'F'}));});
+test('save needs exact read-back receipt and is one transition only',()=>{const {c,j}=make(),pending=targetArtifact(c,j,{kind:'drive',connectionId:'C',folderId:'F'});const r={jobId:j.id,ownerId:j.ownerId,workspaceId:j.workspaceId,target:pending.target!,sha256:j.sha256,bytes:j.bytes,providerReceipt:'synthetic-readback'};assert(artifactSummary(pending).includes('save pending'));for(const bad of [{sha256:'wrong'},{bytes:999},{ownerId:'U2'},{jobId:'other'},{target:{kind:'device',deviceId:'D',directory:'/tmp'}},{providerReceipt:''}])assert.throws(()=>verifyArtifactSave(c,pending,{...r,...bad} as any));const saved=verifyArtifactSave(c,pending,r);assert.equal(saved.state,'saved');assert.throws(()=>verifyArtifactSave(c,saved,r));});
+test('code preview is inert text, hash checked',()=>{const c=ctx(),bytes=serializeTextArtifact('html','<script>not executed</script>'),j=createArtifactJob(c,'test.html','html',bytes);const p=artifactPreview(j,bytes);assert.equal(p.kind,'text');assert(p.text.includes('<script>'));assert.throws(()=>artifactPreview(j,new TextEncoder().encode('changed')));});
