@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
@@ -48,6 +49,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('run_')) {
+        if (a === 'run_start') { const r = await runStart(db, b.goal, b.agentId); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'run_step') { res.status(200).json(await runStep(db, String(b.id ?? ''))); return; }
+        if (a === 'run_stop') { res.status(200).json(await runStop(db, String(b.id ?? ''))); return; }
+        if (a === 'run_get') { res.status(200).json(await runGet(db, String(b.id ?? ''))); return; }
+        if (a === 'run_list') { res.status(200).json({ runs: await runList(db) }); return; }
+        res.status(400).json({ error: 'unknown action' });
         return;
       }
       if (a === 'web_enable') { await setWebEnabled(db, b.on === true); res.status(200).json(await webStatus(db)); return; }

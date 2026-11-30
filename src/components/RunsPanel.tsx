@@ -1,0 +1,85 @@
+import { useEffect, useRef, useState } from 'react';
+import { authHeaders, listRegistry } from '../lib/projects';
+
+interface Step { n: number; kind: string; text: string; mock?: boolean; result?: string }
+interface Run { id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
+
+async function post(body: Record<string, unknown>) {
+  const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
+  return { ok: r.ok, j: (await r.json().catch(() => ({}))) as Record<string, any> };
+}
+
+export function RunsPanel() {
+  const [goal, setGoal] = useState('');
+  const [agentId, setAgentId] = useState('');
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [msg, setMsg] = useState('');
+  const [open, setOpen] = useState('');
+  const loop = useRef<Record<string, boolean>>({});
+  const agents = listRegistry().filter((x) => x.kind === 'agent' && x.status === 'approved' && !x.needs);
+
+  const refresh = async () => { const { j } = await post({ action: 'run_list' }); if (Array.isArray(j.runs)) setRuns(j.runs); };
+  useEffect(() => { void refresh(); }, []);
+
+  const drive = async (id: string) => {
+    if (loop.current[id]) return;
+    loop.current[id] = true;
+    try {
+      for (let i = 0; i < 12; i++) {
+        const { j } = await post({ action: 'run_step', id });
+        if (j.run) setRuns((rs) => rs.map((r) => (r.id === id ? j.run : r)));
+        if (j.retryAfter) { setMsg(`Brain is rate limited (shared free tier). Waiting ${j.retryAfter}s, then continuing.`); await new Promise((r) => setTimeout(r, j.retryAfter * 1000)); setMsg(''); }
+        else if (j.busy) await new Promise((r) => setTimeout(r, 4000));
+        else if (j.run && j.run.status !== 'running') break;
+        else await new Promise((r) => setTimeout(r, 1500));
+      }
+    } finally { loop.current[id] = false; void refresh(); }
+  };
+
+  const start = async () => {
+    setMsg('');
+    const { ok, j } = await post({ action: 'run_start', goal, agentId: agentId || undefined });
+    if (!ok) { setMsg(String(j.error ?? 'refused')); return; }
+    setGoal(''); setOpen(String(j.id)); await refresh(); void drive(String(j.id));
+  };
+  const stop = async (id: string) => { await post({ action: 'run_stop', id }); await refresh(); };
+
+  return (
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+      <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">12 // AGENT RUNNER (MULTI-STEP JOBS)</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">search, read, report . max 8 steps . stop any time . web tools only</span>
+      </div>
+      <textarea value={goal} onChange={(e) => setGoal(e.target.value)} placeholder="Job goal, e.g. Compare three free vector databases for a small app, with sources" className="min-h-[70px] bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-xs text-[var(--text-main)] outline-none" />
+      <div className="flex gap-2 items-center flex-wrap">
+        <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
+          <option value="">Web researcher (built in)</option>
+          {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+        <button className="hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest" disabled={goal.trim().length < 5} onClick={start}>START JOB</button>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">The report is saved to Drive JARVIS folder when Drive is connected.</span>
+      </div>
+      {msg && <div className="font-mono-tech text-[11px] text-[var(--warn,#ffbe3c)]">{msg}</div>}
+      {runs.map((r) => (
+        <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-1.5">
+          <div className="flex justify-between gap-2 flex-wrap items-center">
+            <button className="text-left font-mono-tech text-xs text-[var(--text-main)]" onClick={() => setOpen(open === r.id ? '' : r.id)}>{r.goal.slice(0, 90)}</button>
+            <span className="font-mono-tech text-[10px] text-[var(--primary)]">{r.status.toUpperCase()} . {r.steps.length}/{r.maxSteps} steps . {r.agent}</span>
+          </div>
+          {open === r.id && (
+            <div className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">
+              {r.steps.map((s) => <div key={s.n}>{s.n}. {s.kind.toUpperCase()}{s.mock ? ' (MOCK)' : ''}: {s.text.slice(0, 120)}</div>)}
+              {r.error && <div className="text-red-400">{r.error}</div>}
+              {r.report && <pre className="whitespace-pre-wrap text-[var(--text-main)] max-h-72 overflow-auto bg-black/30 p-2 rounded">{r.report}</pre>}
+              {r.saved && <div>{r.saved}</div>}
+              <div className="flex gap-2">
+                {r.status === 'running' && <button className="hud-btn px-2 py-1 text-[10px]" onClick={() => stop(r.id)}>STOP</button>}
+                {r.status === 'running' && <button className="hud-btn px-2 py-1 text-[10px]" onClick={() => drive(r.id)}>RESUME</button>}
+              </div>
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

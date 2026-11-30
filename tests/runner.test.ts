@@ -1,0 +1,16 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseStep, fileSlug } from '../api/_lib/runner.ts';
+
+test('parseStep accepts the three actions', () => {
+  assert.deepEqual(parseStep('ok {"action":"search","query":" react 19 "} done'), { ok: true, step: { action: 'search', query: 'react 19' } });
+  assert.equal(parseStep('{"action":"fetch","url":"https://example.com/a"}').ok, true);
+  assert.equal(parseStep('{"action":"finish","title":"T","report":"' + 'x'.repeat(30) + '"}').ok, true);
+});
+test('parseStep rejects junk and unsafe schemes', () => {
+  assert.equal(parseStep('no json').ok, false);
+  assert.equal(parseStep('{"action":"fetch","url":"file:///etc/passwd"}').ok, false);
+  assert.equal(parseStep('{"action":"shell","cmd":"ls"}').ok, false);
+  assert.equal(parseStep('{"action":"finish","report":"short"}').ok, false);
+});
+test('fileSlug is safe', () => { assert.equal(fileSlug('../Hi There!!'), 'hi-there'); assert.equal(fileSlug('***'), 'report'); });
