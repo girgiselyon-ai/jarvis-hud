@@ -14,7 +14,21 @@
  */
 
 export type Edition = 'personal' | 'public';
-export const EDITION = 'personal' as Edition;
+
+/**
+ * A public build is made with VITE_EDITION=public. Anything else, including a
+ * plain local run and the test runner, stays the personal edition.
+ */
+const fromEnv = (): Edition => {
+  try {
+    const v = (import.meta as { env?: Record<string, string> }).env?.VITE_EDITION;
+    return v === 'public' ? 'public' : 'personal';
+  } catch {
+    return 'personal';
+  }
+};
+
+export const EDITION: Edition = fromEnv();
 
 export interface Copy {
   version: string;
