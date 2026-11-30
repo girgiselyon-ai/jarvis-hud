@@ -169,7 +169,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       g.clearRect(0, 0, w, h);
       const cx = w / 2, cy = h / 2, R = Math.min(w, h) / 2 - 18;
       const isFull = fullRef.current;
-      const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.82 : R * 0.78;
+      const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.72 : R * 0.78;
       const rgb = themeRgb();
       const tc = `${rgb[0]},${rgb[1]},${rgb[2]}`;
       if (isFull) {
