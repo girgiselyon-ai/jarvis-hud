@@ -50,3 +50,20 @@ test('replay builds one frame per recorded step from a real run, all marked repl
   const g = replayFrames(run, [{ status: 'done', createdAt: '2026-11-30T11:00:00Z' }]);
   assert.equal(g[g.length - 1].done, true);
 });
+
+import { storyFromActivity, narrateStep } from '../src/lib/story.ts';
+test('chat prompt story follows the real trace and is never mock', () => {
+  const a = storyFromActivity('hello', [{ label: 'Request received', detail: 'hello', status: 'done' }], true);
+  assert.equal(a.source, 'live'); assert.equal(a.active, 0); assert.equal(a.done, false);
+  const b = storyFromActivity('hello', [{ label: 'Request received', detail: '', status: 'done' }, { label: 'Memory recalled', detail: 'no active project', status: 'done' }, { label: 'Route: STANDARD', detail: 'gemini-x: simple', status: 'done' }], true);
+  assert.equal(b.active, 3); assert.equal(b.stages[3].status, 'active'); assert.equal(b.stages[2].status, 'done');
+  const c = storyFromActivity('hello', [...[{ label: 'Route: STANDARD', detail: 'g: x', status: 'done' }, { label: 'Reply composed', detail: '5 chars', status: 'done' }]], false);
+  assert.equal(c.done, true); assert.equal(c.stages[4].status, 'skipped');
+  const d = storyFromActivity('hi', [{ label: 'Error', detail: 'x', status: 'warn' }], false);
+  assert.equal(d.halted, true);
+});
+test('narration only states what a step records', () => {
+  assert.match(narrateStep('Mock brain (no real model called)', ''), /mock brain/);
+  assert.match(narrateStep('Tool: drive_list', 'failed'), /did not complete/);
+  assert.equal(narrateStep('Something else', ''), '');
+});

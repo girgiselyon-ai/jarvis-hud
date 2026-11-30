@@ -124,3 +124,48 @@ export const explainStage = (i: number, detail: string, provider?: string, waiti
   waiting ? 'Stopped on purpose: waiting for you to approve. ' + (detail ? detail : '')
   : done && i >= 5 ? 'The job is finished.' + (detail ? ' ' + detail : '')
   : `${STAGE_EXPLAIN[i] ?? ''}${provider && i > 0 && i < 4 ? ` Brain used: ${provider}.` : ''}${detail ? ` Now: ${detail}` : ''}`;
+
+interface StepLite { label: string; detail: string; status: string }
+/** The story of one chat prompt, built from the real activity trace (request, memory, tools, route, reply). Nothing here is scripted. */
+export function storyFromActivity(query: string, steps: StepLite[], thinking: boolean): Story {
+  const has = (re: RegExp) => steps.some((s) => re.test(s.label));
+  const replied = has(/^Reply composed/);
+  const errored = has(/^Error/);
+  const routed = has(/^(Route|Mock brain|Local brain)/);
+  const memo = has(/^Memory recalled/) || has(/^Tool:/);
+  const tools = steps.filter((s) => /^Tool:/.test(s.label));
+  const st = blank();
+  let active = 0;
+  if (memo) active = 1;
+  if (routed) active = 2;
+  if (routed && thinking) active = 3;
+  if (replied) active = 3;
+  st[0] = { ...st[0], status: 'done', detail: query.slice(0, 90) };
+  st[1].detail = steps.find((s) => /^Memory recalled/.test(s.label))?.detail ?? 'no lookups yet';
+  if (tools.length) st[1].detail += `; ${tools.length} tool call(s): ${tools.map((t) => t.label.replace('Tool: ', '')).join(', ')}`;
+  const route = steps.find((s) => /^(Route|Mock brain|Local brain)/.test(s.label));
+  st[2].detail = route ? `${route.label}${route.detail ? ' . ' + route.detail : ''}` : 'choosing the brain';
+  st[3].detail = replied ? (steps.find((s) => /^Reply composed/.test(s.label))?.detail ?? 'reply composed') : errored ? 'stopped by an error' : 'composing the reply';
+  st[4].detail = 'chat replies need no approval; actions ask separately'; st[5].detail = 'not used for chat';
+  st.forEach((s, i) => { if (i === 0) return; s.status = i < active ? 'done' : i === active ? (replied ? 'done' : errored ? 'todo' : 'active') : 'todo'; });
+  if (replied) { st[4].status = 'skipped'; st[5].status = 'skipped'; }
+  const prov = (route?.detail ?? '').split(':')[0];
+  st[2].uses = { provider: prov, skills: [], tools: [], plugins: [] };
+  st[1].uses = { provider: '', skills: [], tools: tools.length ? tools.map((t) => t.label.replace('Tool: ', '')) : ['memory'], plugins: [] };
+  return { source: 'live', scenario: 'chat prompt', goal: query, agent: 'JARVIS', provider: prov, stages: st, active, step: steps.length, maxSteps: Math.max(steps.length, 4), waiting: false, done: replied, halted: errored && !replied };
+}
+
+/** One short spoken/visible sentence for a trace step. Says what is happening, never claims more than the step records. */
+export function narrateStep(label: string, detail: string): string {
+  if (/^Request received/.test(label)) return 'Request received. I am reading it now.';
+  if (/^Memory recalled/.test(label)) return 'I checked memory for context.';
+  if (/^Local brain unreachable/.test(label)) return 'The local brain did not answer. Falling back to the cloud chain.';
+  if (/^Local brain/.test(label)) return 'Using your local brain.';
+  if (/^Mock brain/.test(label)) return 'No real model answered. This reply comes from the mock brain.';
+  if (/^Route/.test(label)) return `I chose the ${/DEEP/.test(label) ? 'deep' : 'standard'} brain for this.`;
+  if (/^Fallback/.test(label)) return 'The first brain failed, so I switched to a fallback.';
+  if (/^Tool:/.test(label)) return `Calling ${label.replace('Tool: ', '').replace(/_/g, ' ')}. ${/warn|fail|denied/i.test(detail) ? 'It did not complete.' : ''}`.trim();
+  if (/^Error/.test(label)) return 'Something went wrong. Nothing was done.';
+  if (/^Reply composed/.test(label)) return 'Reply ready.';
+  return '';
+}

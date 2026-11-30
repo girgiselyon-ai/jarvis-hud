@@ -6,7 +6,8 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { toggleCosmosExpand } from '../lib/fullscreen';
-import { SCENARIOS, STAGES, explainStage, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
+import { SCENARIOS, STAGES, explainStage, mockFrames, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
+import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
 interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage'; tone: Tone; r: number; speed: number; phase: number; raw: any }
@@ -68,6 +69,22 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const storyRef = useRef<Story | null>(null);
   storyRef.current = story;
   const stageNodes = useRef<Node[]>([]);
+  const [narrate, setNarrate] = useState(() => { try { return localStorage.getItem('jarvis_narrate') !== 'off'; } catch { return true; } });
+  const [narrLine, setNarrLine] = useState('');
+  // A chat prompt starts its own live story from the real activity trace, for 5 minutes after the last one.
+  const chatStory = (): Story | null => (act.query && (act.thinking || (act.lastRunAt && Date.now() - new Date(act.lastRunAt).getTime() < 300000)) ? storyFromActivity(act.query, act.steps, act.thinking) : null);
+  const liveNow = (): Story | null => chatStory() ?? liveRef.current;
+  const narrSeen = useRef(0);
+  useEffect(() => {
+    if (act.steps.length < narrSeen.current) narrSeen.current = 0;
+    const fresh = act.steps.slice(narrSeen.current);
+    narrSeen.current = act.steps.length;
+    const lines = fresh.map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line);
+    if (!lines.length) return;
+    setNarrLine(lines[lines.length - 1].line);
+    const speak = lines.filter((y) => !/^Reply composed/.test(y.x.label)).map((y) => y.line).join(' ');
+    if (narrate && storyOn && bigRef.current && speak) say(speak);
+  }, [act.steps]);
   const framesFor = (): Story[] => {
     if (scn.startsWith('r:')) { const r = runsRef.current.find((x) => x.id === scn.slice(2)); if (r) return replayFrames(r, prsRef.current); }
     if (scn.startsWith('m')) return mockFrames(SCENARIOS[Number(scn.slice(1)) || 0]);
@@ -98,12 +115,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   }, [storyOn]);
   useEffect(() => {
     if (!storyOn) return;
-    if (scn === 'live' && liveRef.current) { setStory(liveRef.current); return; }
+    if (scn === 'live' && liveNow()) { setStory(liveNow()); return; }
     const frames = framesFor();
     setStory(frames[Math.min(tick, frames.length - 1)]);
-  }, [storyOn, scn, tick, liveVer]);
+  }, [storyOn, scn, tick, liveVer, act.steps, act.thinking, act.lastRunAt]);
   useEffect(() => {
-    if (!storyOn || paused || (scn === 'live' && liveRef.current)) return;
+    if (!storyOn || paused || (scn === 'live' && liveNow())) return;
     const len = framesFor().length;
     const iv = ((window as any).__storyMs ?? 2200) / speed;
     const isReplay = scn.startsWith('r:');
@@ -433,16 +450,18 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const storyBar = bigRef.current ? (
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
+      <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
-      {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
+      {storyOn && !(scn === 'live' && liveNow()) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
         <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setPaused((v) => !v)}>{paused ? 'PLAY' : 'PAUSE'}</button>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="next step" onClick={() => { setPaused(true); setTick((x) => Math.min(n - 1, x + 1)); }}>▶</button>
         <input type="range" min={0} max={Math.max(0, n - 1)} value={Math.min(tick, n - 1)} onChange={(e) => { setPaused(true); setTick(Number(e.target.value)); }} className="w-28" aria-label="step" />
         <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.5, 1, 2, 4].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
       </>; })()}
+      {storyOn && narrLine && story?.scenario === 'chat prompt' && <span data-testid="narration" className="basis-full text-[var(--primary)]">JARVIS: {narrLine}</span>}
       {story && <>
         <span className="text-[var(--text-main)]">STAGE {Math.min(story.active + 1, 6)}/6 {story.stages[story.active]?.label}</span>
         <span className="text-[var(--text-main)]">STEP {story.step}/{story.maxSteps}</span>
