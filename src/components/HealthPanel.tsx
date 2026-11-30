@@ -7,7 +7,7 @@ async function post(body: Record<string, unknown>) {
 }
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 const col = (s: string) => (s === 'green' || s === 'ok' ? '#3dff9a' : s === 'red' || s === 'LIMITED' ? '#ff4d5e' : '#8aa');
-const riskCol: Record<string, string> = { READ: '#3dff9a', WRITE: '#ffb02e', BLOCKED: '#ff4d5e' };
+const riskCol: Record<string, string> = { READ: '#3dff9a', WRITE: '#ffb02e' };
 const fmt = (n: number | null) => (n === null ? '?' : n.toLocaleString('en-US'));
 
 export function HealthPanel() {
