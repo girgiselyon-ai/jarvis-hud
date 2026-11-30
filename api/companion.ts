@@ -11,6 +11,7 @@ import { limitsView } from './_lib/limits.js';
 import { smokeRun, smokeLast } from './_lib/smoke.js';
 import { RISK_TABLE } from './_lib/risk.js';
 import { backupToDrive } from './_lib/backup.js';
+import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
@@ -114,6 +115,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       if (a.startsWith('mcp_')) {
         if (a === 'mcp_list') { res.status(200).json({ servers: await mcpList(db) }); return; }
+        if (a === 'restore_list') { const r = await restoreList(db); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'restore_propose') { const r = await restorePropose(db, b.stamp); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'restore_decide') { const r = await restoreDecide(db, b.id, b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_save') { const r = await mcpSave(db, b); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_allow') { const r = await mcpAllow(db, String(b.id ?? ''), b.tools); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'mcp_remove') { res.status(200).json(await mcpRemove(db, String(b.id ?? ''))); return; }

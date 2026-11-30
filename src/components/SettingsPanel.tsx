@@ -20,6 +20,77 @@ import { savedWake, setWake, useWake, wakeSupported } from '../lib/wake';
 
 const btn = 'px-3 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]';
 
+interface BackupSet { stamp: string; complete: boolean; files: Array<{ name: string }> }
+interface RestorePlanRow { part: string; collection: string; docs: number; sample: string[] }
+interface RestoreProposal { id: string; hash: string; plan: RestorePlanRow[]; stamp: string }
+
+function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
+  const [sets, setSets] = useState<BackupSet[] | null>(null);
+  const [stamp, setStamp] = useState('');
+  const [prop, setProp] = useState<RestoreProposal | null>(null);
+  const call = async (body: Record<string, unknown>): Promise<{ ok: boolean; j: any }> => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, j };
+  };
+  const list = async () => {
+    onNote('Listing backups...');
+    const { ok, j } = await call({ action: 'restore_list' });
+    if (!ok) { onNote(`List failed: ${j.error ?? 'error'}`); return; }
+    setSets(j.backups ?? []);
+    onNote((j.backups ?? []).length ? `${j.backups.length} backup set(s) found.` : 'No backups in JARVIS/backups yet.');
+  };
+  const preview = async () => {
+    if (!stamp) return;
+    onNote('Reading the backup and building the preview...');
+    const { ok, j } = await call({ action: 'restore_propose', stamp });
+    if (!ok) { onNote(`Preview failed: ${j.error ?? 'error'}`); return; }
+    setProp({ id: j.id, hash: j.hash, plan: j.plan ?? [], stamp: j.stamp });
+    onNote('Preview ready. Nothing changed yet.');
+  };
+  const decide = async (approve: boolean) => {
+    if (!prop) return;
+    const { ok, j } = await call({ action: 'restore_decide', id: prop.id, approve, hash: prop.hash });
+    onNote(ok ? (approve ? `RESTORED: ${(j.applied ?? []).join(', ')}` : 'Restore rejected, nothing changed.') : `Restore failed: ${j.error ?? 'error'}`);
+    if (ok || approve) setProp(null);
+  };
+  return (
+    <div className="flex flex-col gap-1.5 font-mono-tech text-[11px] text-[var(--text-main)] border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <span>Restore from a Drive backup <b className="text-[var(--text-dim)]">(replaces current settings, memory, library and routines; keys and tokens are never in backups and stay as they are)</b></span>
+        <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)]" onClick={() => void list()}>LIST BACKUPS</button>
+      </div>
+      {sets && (
+        <div className="flex items-center gap-2 flex-wrap">
+          {sets.length === 0 && <span className="text-[var(--text-dim)]">No backups yet. Press BACK UP NOW first.</span>}
+          {sets.length > 0 && (
+            <>
+              <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1 outline-none" value={stamp} onChange={(e) => { setStamp(e.target.value); setProp(null); }}>
+                <option value="">pick a backup</option>
+                {sets.map((s) => <option key={s.stamp} value={s.stamp} disabled={!s.complete}>{s.stamp.replace(/(\d{8})(\d{4})/, '$1 $2')}{s.complete ? '' : ' (incomplete)'}</option>)}
+              </select>
+              <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)] disabled:opacity-40" disabled={!stamp} onClick={() => void preview()}>PREVIEW</button>
+            </>
+          )}
+        </div>
+      )}
+      {prop && (
+        <div className="flex flex-col gap-1.5 border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
+          <span className="text-[var(--alert)]">This REPLACES the current content of each listed collection with the backup version:</span>
+          {prop.plan.map((p) => (
+            <span key={p.collection} className="text-[var(--text-dim)]">{p.collection}: {p.docs} record(s){p.sample.length ? ` - e.g. ${p.sample.join(', ')}` : ''}</span>
+          ))}
+          <span className="text-[10px] text-[var(--text-dim)] break-all">payload hash: {prop.hash}</span>
+          <div className="flex gap-2">
+            <button type="button" className="border border-[var(--alert)] px-2 py-0.5 text-[var(--alert)]" onClick={() => void decide(true)}>APPROVE RESTORE (exact hash)</button>
+            <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)]" onClick={() => void decide(false)}>REJECT</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export function SettingsPanel() {
   useProjects();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -175,6 +246,7 @@ export function SettingsPanel() {
             }}>BACK UP NOW</button>
           </div>
         )}
+        {drive?.connected && <RestoreFromBackup onNote={setDriveNote} />}
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
           <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
