@@ -19,6 +19,7 @@ import { WikiPanel } from './components/WikiPanel';
 import { useView } from './lib/view';
 import { HealthPanel } from './components/HealthPanel';
 import { LadderPanel } from './components/LadderPanel';
+import { GuidePanel } from './components/GuidePanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { McpPanel } from './components/McpPanel';
@@ -53,6 +54,7 @@ const TABS = [
   { id: 'files', label: 'FILES' },
   { id: 'activity', label: 'ACTIVITY' },
   { id: 'settings', label: 'SETTINGS' },
+  { id: 'guide', label: 'GUIDE' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
 
@@ -195,6 +197,7 @@ function Shell() {
         {tab === 'companion' && <CompanionPanel />}
         {tab === 'files' && <FilesPanel />}
         {tab === 'activity' && <ActivityPanel />}
+        {tab === 'guide' && <GuidePanel />}
         {tab === 'settings' && (
           <>
             <SettingsPanel />
