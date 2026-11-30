@@ -23,6 +23,13 @@ class Col {
     Object.assign(d, u.$set ?? {});
     return { modifiedCount: 1 };
   }
+  async findOneAndUpdate(q: Doc, u: Doc, o: Doc = {}) {
+    let d = this.rows.find((x) => match(x, q));
+    if (!d) { if (!o.upsert) return null; d = { ...(q._id ? { _id: q._id } : {}) }; this.rows.push(d); }
+    for (const [k, v] of Object.entries(u.$inc ?? {})) d[k] = (d[k] ?? 0) + (v as number);
+    Object.assign(d, u.$set ?? {});
+    return { value: d };
+  }
   async deleteOne(q: Doc) { this.rows = this.rows.filter((d) => !match(d, q)); }
 }
 export function fakeDb() {

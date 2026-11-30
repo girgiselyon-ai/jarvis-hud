@@ -16,6 +16,7 @@ import { MemoryPanel } from './components/MemoryPanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
+import { McpPanel } from './components/McpPanel';
 import { RunsPanel } from './components/RunsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -164,6 +165,7 @@ function Shell() {
         {tab === 'agents' && (
           <div className="flex flex-col gap-4">
             <RunsPanel />
+            <McpPanel />
             <AgentFilesPanel />
             <RegistryPanel />
           </div>

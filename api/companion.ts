@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
@@ -49,6 +50,16 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('mcp_')) {
+        if (a === 'mcp_list') { res.status(200).json({ servers: await mcpList(db) }); return; }
+        if (a === 'mcp_save') { const r = await mcpSave(db, b); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'mcp_allow') { const r = await mcpAllow(db, String(b.id ?? ''), b.tools); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'mcp_remove') { res.status(200).json(await mcpRemove(db, String(b.id ?? ''))); return; }
+        if (a === 'mcp_tools') { const r = await mcpTools(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'mcp_call') { const r = await mcpCall(db, String(b.id ?? ''), b.tool, b.args); res.status(r.ok ? 200 : 400).json(r); return; }
+        res.status(400).json({ error: 'unknown action' });
         return;
       }
       if (a.startsWith('run_')) {
