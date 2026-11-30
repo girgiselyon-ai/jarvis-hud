@@ -489,6 +489,22 @@ function toMessages(contents: any[]): GroqMessage[] {
   return messages;
 }
 
+/**
+ * Gemini 3 thinking models validate thought signatures on functionCall parts: a rebuilt
+ * history without them gets a 400. The signatures never reached the browser, so for Gemini
+ * targets we attach the documented skip sentinel to each assistant tool call.
+ */
+export function withGeminiThoughts(messages: GroqMessage[]): unknown[] {
+  return messages.map((m) => {
+    const calls = (m as { tool_calls?: unknown[] }).tool_calls;
+    if (m.role !== 'assistant' || !Array.isArray(calls) || calls.length === 0) return m;
+    return {
+      ...(m as object),
+      tool_calls: calls.map((tc) => ({ ...(tc as object), extra_content: { google: { thought_signature: 'skip_thought_signature_validator' } } })),
+    };
+  });
+}
+
 /** Images from the browser (already shrunk there). Only jpeg/png/webp base64, at most 8, about 3 MB together. */
 export function cleanImages(raw: unknown): Array<{ mime: string; data: string }> {
   const out: Array<{ mime: string; data: string }> = [];
@@ -630,13 +646,15 @@ export default async function handler(req: any, res: any): Promise<void> {
         ...(wantStream ? { stream: true } : {}),
       }),
     });
-  const callExternal = (p: Extract<BrainPlan, { kind: 'real' }>): Promise<Response> =>
-    fetch(p.url, {
+  const callExternal = (p: Extract<BrainPlan, { kind: 'real' }>): Promise<Response> => {
+    const history = toMessages(contents);
+    const isGem = p.url.includes('generativelanguage');
+    return fetch(p.url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.secret}` },
       body: JSON.stringify({
         model: p.model,
-        messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)],
+        messages: [{ role: 'system', content: sysP(req.body?.project) }, ...(isGem ? withGeminiThoughts(history) : history)],
         tools: groqTools,
         tool_choice: 'auto',
         temperature: 0.6,
@@ -644,10 +662,12 @@ export default async function handler(req: any, res: any): Promise<void> {
         ...(wantStream ? { stream: true } : {}),
       }),
     });
+  };
   const images = cleanImages(req.body?.images);
   const callVision = (): Promise<Response> => {
-    const msgs = withImages([{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], images);
+    const history = toMessages(contents);
     const gk = process.env.GEMINI_API_KEY;
+    const msgs = withImages([{ role: 'system', content: sysP(req.body?.project) }, ...(gk ? withGeminiThoughts(history) : history)], images);
     return gk
       ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }) })
       : fetch(GROQ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct', messages: msgs, temperature: 0.4, max_tokens: 1200, ...(wantStream ? { stream: true } : {}) }) });
@@ -712,7 +732,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
+        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...withGeminiThoughts(toMessages(contents))], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
       }).catch(() => null);
       if (gr && gr.ok) {
         route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini free tier`;
