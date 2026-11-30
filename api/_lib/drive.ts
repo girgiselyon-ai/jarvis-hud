@@ -230,7 +230,7 @@ export async function driveLs(db: any, folderId?: unknown): Promise<{ ok: true; 
   return { ok: true, folder: path[path.length - 1] ?? { id, name: 'JARVIS' }, path, items };
 }
 
-export async function driveInline(db: any, id: string): Promise<{ ok: true; mime: string; name: string; data: string; kind: 'image' | 'text' | 'pdf'; link: string } | { ok: false; error: string; link?: string }> {
+export async function driveInline(db: any, id: string): Promise<{ ok: true; mime: string; name: string; data: string; kind: 'image' | 'text' | 'pdf' | 'embed'; link: string; size?: number } | { ok: false; error: string; link?: string }> {
   const c = await ctx(db);
   if (!c) return { ok: false, error: 'Drive is not connected' };
   if (!(await inTree(c.token, c.root, id))) return { ok: false, error: 'outside the JARVIS folder' };
@@ -238,11 +238,17 @@ export async function driveInline(db: any, id: string): Promise<{ ok: true; mime
   if (!m.name) return { ok: false, error: 'unknown file' };
   const link = m.webViewLink ?? '';
   const kind = String(m.mimeType).startsWith('image/') ? 'image' : m.mimeType === 'application/pdf' ? 'pdf' : String(m.mimeType).startsWith('text/') || m.mimeType === 'application/json' ? 'text' : null;
-  if (!kind || Number(m.size ?? 0) > MAX_INLINE_BYTES) return { ok: false, error: 'too big or not previewable here, open it in Drive', link };
+  const mt = String(m.mimeType);
+  // Video, audio, big files and every other type are shown through Google's own sandboxed preview frame (the browser streams from Google, not through this server).
+  if (!kind || mt.startsWith('video/') || mt.startsWith('audio/') || Number(m.size ?? 0) > MAX_INLINE_BYTES) {
+    await audit(db, 'drive_file_viewed', id, `${m.name} (${mt}, ${Number(m.size ?? 0)} B, Google preview frame, view only)`);
+    return { ok: true, mime: mt, name: m.name, kind: 'embed', data: '', link, size: Number(m.size ?? 0) };
+  }
   const r = await fetch(`${API}/${encodeURIComponent(id)}?alt=media`, { headers: hdr(c.token) });
   if (!r.ok) return { ok: false, error: `Drive said ${r.status}`, link };
   const buf = Buffer.from(await r.arrayBuffer());
   if (buf.length > MAX_INLINE_BYTES) return { ok: false, error: 'too big to preview, open it in Drive', link };
+  await audit(db, 'drive_file_viewed', id, `${m.name} (view only, shown to the user)`);
   return { ok: true, mime: m.mimeType, name: m.name, kind, data: kind === 'text' ? buf.toString('utf8') : buf.toString('base64'), link };
 }
 

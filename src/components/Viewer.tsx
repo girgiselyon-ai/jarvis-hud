@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
-export interface ViewItem { kind: 'image' | 'text' | 'pdf'; name: string; mime?: string; data: string; link?: string }
+export interface ViewItem { kind: 'image' | 'text' | 'pdf' | 'embed'; name: string; mime?: string; data: string; link?: string; fileId?: string; size?: number }
+const PLAYABLE = (m = '') => m.startsWith('video/') || m.startsWith('audio/') || m === 'application/pdf' || m.startsWith('application/vnd.') || m.startsWith('application/msword');
 const pdfUrl = (b64: string): string => {
   const bin = atob(b64);
   const u = new Uint8Array(bin.length);
@@ -30,7 +31,17 @@ export function Viewer() {
           <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => setItem(null)}>CLOSE</button>
         </div>
         <div className="overflow-auto flex-1 min-h-[120px]">
-          {item.kind === 'image' ? (
+          {item.kind === 'embed' ? (
+            <div className="flex flex-col gap-2 font-mono-tech text-[11px]">
+              <div className="rounded bg-black/40 p-2">{item.name}<br /><span className="text-[var(--text-dim)]">{item.mime ?? 'unknown type'}{item.size ? ` . ${(item.size / 1048576).toFixed(item.size > 1048576 ? 1 : 3)} MB` : ''}</span></div>
+              {item.fileId && PLAYABLE(item.mime) ? (
+                <iframe title={item.name} src={`https://drive.google.com/file/d/${encodeURIComponent(item.fileId)}/preview`} sandbox="allow-scripts allow-same-origin allow-popups allow-presentation" referrerPolicy="no-referrer" allow="fullscreen" className="w-full h-[60vh] rounded border-0 bg-black" />
+              ) : (
+                <div className="text-[var(--text-dim)]">No inline preview for this type. It is never opened or run here. Use OPEN IN DRIVE or DOWNLOAD.</div>
+              )}
+              {item.fileId && <a href={`https://drive.google.com/uc?export=download&id=${encodeURIComponent(item.fileId)}`} target="_blank" rel="noopener noreferrer" className="hud-btn self-start px-2 py-0.5 text-[10px]">DOWNLOAD</a>}
+            </div>
+          ) : item.kind === 'image' ? (
             <img alt={item.name} src={`data:${item.mime ?? 'image/png'};base64,${item.data}`} className="max-w-full mx-auto rounded" />
           ) : item.kind === 'pdf' ? (
             <embed type="application/pdf" src={pdfUrl(item.data)} className="w-full h-[70vh] rounded" />

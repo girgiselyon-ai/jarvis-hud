@@ -76,7 +76,7 @@ export function DriveBrowser({ email }: { email: string | null }) {
   const view = async (i: Item) => {
     const r = await fetch(`/api/companion?drivefile=${encodeURIComponent(i.id)}`, { headers: authHeaders() });
     const j = await r.json();
-    if (r.ok) openViewer({ kind: j.kind, name: j.name, mime: j.mime, data: j.data, link: j.link });
+    if (r.ok) openViewer({ kind: j.kind, name: j.name, mime: j.mime, data: j.data, link: j.link, fileId: i.id, size: j.size });
     else if (i.link) window.open(i.link, '_blank', 'noopener,noreferrer');
     else setErr(String(j.error ?? 'could not open'));
   };
