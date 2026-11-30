@@ -2,24 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { checkSession, getIdleMinutes, login, lockNow } from '../lib/projects';
 import { setupNeeded } from '../lib/setup';
 import { FirstRunSetup } from './FirstRunSetup';
+import { say, setVoice, voiceOn as voiceIsOn } from '../lib/lockvoice';
 
 type Phase = 'checking' | 'locked' | 'open' | 'setup';
 
-const VOICE_KEY = 'jarvis_lock_voice';
-const voiceOn = (): boolean => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; } };
-
-/** Browser voice only: the server voice needs a session, and there is none on the lock screen. */
-function say(text: string, alarm = false): void {
-  if (!voiceOn() || !('speechSynthesis' in window)) return;
-  window.speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const voices = window.speechSynthesis.getVoices();
-  const v = voices.find((x) => x.lang.includes('en-GB') && /male|daniel|arthur|oliver|george/i.test(x.name)) ?? voices.find((x) => x.lang.includes('en-GB')) ?? voices.find((x) => x.lang.startsWith('en'));
-  if (v) u.voice = v;
-  u.rate = alarm ? 0.92 : 0.98;
-  u.pitch = alarm ? 0.7 : 0.85;
-  window.speechSynthesis.speak(u);
-}
+const voiceOn = () => voiceIsOn();
 
 const CSS = `
 @keyframes jv-spin { to { transform: rotate(360deg); } }
@@ -128,7 +115,7 @@ export function LockGate({ children }: { children: ReactNode }) {
         <div className="jv-scanline absolute left-0 right-0 h-24" style={{ background: `linear-gradient(transparent, ${defense ? 'rgba(255,42,69,.14)' : 'rgba(var(--primary-rgb),.10)'}, transparent)`, animation: `jv-scan ${defense ? 1.4 : 5}s linear infinite` }} />
         {defense && <div className="jv-flash absolute inset-0" style={{ background: '#ff0022', animation: 'jv-flash .7s ease-in-out infinite' }} />}
       </div>
-      <button type="button" aria-label={mute ? 'Unmute lock screen voice' : 'Mute lock screen voice'} className="absolute top-3 right-3 font-mono-tech text-[10px] tracking-widest border border-[rgba(var(--primary-rgb),0.4)] rounded px-2 py-1 text-[var(--text-dim)]" onClick={() => { const next = !mute; setMute(next); try { localStorage.setItem(VOICE_KEY, next ? 'off' : 'on'); } catch { /* ignore */ } if (next) window.speechSynthesis?.cancel(); }}>VOICE {mute ? 'OFF' : 'ON'}</button>
+      <button type="button" aria-label={mute ? 'Unmute lock screen voice' : 'Mute lock screen voice'} className="absolute top-3 right-3 font-mono-tech text-[10px] tracking-widest border border-[rgba(var(--primary-rgb),0.4)] rounded px-2 py-1 text-[var(--text-dim)]" onClick={() => { const next = !mute; setMute(next); setVoice(!next); setVoice(!next); }}>VOICE {mute ? 'OFF' : 'ON'}</button>
       <form
         className={`relative w-full max-w-sm flex flex-col gap-4 items-center text-center ${defense ? 'jv-shake' : ''}`}
         style={defense ? { animation: 'jv-shake .5s' } : undefined}

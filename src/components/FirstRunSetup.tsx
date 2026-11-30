@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createOwner, recoverOwner } from '../lib/setup';
+import { say, setVoice, voiceOn } from '../lib/lockvoice';
 
 const CSS = `
 @keyframes fr-spin { to { transform: rotate(360deg); } }
 @keyframes fr-spin-r { to { transform: rotate(-360deg); } }
 @keyframes fr-pulse { 0%,100% { opacity: .5; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.05); } }
+@keyframes fr-scan { 0% { transform: translateY(-110%); } 100% { transform: translateY(110%); } }
 @media (prefers-reduced-motion: reduce) { .fr-a,.fr-b,.fr-core { animation: none !important; } }
 `;
 
@@ -34,6 +36,21 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [mute, setMute] = useState(() => !voiceOn());
+  const [greeted, setGreeted] = useState(false);
+
+  // Same voice as the lock screen: it greets on the first interaction, never before.
+  useEffect(() => {
+    if (greeted) return;
+    const go = () => { setGreeted(true); say('First run. This instance has no owner yet. Choose your own passcode, sir.'); };
+    window.addEventListener('pointerdown', go, { once: true });
+    window.addEventListener('keydown', go, { once: true });
+    return () => { window.removeEventListener('pointerdown', go); window.removeEventListener('keydown', go); };
+  }, [greeted]);
+
+  useEffect(() => {
+    if (recovery) say('Write this recovery code down. It is shown once.');
+  }, [recovery]);
 
   const submitCreate = async () => {
     setError('');
@@ -57,6 +74,10 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
   return (
     <div className="fixed inset-0 flex items-start sm:items-center justify-center p-4 sm:p-6 overflow-y-auto" style={{ background: 'radial-gradient(circle at 50% 35%, #1a1240 0%, #07050f 70%)' }}>
       <style>{CSS}</style>
+      <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div className="absolute left-0 right-0 h-24" style={{ background: 'linear-gradient(transparent, rgba(var(--primary-rgb),.10), transparent)', animation: 'fr-scan 5s linear infinite' }} />
+      </div>
+      <button type="button" aria-label={mute ? 'Unmute voice' : 'Mute voice'} className="absolute top-3 right-3 font-mono-tech text-[10px] tracking-widest border border-[rgba(var(--primary-rgb),0.4)] rounded px-2 py-1 text-[var(--text-dim)]" onClick={() => { const next = !mute; setMute(next); setVoice(!next); }}>VOICE {mute ? 'OFF' : 'ON'}</button>
       <div className="relative w-full max-w-md flex flex-col gap-4 items-center text-center py-6">
         <Rings />
         <div className="font-orbitron text-xl sm:text-2xl font-bold tracking-[0.3em]" style={{ color: 'var(--primary)' }}>J.A.R.V.I.S.</div>
