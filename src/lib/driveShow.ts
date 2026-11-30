@@ -2,15 +2,16 @@
 import { authHeaders } from './projects';
 import { logTerminal } from './store';
 import { openViewerConfirmed } from '../components/Viewer';
+import { listingLines, pickFile, type DriveItem } from './driveMatch';
 
-interface It { id: string; name: string; mime: string; folder: boolean; size: number; link: string }
+type It = DriveItem;
 async function ls(id?: string): Promise<{ ok: boolean; error?: string; folder?: { id: string; name: string }; items?: It[] }> {
   try {
     const r = await fetch(`/api/companion?drivels=${encodeURIComponent(id ?? '1')}`, { headers: authHeaders() });
     return await r.json();
   } catch { return { ok: false, error: 'Drive link unavailable' }; }
 }
-const kb = (n: number) => (n > 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+
 
 export async function openDriveFile(it: It): Promise<{ status: string; detail: string }> {
   try {
@@ -30,8 +31,7 @@ export async function showDrive(query: string): Promise<{ status: string; detail
   const root = await ls();
   if (!root.ok) { logTerminal(`DRIVE: ${String(root.error ?? 'unavailable').toUpperCase()}`, 'warn'); return { status: 'failed', detail: String(root.error ?? 'Drive unavailable') }; }
   const print = (f: string, items: It[]) => {
-    logTerminal(`DRIVE FOLDER ${f}: ${items.length ? '' : 'empty'}`, 'info');
-    for (const i of items) logTerminal(`  ${i.folder ? '[folder]' : '[file]  '} ${i.name}${i.folder ? '' : ` (${kb(i.size)})`}`, 'info');
+    for (const line of listingLines(f, items).lines) logTerminal(line, 'info');
   };
   if (!q) {
     print(root.folder?.name ?? 'JARVIS',root.items??[]);
@@ -51,14 +51,16 @@ export async function showDrive(query: string): Promise<{ status: string; detail
     }
     if (hits.some((h) => h.id === query.trim() || h.name.toLowerCase() === q)) break;
   }
-  const matches=hits.filter(h=>h.id===query.trim()||h.name.toLowerCase()===q);
-  const candidates=matches.length?matches:hits;
-  if(candidates.length>1){
+  const pick = pickFile(hits, query);
+  if (pick.kind === 'ambiguous') {
     logTerminal(`MULTIPLE FILES MATCH "${query}". USE AN EXACT FILE ID.`, 'warn');
-    for(const h of candidates)logTerminal(`  ${h.name} . ID ${h.id}`,'info');
-    return {status:'failed',detail:'More than one file matches. No file opened. Ask the user to select a specific file ID from the displayed matches.'};
+    for (const h of pick.candidates) logTerminal(`  ${h.name} . ID ${h.id}`, 'info');
+    return { status: 'failed', detail: 'More than one file matches. No file opened. Ask the user to select a specific file ID from the displayed matches.' };
   }
-  const exact=candidates[0];
-  if (!exact) { logTerminal(`NO FILE MATCHING "${query}" IN THE JARVIS FOLDER`, 'warn'); return { status: 'failed', detail: 'no such file in the JARVIS folder' }; }
-  return openDriveFile(exact);
+  if (pick.kind === 'none') {
+    logTerminal(`NO FILE MATCHING "${query}" IN THE JARVIS FOLDER`, 'warn');
+    return { status: 'failed', detail: 'no such file in the JARVIS folder' };
+  }
+  if (pick.kind === 'partial') logTerminal(`NAME WAS NOT EXACT: "${query}" -> ${pick.item.name}`, 'warn');
+  return openDriveFile(pick.item);
 }
