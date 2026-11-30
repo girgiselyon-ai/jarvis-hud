@@ -14,7 +14,7 @@ export interface Perms { read: boolean; write: boolean; send: boolean; spend: bo
 export interface Actor { ownerId: string }
 export interface ProviderAccount {
   id: string; ownerId: string; provider: ProviderId; label: string; plan: Plan;
-  spendCapUsd: number; monthlyTokenQuota: number; enabled: boolean; perms: Perms; status: 'mock' | 'not_connected' | 'connected' | 'expired';
+  spendCapUsd: number; quotaTokens: number | null; quotaReportedAt: number | null; enabled: boolean; perms: Perms; status: 'mock' | 'not_connected' | 'connected' | 'expired';
 }
 export type Fail = { ok: false; error: string };
 export type Ok<T> = { ok: true } & T;
@@ -30,7 +30,7 @@ const mine = (actor: Actor) => store.get(key(actor)) ?? [];
 const clone = (a: ProviderAccount): ProviderAccount => ({ ...a, perms: { ...a.perms } });
 const DENIED = 'access denied';
 
-function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; monthlyTokenQuota: number; perms: Perms; provider: ProviderId } | Fail {
+function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; perms: Perms; provider: ProviderId } | Fail {
   const provider = String(input?.provider ?? '') as ProviderId;
   if (!PROVIDERS.includes(provider)) return { ok: false, error: 'unknown provider' };
   const label = String(input?.label ?? '').trim().slice(0, 60);
@@ -39,10 +39,8 @@ function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; mo
   if (!['free', 'paid', 'mixed', 'team'].includes(plan)) return { ok: false, error: 'unknown plan' };
   const cap = Number(input?.spendCapUsd ?? 0);
   if (!Number.isFinite(cap) || cap < 0 || cap > 5000) return { ok: false, error: 'spend cap must be between 0 and 5000' };
-  const quota = Number(input?.monthlyTokenQuota ?? 0);
-  if (!Number.isFinite(quota) || quota < 0 || quota > 100_000_000) return { ok: false, error: 'token quota must be between 0 and 100,000,000' };
   const p = input?.perms ?? {};
-  return { label, plan, spendCapUsd: Math.round(cap), monthlyTokenQuota: Math.round(quota), provider, perms: { read: p.read !== false, write: p.write === true, send: p.send === true, spend: p.spend === true } };
+  return { label, plan, spendCapUsd: Math.round(cap), provider, perms: { read: p.read !== false, write: p.write === true, send: p.send === true, spend: p.spend === true } };
 }
 
 /** The caller's own accounts only. Another user's accounts never appear, not even as a count. */
@@ -50,7 +48,7 @@ export function listAccounts(actor: Actor): ProviderAccount[] { return mine(acto
 
 export function addAccount(actor: Actor, input: unknown): Ok<{ account: ProviderAccount }> | Fail {
   const c = clean(input); if ('ok' in c) return c;
-  const account: ProviderAccount = { id: `pa-${crypto.randomUUID()}`, ownerId: key(actor), provider: c.provider, label: c.label, plan: c.plan, spendCapUsd: c.spendCapUsd, monthlyTokenQuota: c.monthlyTokenQuota, enabled: false, perms: c.perms, status: 'mock' };
+  const account: ProviderAccount = { id: `pa-${crypto.randomUUID()}`, ownerId: key(actor), provider: c.provider, label: c.label, plan: c.plan, spendCapUsd: c.spendCapUsd, quotaTokens: null, quotaReportedAt: null, enabled: false, perms: c.perms, status: 'mock' };
   store.set(key(actor), [...mine(actor), account]);
   return { ok: true, account: clone(account) };
 }
@@ -65,7 +63,7 @@ export function patchAccount(actor: Actor, id: string, patch: unknown): Ok<{ acc
   if (typeof p.label === 'string') { const l = p.label.trim().slice(0, 60); if (!l) return { ok: false, error: 'an account needs a label' }; next.label = l; }
   if (p.plan !== undefined) { if (!['free', 'paid', 'mixed', 'team'].includes(String(p.plan))) return { ok: false, error: 'unknown plan' }; next.plan = String(p.plan) as Plan; }
   if (p.spendCapUsd !== undefined) { const c = Number(p.spendCapUsd); if (!Number.isFinite(c) || c < 0 || c > 5000) return { ok: false, error: 'spend cap must be between 0 and 5000' }; next.spendCapUsd = Math.round(c); }
-  if (p.monthlyTokenQuota !== undefined) { const q = Number(p.monthlyTokenQuota); if (!Number.isFinite(q) || q < 0 || q > 100_000_000) return { ok: false, error: 'token quota must be between 0 and 100,000,000' }; next.monthlyTokenQuota = Math.round(q); }
+  if (p.quotaTokens !== undefined || p.monthlyTokenQuota !== undefined) return { ok: false, error: 'quota is read from the provider, not typed' };
   if (p.enabled !== undefined) next.enabled = p.enabled === true;
   if (p.perms && typeof p.perms === 'object') for (const k of ['read', 'write', 'send', 'spend'] as const) if (p.perms[k] !== undefined) next.perms[k] = p.perms[k] === true;
   const copy = [...list]; copy[i] = next; store.set(key(actor), copy);
@@ -117,7 +115,7 @@ export function canUse(actor: Actor, accountId: string, perm: keyof Perms, amoun
   return { ok: true };
 }
 
-/** The user's main brain: one of their own accounts. It distributes work and picks which provider and account serves each task. */
+/** The user's main brain: one per user account, chosen from their own accounts, defaulting to a Google/Gemini account. */
 export function setMainBrain(actor: Actor, accountId: string | null): Ok<Record<string, never>> | Fail {
   if (accountId === null || accountId === '') { brains.delete(key(actor)); return { ok: true }; }
   const a = mine(actor).find((x) => x.id === String(accountId));
@@ -126,10 +124,30 @@ export function setMainBrain(actor: Actor, accountId: string | null): Ok<Record<
   brains.set(key(actor), String(accountId));
   return { ok: true };
 }
-/** The main brain only ever resolves inside this owner's own accounts. No cross-user fallback, ever. */
-export function mainBrain(actor: Actor): ProviderAccount | null {
+export interface BrainSelection { account: ProviderAccount; source: 'user' | 'default' }
+/**
+ * One main brain per user account. Default is the user's own Google/Gemini account when one exists; otherwise there is
+ * none and JARVIS asks. Once the user chooses, that choice holds: if the chosen account is removed or disabled the answer
+ * is "ask the user", never a silent switch to another account.
+ */
+export function mainBrain(actor: Actor): BrainSelection | null {
+  const list = mine(actor);
   const id = brains.get(key(actor));
-  if (!id) return null;
-  const a = mine(actor).find((x) => x.id === id);
-  return a && a.enabled ? clone(a) : null;
+  if (id) {
+    const a = list.find((x) => x.id === id);
+    if (!a || !a.enabled) return null;
+    return { account: clone(a), source: 'user' };
+  }
+  const g = list.find((a) => a.provider === 'google' && a.enabled);
+  return g ? { account: clone(g), source: 'default' } : null;
+}
+/** Quota is never typed by a user: a connected provider reports it, and until then it stays unknown. */
+export function setQuotaFromProvider(actor: Actor, accountId: string, totalTokens: number, now = Date.now()): Ok<{ account: ProviderAccount }> | Fail {
+  const list = mine(actor); const i = list.findIndex((a) => a.id === String(accountId));
+  if (i < 0) return { ok: false, error: DENIED };
+  const n = Number(totalTokens);
+  if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'quota must be zero or more' };
+  const next: ProviderAccount = { ...list[i], quotaTokens: Math.round(n), quotaReportedAt: now };
+  const c = [...list]; c[i] = next; store.set(key(actor), c);
+  return { ok: true, account: clone(next) };
 }

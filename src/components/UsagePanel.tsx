@@ -9,15 +9,15 @@ import { useState } from 'react';
 const btn = 'hud-btn px-2 py-1 font-mono-tech text-[10px] tracking-widest';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const DAY = 24 * 60 * 60 * 1000;
-interface Row { account: string; provider: string; tokensIn: number; tokensOut: number; cost: number; quota: number; feature: string; project: string; at: number }
+interface Row { account: string; provider: string; tokensIn: number; tokensOut: number; cost: number; quota: number | null; feature: string; project: string; at: number }
 const NOW = Date.UTC(2026, 10, 30, 12);
 const SAMPLE: Row[] = [
   { account: 'girgiselyon@gmail.com', provider: 'GOOGLE', tokensIn: 182_400, tokensOut: 41_200, cost: 0, quota: 1_000_000, feature: 'CHAT', project: 'general', at: NOW - 2 * 3600_000 },
   { account: 'girgiselyon@gmail.com', provider: 'GOOGLE', tokensIn: 12_000, tokensOut: 3_000, cost: 0, quota: 1_000_000, feature: 'FILES & DRIVE', project: 'jarvis-hud', at: NOW - 26 * 3600_000 },
   { account: 'ChatGPT Plus', provider: 'OPENAI', tokensIn: 240_000, tokensOut: 96_000, cost: 0.42, quota: 500_000, feature: 'CHAT', project: 'jarvis-hud', at: NOW - 5 * 3600_000 },
   { account: 'ChatGPT Plus', provider: 'OPENAI', tokensIn: 0, tokensOut: 0, cost: 0.0336, quota: 500_000, feature: 'IMAGES', project: 'jarvis-hud', at: NOW - 9 * 3600_000 },
-  { account: 'Claude Pro', provider: 'ANTHROPIC', tokensIn: 96_000, tokensOut: 38_000, cost: 0.18, quota: 2_000_000, feature: 'CODE', project: 'jarvis-hud', at: NOW - 3 * DAY },
-  { account: 'Claude Pro', provider: 'ANTHROPIC', tokensIn: 40_000, tokensOut: 9_000, cost: 0.05, quota: 2_000_000, feature: 'CHAT', project: 'general', at: NOW - 9 * DAY },
+  { account: 'Claude Pro', provider: 'ANTHROPIC', tokensIn: 96_000, tokensOut: 38_000, cost: 0.18, quota: null, feature: 'CODE', project: 'jarvis-hud', at: NOW - 3 * DAY },
+  { account: 'Claude Pro', provider: 'ANTHROPIC', tokensIn: 40_000, tokensOut: 9_000, cost: 0.05, quota: null, feature: 'CHAT', project: 'general', at: NOW - 9 * DAY },
 ];
 const fmt = (n: number) => n.toLocaleString('en-US');
 const money = (n: number) => `$${n.toFixed(4)}`;
@@ -34,7 +34,7 @@ export function UsagePanel() {
     for (const r of rows) { const key = k(r); const cur = m.get(key) ?? { tokens: 0, cost: 0 }; cur.tokens += r.tokensIn + r.tokensOut; cur.cost += r.cost; m.set(key, cur); }
     return [...m.entries()].sort((a, b) => b[1].tokens - a[1].tokens);
   };
-  const byAccount = sum((r) => `${r.provider}|${r.account}|${r.quota}`);
+  const byAccount = sum((r) => `${r.provider}|${r.account}`);
   const byFeature = sum((r) => r.feature);
   const byProject = sum((r) => r.project);
   const totalTokens = rows.reduce((n, r) => n + r.tokensIn + r.tokensOut, 0);
@@ -84,12 +84,12 @@ export function UsagePanel() {
               <table className="w-full font-mono-tech text-[11px] text-[var(--text-main)]">
                 <thead><tr className="text-[var(--text-dim)] text-left"><th className="pr-3">ACCOUNT</th><th className="pr-3">TOKENS</th><th className="pr-3">COST</th><th className="pr-3">QUOTA LEFT</th></tr></thead>
                 <tbody>
-                  {byAccount.map(([k, v]) => { const [provider, account, quota] = k.split('|'); const left = Number(quota) - v.tokens; return (
-                    <tr key={k}><td className="pr-3">{provider} . {account}</td><td className="pr-3">{fmt(v.tokens)}</td><td className="pr-3">{money(v.cost)}</td><td className="pr-3">{fmt(Math.max(0, left))} of {fmt(Number(quota))}{left <= 0 ? ' . over quota' : ''}</td></tr>); })}
+                  {byAccount.map(([k, v]) => { const [provider, account] = k.split('|'); const quota = rows.find((r) => r.provider === provider && r.account === account)?.quota ?? null; const left = quota === null ? null : quota - v.tokens; return (
+                    <tr key={k}><td className="pr-3">{provider} . {account}</td><td className="pr-3">{fmt(v.tokens)}</td><td className="pr-3">{money(v.cost)}</td><td className="pr-3">{left === null ? 'unknown . provider has not reported it' : `${fmt(Math.max(0, left))} of ${fmt(quota as number)}${left <= 0 ? ' . over quota' : ''}`}</td></tr>); })}
                 </tbody>
               </table>
             </div>
-            <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">Quota left is the account's own quota minus what was metered in the selected dates. An account with no quota set shows nothing here.</p>
+            <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">Quota is read from the provider once that account is connected; it is never typed by hand. Until then it stays unknown, and JARVIS shows unknown rather than a made-up number.</p>
           </div>
 
           <div className="hud-panel corner-brackets p-3 flex flex-col gap-2">

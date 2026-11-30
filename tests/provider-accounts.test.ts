@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addAccount, listAccounts, patchAccount, removeAccount, setFeatureAccount, resolveFeatureAccount, canUse, resetProviderAccounts, setMainBrain, mainBrain } from '../api/_lib/provider-accounts.ts';
+import { addAccount, listAccounts, patchAccount, removeAccount, setFeatureAccount, resolveFeatureAccount, canUse, resetProviderAccounts, setMainBrain, mainBrain, setQuotaFromProvider } from '../api/_lib/provider-accounts.ts';
 
 const A = { ownerId: 'user-A' };
 const B = { ownerId: 'user-B' };
@@ -74,16 +74,34 @@ test('removing an account also clears the routes that pointed at it', () => {
   assert.equal(resolveFeatureAccount(A, 'images').ok, false);
 });
 
-test('the main brain is one of the user own accounts, and never another user account', () => {
+test('the main brain defaults to the user own Google account and never switches silently', () => {
   resetProviderAccounts();
-  const a = addAccount(A, input); if (!a.ok) throw Error('x');
   assert.equal(mainBrain(A), null);
-  assert.deepEqual(setMainBrain(A, a.account.id), { ok: false, error: 'that account is disabled' });
-  patchAccount(A, a.account.id, { enabled: true });
-  assert.equal(setMainBrain(A, a.account.id).ok, true);
-  assert.equal(mainBrain(A)?.id, a.account.id);
-  assert.deepEqual(setMainBrain(B, a.account.id), { ok: false, error: 'access denied' });
+  const g = addAccount(A, input); if (!g.ok) throw Error('x');
+  patchAccount(A, g.account.id, { enabled: true });
+  const d = mainBrain(A); assert.equal(d?.source, 'default'); assert.equal(d?.account.id, g.account.id);
+  assert.equal(setMainBrain(A, g.account.id).ok, true);
+  assert.equal(mainBrain(A)?.source, 'user');
+  const o = addAccount(A, { ...input, provider: 'openai', label: 'ChatGPT Plus' }); if (!o.ok) throw Error('x');
+  patchAccount(A, o.account.id, { enabled: true });
+  assert.equal(setMainBrain(A, o.account.id).ok, true);
+  assert.equal(mainBrain(A)?.account.provider, 'openai');
+  patchAccount(A, o.account.id, { enabled: false });
+  assert.equal(mainBrain(A), null);
+  assert.deepEqual(setMainBrain(B, g.account.id), { ok: false, error: 'access denied' });
   assert.equal(mainBrain(B), null);
-  removeAccount(A, a.account.id);
-  assert.equal(mainBrain(A), null);
+});
+
+test('quota is read from the provider, never typed, and stays unknown until then', () => {
+  resetProviderAccounts();
+  const g = addAccount(A, input); if (!g.ok) throw Error('x');
+  assert.equal(g.account.quotaTokens, null);
+  assert.equal(g.account.quotaReportedAt, null);
+  assert.deepEqual(patchAccount(A, g.account.id, { quotaTokens: 500000 }), { ok: false, error: 'quota is read from the provider, not typed' });
+  assert.equal(listAccounts(A)[0].quotaTokens, null);
+  const r = setQuotaFromProvider(A, g.account.id, 1_000_000, 1_700_000_000_000); assert.equal(r.ok, true);
+  assert.equal(listAccounts(A)[0].quotaTokens, 1_000_000);
+  assert.equal(listAccounts(A)[0].quotaReportedAt, 1_700_000_000_000);
+  assert.deepEqual(setQuotaFromProvider(B, g.account.id, 1), { ok: false, error: 'access denied' });
+  assert.equal(setQuotaFromProvider(A, g.account.id, -5).ok, false);
 });

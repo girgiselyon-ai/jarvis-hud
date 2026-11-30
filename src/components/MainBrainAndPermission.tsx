@@ -22,6 +22,7 @@ const CODE = 'A1B2C3';
 
 export function MainBrainAndPermission() {
   const [brain, setBrain] = useState('g1');
+  const [brainSource, setBrainSource] = useState<'default' | 'user'>('default');
   const [said, setSaid] = useState('');
   const [voice, setVoice] = useState<{ state: 'idle' | 'approved' | 'refused' | 'used'; text: string }>({ state: 'idle', text: '' });
   const [appr, setAppr] = useState(false);
@@ -43,15 +44,19 @@ export function MainBrainAndPermission() {
           <span className="font-mono-tech text-[10px] text-[var(--alert)]">MOCK . NOT SAVED</span>
         </div>
         <p className="font-mono-tech text-[11px] text-[var(--text-dim)]">
-          Any provider can be the main brain. It distributes the work and decides which provider and which account serves each task,
-          inside the permissions and caps you set. Only your own accounts appear here.
+          One main brain per user account. It distributes the work and decides which provider and which account serves each task,
+          inside the permissions and caps you set. Only your own accounts appear here, and there is no per-project main brain.
         </p>
         <label className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] text-[var(--text-main)]">MAIN BRAIN ACCOUNT
-          <select aria-label="Main brain account" className={`${field} min-w-[280px]`} value={brain} onChange={(e) => setBrain(e.target.value)}>
+          <select aria-label="Main brain account" className={`${field} min-w-[280px]`} value={brain} onChange={(e) => { setBrain(e.target.value); setBrainSource('user'); }}>
             {usable.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </select>
         </label>
-        <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">A disabled account cannot be the main brain. If the main brain account is removed, JARVIS asks again instead of switching to another account on its own.</p>
+        <p className="font-mono-tech text-[11px] text-[var(--text-main)]">CURRENT . <b>{brainSource === 'default' ? 'DEFAULT . your Google/Gemini account' : 'CHOSEN BY YOU'}</b></p>
+        <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">
+          Default is your own Google/Gemini account when you have one; if you have none, JARVIS asks instead of picking. You can change it at any time.
+          A disabled account cannot be the main brain, and if the chosen account is removed or disabled JARVIS asks again rather than switching to another account on its own.
+        </p>
       </div>
 
       <div className="hud-panel corner-brackets p-3 flex flex-col gap-2" aria-label="Ask for permission">
