@@ -13,9 +13,7 @@ export function Header() {
         ? 'CAUTION'
         : state.theme === 'combat'
           ? 'COMBAT ALERT'
-          : state.theme === 'stealth'
-            ? 'STEALTH CLOAK'
-            : 'ONLINE';
+          : 'ONLINE';
 
   const badgeTone =
     state.alertLevel === 'critical'
@@ -44,7 +42,7 @@ export function Header() {
         <div>
           <div className="flex items-center gap-2">
             <h1 className="font-orbitron font-bold text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
-              OS v3.6.9
+              Jarvis OS V 3.6.9
             </h1>
             <span
               id="sysAlertBadge"
@@ -55,7 +53,7 @@ export function Header() {
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
           <p className="font-mono-tech text-[11px] text-[var(--text-dim)] tracking-wider">
-            Elyon 936
+            Elyon 936 &amp; Instinct to serve humanity
           </p>
         </div>
       </div>

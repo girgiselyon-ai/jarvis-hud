@@ -250,6 +250,11 @@ export function SettingsPanel() {
           <span>LIVE SESSIONS {health.sessions}</span>
         </div>
       )}
+      <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] border-t border-[rgba(var(--primary-rgb),0.2)] pt-2 flex flex-col gap-0.5">
+        <span className="text-[var(--primary)] tracking-widest">ABOUT</span>
+        <span>Jarvis OS V 3.6.9 . built for Elyon 936 . Instinct to serve humanity.</span>
+        <span>Lucy, Elyon's Instinct assistant, helped write this system's code, and JARVIS knows it and is fond of her for it. Credit part of the design to the Mark-LVII project (CC BY-NC 4.0), see NOTICE.md.</span>
+      </div>
     </div>
   );
 }

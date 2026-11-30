@@ -59,6 +59,20 @@
             --border-glow: rgba(0, 255, 157, 0.35);
         }
 
+        [data-theme="mauve"] {
+            --bg-deep: #0b0610;
+            --bg-panel: rgba(30, 14, 38, 0.72);
+            --primary: #d9a5e8;
+            --primary-rgb: 217, 165, 232;
+            --secondary: #a86fc4;
+            --secondary-rgb: 168, 111, 196;
+            --accent: #f2c6ff;
+            --accent-rgb: 242, 198, 255;
+            --text-main: #f6e6fb;
+            --text-dim: rgba(225, 195, 240, 0.58);
+            --border-glow: rgba(217, 165, 232, 0.4);
+        }
+
         [data-theme="combat"] {
             --bg-deep: #0d0306;
             --bg-panel: rgba(32, 7, 13, 0.74);

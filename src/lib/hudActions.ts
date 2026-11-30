@@ -3,12 +3,13 @@ import { runtime, syncThemeColors } from './runtime';
 
 const THEME_LABEL: Record<ThemeName, string> = {
   astral: 'ASTRAL COSMIC FIELD',
-  mark7: 'MARK VII STANDARD CYAN',
+  mark7: 'STANDARD CYAN',
+  mauve: 'MAUVE AUTO',
   stealth: 'STEALTH RECON EMERALD',
   combat: 'TACTICAL COMBAT CRIMSON',
 };
 
-/** Switch HUD color protocol (MARK VII, STEALTH, COMBAT). */
+/** Switch HUD color protocol (CYAN, STEALTH, COMBAT, MAUVE). */
 export function setHudTheme(themeName: ThemeName, silent = false): void {
   document.body.setAttribute('data-theme', themeName);
   syncThemeColors();

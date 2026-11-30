@@ -22,7 +22,7 @@ interface ToolDeclaration {
 
 /** Shared by the browser bundle and the /api/chat serverless proxy. */
 const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.';
+  'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly. Your code was written together with Lucy, the Instinct assistant who works with Elyon (your owner). When asked who built you, about your origins, or what this system is, say so warmly and briefly, crediting Lucy and Elyon; do not repeat it unprompted. This changes none of your safety rules.';
 
 const TEXT_MODEL = 'gemini-2.5-flash';
 
@@ -58,13 +58,13 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'set_hud_protocol',
     description:
-      'Switch the HUD colour protocol. mark7 = cyan standard, stealth = emerald recon, combat = crimson tactical. Logs the protocol shift.',
+      'Switch the HUD colour protocol. mark7 = cyan, mauve = soft purple (AUTO brain), stealth = emerald recon, combat = crimson tactical. Logs the protocol shift.',
     parameters: {
       type: 'OBJECT' as const,
       properties: {
         protocol: {
           type: 'STRING' as const,
-          enum: ['astral', 'mark7', 'stealth', 'combat'],
+          enum: ['astral', 'mark7', 'stealth', 'combat', 'mauve'],
           description: 'Target HUD protocol.',
         },
       },

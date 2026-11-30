@@ -5,9 +5,9 @@ import type { ThemeName } from '../lib/store';
 
 // Brain mode drives the colour theme. COMBAT stays reserved for alerts.
 const BRAINS: Array<{ id: OpMode; label: string; theme: ThemeName; hint: string }> = [
-  { id: 'standard', label: 'STANDARD', theme: 'astral', hint: 'fast, light reasoning (violet)' },
-  { id: 'deep_thinking', label: 'DEEP', theme: 'mark7', hint: 'strongest model, high reasoning (Mark VII)' },
-  { id: 'automatic', label: 'AUTO', theme: 'stealth', hint: 'JARVIS picks per request (stealth)' },
+  { id: 'standard', label: 'STANDARD', theme: 'stealth', hint: 'fast, light reasoning (green)' },
+  { id: 'deep_thinking', label: 'DEEP', theme: 'mark7', hint: 'strongest model, high reasoning (cyan)' },
+  { id: 'automatic', label: 'AUTO', theme: 'mauve', hint: 'JARVIS picks per request (mauve)' },
 ];
 
 export function BrainSelector() {

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
 export type TerminalLevel = 'info' | 'warn' | 'alert' | 'jarvis';
-export type ThemeName = 'astral' | 'mark7' | 'stealth' | 'combat';
+export type ThemeName = 'astral' | 'mark7' | 'stealth' | 'combat' | 'mauve';
 export type AlertLevel = 'nominal' | 'caution' | 'critical';
 export type MicState = 'DISCONNECTED' | 'INITIALIZING...' | 'LIVE LINK ACTIVE';
 export type AudioMode = 'simulation' | 'live';
