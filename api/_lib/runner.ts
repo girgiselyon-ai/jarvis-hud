@@ -93,7 +93,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   const col = db.collection('runs');
   const t = Date.now();
   const claim = await col.updateOne({ _id: id, status: 'running', lockUntil: { $lt: t } }, { $set: { lockUntil: t + LOCK_MS } });
-  if (!claim.modifiedCount) { const r = await col.findOne({ _id: id }); return r ? { ok: true, busy: r.status === 'running', run: view(r) } : { ok: false, error: 'run not found' }; }
+  if (!claim.modifiedCount) { const r = await col.findOne({ _id: id }); return r ? { ok: true, busy: r.status === 'running', retryAfter: r.status === 'running' ? Math.max(2, Math.ceil(((r.lockUntil ?? 0) - Date.now()) / 1000)) : undefined, run: view(r) } : { ok: false, error: 'run not found' }; }
   const r: Doc = await col.findOne({ _id: id });
   const n = r.steps.length;
   const left = r.maxSteps - n;

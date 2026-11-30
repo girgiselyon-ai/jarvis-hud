@@ -25,11 +25,10 @@ export function RunsPanel() {
     if (loop.current[id]) return;
     loop.current[id] = true;
     try {
-      for (let i = 0; i < 12; i++) {
+      for (let i = 0; i < 40; i++) {
         const { j } = await post({ action: 'run_step', id });
         if (j.run) setRuns((rs) => rs.map((r) => (r.id === id ? j.run : r)));
-        if (j.retryAfter) { setMsg(`Brain is rate limited (shared free tier). Waiting ${j.retryAfter}s, then continuing.`); await new Promise((r) => setTimeout(r, j.retryAfter * 1000)); setMsg(''); }
-        else if (j.busy) await new Promise((r) => setTimeout(r, 4000));
+        if (j.retryAfter) { setMsg(`${j.note ?? 'Waiting for the shared free brain'}. Waiting ${j.retryAfter}s, then continuing.`); await new Promise((r) => setTimeout(r, j.retryAfter * 1000)); setMsg(''); }
         else if (j.run && j.run.status !== 'running') break;
         else await new Promise((r) => setTimeout(r, 1500));
       }
