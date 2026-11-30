@@ -3,27 +3,17 @@ import {
   MEMORY_CATEGORIES,
   deleteFactById,
   editFact,
-  getCaptureMode,
   listAllFacts,
   rememberFact,
   searchMemory,
-  setCaptureMode,
   useProjects,
-  type CaptureMode,
   type MemoryCategory,
 } from '../lib/projects';
-
-const MODES: Array<{ id: CaptureMode; label: string; hint: string }> = [
-  { id: 'approval_required', label: 'ASK ME', hint: 'JARVIS proposes, you approve' },
-  { id: 'automatic', label: 'AUTO', hint: 'JARVIS saves directly, undoable' },
-  { id: 'manual_only', label: 'MANUAL', hint: 'only you write memory' },
-];
 
 const catLabel = (id?: MemoryCategory): string => MEMORY_CATEGORIES.find((c) => c.id === id)?.label ?? 'Unsorted';
 
 export function MemoryPanel() {
   const { active } = useProjects();
-  const mode = getCaptureMode();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<MemoryCategory | 'all'>('all');
   const [text, setText] = useState('');
@@ -44,24 +34,6 @@ export function MemoryPanel() {
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">07 // MEMORY</span>
         <span className="font-mono-tech text-[10px] text-[var(--primary)]">{all.length} ENTRIES</span>
-      </div>
-
-      <div className="flex flex-col gap-1 font-mono-tech text-[10px] tracking-widest">
-        <span className="text-[var(--text-dim)]">CAPTURE MODE</span>
-        <div className="flex gap-1.5">
-          {MODES.map((m) => (
-            <button
-              key={m.id}
-              type="button"
-              title={m.hint}
-              onClick={() => setCaptureMode(m.id)}
-              className={`flex-1 rounded-lg border py-1 ${mode === m.id ? 'border-[rgba(var(--primary-rgb),0.7)] text-[var(--primary)] bg-[rgba(var(--primary-rgb),0.1)]' : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-dim)]'}`}
-            >
-              {m.label}
-            </button>
-          ))}
-        </div>
-        <span className="text-[var(--text-dim)] normal-case tracking-normal">{MODES.find((m) => m.id === mode)?.hint}</span>
       </div>
 
       <input

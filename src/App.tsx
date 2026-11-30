@@ -35,6 +35,7 @@ import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { CompanionPanel } from './components/CompanionPanel';
 import { FilesPanel } from './components/FilesPanel';
+import { CaptureModeSelector } from './components/CaptureModeSelector';
 import { Viewer } from './components/Viewer';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
@@ -222,6 +223,8 @@ function Shell() {
         {loc.section === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
         {loc.section === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
         {loc.section === 'memory' && (
+          <>
+          <CaptureModeSelector />
           <TabFrame id="memory">
             <SubTabs name="memory" items={[
               { id: 'core', label: 'CORE', hint: 'Facts you approved. Each shows where it came from.', node: <CoreMemoryPanel /> },
@@ -229,6 +232,7 @@ function Shell() {
               { id: 'list', label: 'LIST', hint: 'The full memory list with sources.', node: <MemoryPanel /> },
             ]} />
           </TabFrame>
+          </>
         )}
         {loc.section === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
         {loc.section === 'helpers' && (
