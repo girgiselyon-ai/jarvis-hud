@@ -168,8 +168,8 @@ function Shell() {
             ]} />
           </TabFrame>
         )}
-        {secId === 'runs' && <TabFrame id="agents"><RunsPanel /></TabFrame>}
-        {secId === 'pr' && <PullRequestPanel />}
+        {secId === 'runs' && <TabFrame id="runs"><RunsPanel /></TabFrame>}
+        {secId === 'pr' && <TabFrame id="pr"><PullRequestPanel /></TabFrame>}
         {secId === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
         {secId === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
         {secId === 'memory' && (
@@ -186,12 +186,14 @@ function Shell() {
         )}
         {secId === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
         {secId === 'helpers' && (
-          <SubTabs name="helpers" items={[
-            { id: 'files', label: 'CREATE', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
-            { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
-          ]} />
+          <TabFrame id="helpers">
+            <SubTabs name="helpers" items={[
+              { id: 'files', label: 'CREATE', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
+              { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
+            ]} />
+          </TabFrame>
         )}
-        {secId === 'tools' && <McpPanel />}
+        {secId === 'tools' && <TabFrame id="tools"><McpPanel /></TabFrame>}
         {secId === 'providers' && (
           <TabFrame id="providers">
             <SubTabs name="providers" items={[
@@ -204,7 +206,7 @@ function Shell() {
         {secId === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
         {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
         {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
-        {secId === 'prefs' && <TabFrame id="settings"><SettingsPanel /></TabFrame>}
+        {secId === 'prefs' && <TabFrame id="prefs"><SettingsPanel /></TabFrame>}
         {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
     </>
   );

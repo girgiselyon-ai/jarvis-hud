@@ -32,10 +32,28 @@ export const TAB_HELP: Record<string, TabHelp> = {
     what: 'Things to do and routines that run on a schedule.',
     steps: ['TASKS: add a one-off task and tick it when done.', 'ROUTINES: recurring jobs; each run is logged in ACTIVITY.', 'A routine that can change something outside waits for your approval.'],
   },
-  agents: {
-    title: 'AGENTS & SKILLS',
-    what: 'What JARVIS can run: agent runs, tool servers, pull requests and the registry.',
-    steps: ['RUNS: start an agent run and read its steps and result.', 'TOOLS: MCP servers JARVIS may call; write tools need your approval.', 'PULL REQUESTS: proposals to change a repo; you approve the exact hash.', 'AGENT FILES: guided creation for agents, skills, plugins, runners and tasks.', 'REGISTRY: skills, agents and plugins. Drafts stay inactive until you approve.'],
+  runs: {
+    title: 'RUNS',
+    what: 'Start an agent run and read its steps and result.',
+    steps: ['Pick the agent, write the task, then START. Nothing runs until you start it.', 'The steps appear as they happen; a failed step says so and is not hidden.', 'The result stays on this run. A run that would change something outside asks first.'],
+    note: 'A run without a real provider key is refused, not faked.',
+  },
+  pr: {
+    title: 'PULL REQUESTS',
+    what: 'Proposals to change a repo. You approve the exact change, not a summary of it.',
+    steps: ['A proposal shows the repo, the branch and the diff hash.', 'APPROVE binds to that hash; any change to the content invalidates it.', 'Without an allow-listed repo nothing can be proposed.'],
+    note: 'Mock state until a repo is allow-listed: the panel says so instead of pretending.',
+  },
+  helpers: {
+    title: 'HELPERS',
+    what: 'Agents, skills and plugins JARVIS can use. A draft does nothing until you approve it.',
+    steps: ['CREATE: guided setup for an agent, skill, plugin, runner or task. Markdown is optional.', 'REGISTRY: search, filter and inspect every skill, agent and plugin with its English summary.', 'IMPORT BASE LIBRARY loads the approved base set; everything else stays DRAFT.'],
+    note: 'Drafts are inactive. Renaming a skill or agent changes its label only, not its instructions.',
+  },
+  tools: {
+    title: 'TOOLS (MCP)',
+    what: 'Servers JARVIS may call for tools outside itself.',
+    steps: ['Add a server address and the tool names JARVIS may use.', 'Read tools run directly; a write tool waits for your approval of the exact call.', 'A server that does not answer shows its error here; it is never reported as working.'],
   },
   providers: {
     title: 'PROVIDERS',
@@ -43,6 +61,20 @@ export const TAB_HELP: Record<string, TabHelp> = {
     steps: ['HEALTH: which provider answered last and which are failing.', 'KEYS & LIMITS: add or test a key (it stays on the server, never shown) and set limits.', 'ORDER: move providers up and down, then SAVE. The next request follows it.'],
     note: 'Gemini is the base. Every switch to another provider is logged and shown on the ROUTE line.',
   },
+  access: {
+    title: 'ACCESS CENTER',
+    what: 'Accounts per provider, with plan, permissions, spend cap and an on/off switch, and which account each feature uses.',
+    steps: ['ACCOUNTS: one card per provider. Add an account with a label, a plan and a monthly cap.', 'PERMISSIONS: read, write, send and spend per account. A feature cannot use a disabled account and says which block it is.', 'MAIN BRAIN: one per user account, defaulting to your own Google account. It never borrows another account.', 'ASKING FOR A PERMISSION: a task that needs more stops and shows the exact plan and a short code.'],
+    note: 'DESIGN MOCK: nothing here is connected and no provider is called. A real key only goes in through your own Connect flow or a vault form, never in chat.',
+  },
+
+  usage: {
+    title: 'USAGE',
+    what: 'What JARVIS used, per provider and account, and what is left.',
+    steps: ['Each row is one account: requests, tokens and spend as the provider reports them.', 'A provider that has not reported shows UNKNOWN, not zero.', 'An empty screen means nothing has been metered yet, not that usage is free.'],
+    note: 'Numbers come from the provider only. JARVIS never estimates a cost and shows it as fact.',
+  },
+
   companion: {
     title: 'COMPANION',
     what: 'Pair a phone or computer so JARVIS can run a fixed list of commands on it.',
@@ -61,8 +93,8 @@ export const TAB_HELP: Record<string, TabHelp> = {
     steps: ['AUDIT LOG: filter by type, search a word, pick dates, export JSON or CSV.', 'LAST REQUEST: the real steps of your latest request.', 'CONNECTIONS: each provider, last ok and failures in 24 hours.'],
   },
 
-  settings: {
-    title: 'SETTINGS',
+  prefs: {
+    title: 'PREFERENCES',
     what: 'Five sections. Changes wait for SAVE (or DISCARD) in the bar on top, and a save is written to the audit log.',
     steps: ['GENERAL: brain provider, lock after idle, auto-title.', 'DRIVE AND BACKUP: connect Drive, back up, restore (a proposal you approve).', 'SEARCH AND VOICE: web search and the wake word.', 'EXPORT AND IMPORT: download or load your workspace with a preview.', 'SECURITY AND ABOUT: health check, sign out everywhere, about.'],
     note: 'Keys and tokens are never in backups or exports.',
