@@ -1,4 +1,5 @@
 import { BrainSelector } from './BrainSelector';
+import { NotificationCenter } from './NotificationCenter';
 import { useWake } from '../lib/wake';
 import { useHud } from '../lib/store';
 
@@ -71,6 +72,7 @@ export function Header() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 ml-auto sm:ml-0">
+        <NotificationCenter />
         <BrainSelector />
 
         <div className="text-right font-mono-tech pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">

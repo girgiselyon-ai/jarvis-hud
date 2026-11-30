@@ -1,0 +1,152 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { authHeaders, listRegistry } from '../lib/projects';
+import { usePendingRun } from '../lib/launcher';
+
+interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
+interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }> }
+
+const LABEL: Record<string, string> = {
+  device: 'DEVICE', drive: 'DRIVE', pull_request: 'PULL REQUEST', core_memory: 'CORE MEMORY',
+  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN',
+};
+const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'registry', 'agent_run'];
+const EMPTY: Inbox = { total: 0, counts: {}, items: [], notices: [] };
+
+const ago = (iso: string): string => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return !iso || Number.isNaN(m) ? '' : m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
+};
+
+async function log(scope: string, detail: string): Promise<void> {
+  try {
+    await fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'log_settings_save', scope, detail: detail.slice(0, 150) }) });
+  } catch { /* logging never blocks a decision */ }
+}
+
+/** Bell + drawer: everything waiting for your decision, from the queues that already exist. Approvals repeat the owning panel's exact body. */
+export function NotificationCenter() {
+  const [open, setOpen] = useState(false);
+  const [data, setData] = useState<Inbox>(EMPTY);
+  const [busy, setBusy] = useState('');
+  const [err, setErr] = useState('');
+  const pendRun = usePendingRun();
+  const drafts = useMemo(() => listRegistry().filter((i) => i.status !== 'approved').length, [open]);
+  const total = data.total + (pendRun ? 1 : 0) + drafts;
+
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/companion?inbox=1', { headers: authHeaders() });
+      if (!r.ok) throw new Error();
+      setData((await r.json()) as Inbox);
+      setErr('');
+    } catch { setErr('inbox link unavailable'); }
+  }, []);
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 20000);
+    const onFocus = () => void load();
+    window.addEventListener('focus', onFocus);
+    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
+  }, [load]);
+
+  const decide = async (it: Item, approve: boolean): Promise<void> => {
+    if (!it.endpoint || !it.body) return;
+    setBusy(it.id);
+    const body: Record<string, unknown> = approve ? it.body : it.body.action === 'approve' ? { action: 'reject', id: it.body.id, hash: it.body.hash } : { ...it.body, approve: false };
+    try {
+      const r = await fetch(it.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) setErr(String(j.error ?? 'refused'));
+      else { setErr(''); await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`); }
+    } catch { setErr('request failed'); }
+    setBusy('');
+    await load();
+  };
+
+  const groups = ORDER.filter((t) => data.items.some((i) => i.type === t));
+
+  return (
+    <>
+      <button
+        type="button"
+        id="notifBell"
+        onClick={() => { setOpen((v) => !v); void load(); }}
+        aria-expanded={open}
+        aria-label={`notifications, ${total} waiting`}
+        title="Everything waiting for your approval"
+        className={`hud-btn px-2 py-1 font-mono-tech text-[11px] tracking-widest ${total > 0 ? 'active' : ''}`}
+      >
+        NOTIFY {total > 0 ? <b className="text-[var(--alert)]">{total}</b> : '0'}
+      </button>
+
+      {open && createPortal(
+        <div className="fixed inset-0 z-40" role="dialog" aria-label="notifications">
+          <div className="absolute inset-0 bg-black/50" onClick={() => setOpen(false)} />
+          <aside className="absolute right-0 top-0 h-full w-[min(430px,94vw)] bg-[#05070d] border-l border-[rgba(var(--primary-rgb),0.35)] p-3.5 overflow-y-auto flex flex-col gap-3">
+            <div className="flex items-center justify-between">
+              <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NOTIFICATIONS</span>
+              <div className="flex items-center gap-2">
+                <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => void load()}>REFRESH</button>
+                <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => setOpen(false)}>CLOSE</button>
+              </div>
+            </div>
+            <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Waiting for your decision: {data.total}. Every approval here sends exactly what the owning panel would send, hash included; if an item changed it is refused.</div>
+            {err && <div className="font-mono-tech text-[10px] text-[var(--alert)]">{err}</div>}
+
+            {pendRun && (
+              <div className="border border-[var(--accent)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
+                <b className="text-[var(--accent)]">AGENT RUN</b>
+                <span>{pendRun.item.name} wants to send to {pendRun.provider} (est ${pendRun.estUsd ?? '?'})</span>
+                <span className="text-[var(--text-dim)]">approve it in the chat panel, where the exact text is shown</span>
+                <a href="#home" className="hud-btn px-2 py-0.5 w-max" onClick={() => setOpen(false)}>OPEN</a>
+              </div>
+            )}
+            {drafts > 0 && (
+              <div className="border border-[rgba(var(--primary-rgb),0.3)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
+                <b className="text-[var(--primary)]">REGISTRY</b>
+                <span>{drafts} item(s) still DRAFT (skills, agents or plugins). DRAFTS cannot run until you approve them.</span>
+                <a href="#agents" className="hud-btn px-2 py-0.5 w-max" onClick={() => setOpen(false)}>OPEN</a>
+              </div>
+            )}
+
+            {groups.length === 0 && !pendRun && drafts === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
+
+            {groups.map((t) => (
+              <section key={t} className="flex flex-col gap-1.5">
+                <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">{LABEL[t] ?? t.toUpperCase()} <span className="text-[var(--text-dim)]">({data.counts[t]})</span></div>
+                {data.items.filter((i) => i.type === t).map((it) => (
+                  <div key={it.id} className="border border-[rgba(var(--primary-rgb),0.22)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <b className="text-[var(--text-main)] truncate">{it.title}</b>
+                      <span className="text-[var(--text-dim)] shrink-0">{ago(it.at)}</span>
+                    </div>
+                    {it.detail && <span className="text-[var(--text-dim)]">{it.detail}</span>}
+                    {it.hash && <span className="text-[var(--text-dim)]">hash {it.hash.slice(0, 12)}</span>}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <a href={`#${it.where}`} className="hud-btn px-2 py-0.5" onClick={() => setOpen(false)}>OPEN</a>
+                      <button type="button" disabled={busy === it.id} className="hud-btn px-2 py-0.5" onClick={() => void decide(it, true)}>APPROVE</button>
+                      <button type="button" disabled={busy === it.id} className="hud-btn px-2 py-0.5" onClick={() => void decide(it, false)}>REJECT</button>
+                    </div>
+                  </div>
+                ))}
+              </section>
+            ))}
+
+            {data.notices.length > 0 && (
+              <section className="flex flex-col gap-1">
+                <div className="font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">NOTICES</div>
+                {data.notices.map((n, i) => (
+                  <div key={`${n.at}-${i}`} className="font-mono-tech text-[10px] text-[var(--text-dim)]">
+                    <span className="text-[var(--text-main)]">{n.type.replace(/_/g, ' ').toUpperCase()}</span> {n.detail} <span className="opacity-60">{ago(n.at)}</span>
+                  </div>
+                ))}
+              </section>
+            )}
+          </aside>
+        </div>,
+        document.body,
+      )}
+    </>
+  );
+}

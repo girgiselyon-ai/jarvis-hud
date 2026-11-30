@@ -8,6 +8,7 @@ import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveIn
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { limitsView } from './_lib/limits.js';
+import { inbox } from './_lib/inbox.js';
 import { smokeRun, smokeLast } from './_lib/smoke.js';
 import { RISK_TABLE } from './_lib/risk.js';
 import { backupToDrive } from './_lib/backup.js';
@@ -193,6 +194,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+    } else if (req.method === 'GET' && req.query?.inbox) {
+      res.status(200).json(await inbox(db));
+      return;
     } else if (req.method === 'GET' && req.query?.webstatus) {
       res.status(200).json(await webStatus(db));
       return;

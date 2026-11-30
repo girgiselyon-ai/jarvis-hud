@@ -1,0 +1,110 @@
+/**
+ * One read-only view of everything waiting for Elyon's decision, gathered from the queues that already exist.
+ * Nothing here approves anything: each item carries the exact body the owning panel would send, hash included,
+ * so the notification centre can only repeat an approval that the owner's own rules already allow.
+ */
+type Doc = Record<string, any>;
+
+export interface InboxItem {
+  id: string;
+  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run';
+  title: string;
+  detail: string;
+  at: string;
+  hash?: string;
+  where: string;
+  endpoint?: string;
+  body?: Record<string, unknown>;
+}
+
+const cut = (s: unknown, n = 120): string => String(s ?? '').replace(/\s+/g, ' ').slice(0, n);
+
+export async function inbox(db: any): Promise<{ total: number; counts: Record<string, number>; items: InboxItem[]; notices: Array<{ at: string; type: string; detail: string }> }> {
+  const items: InboxItem[] = [];
+  const [dev, drive, gh, core, wiki, restore, spend] = await Promise.all([
+    db.collection('dev_commands').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
+    db.collection('drive_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
+    db.collection('gh_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(10).toArray(),
+    db.collection('core_proposals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(20).toArray(),
+    db.collection('wiki_proposals').find({ status: 'pending' }).sort({ at: -1 }).limit(20).toArray(),
+    db.collection('restore_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(5).toArray(),
+    db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
+  ]);
+
+  for (const c of dev as Doc[]) {
+    items.push({
+      id: String(c._id), type: 'device', at: String(c.createdAt ?? ''),
+      title: `Device: ${String(c.type ?? 'command')}`,
+      detail: cut(c.args?.path ?? c.args?.text ?? c.args?.query ?? JSON.stringify(c.args ?? {})),
+      hash: String(c.hash ?? ''), where: 'companion',
+      endpoint: '/api/companion', body: { action: 'approve', id: String(c._id), hash: String(c.hash ?? '') },
+    });
+  }
+  for (const a of drive as Doc[]) {
+    const labels = a.labels ?? {};
+    items.push({
+      id: String(a._id), type: 'drive', at: String(a.createdAt ?? ''),
+      title: `Drive: ${String(a.type ?? 'action')} ${labels.fileId ? `"${cut(labels.fileId, 40)}"` : ''}`.trim(),
+      detail: cut(`${a.args?.name ? `${a.args.name} ` : ''}${a.args?.toFolderId && labels.toFolderId ? `to ${labels.toFolderId}` : ''}${a.args?.content ? cut(a.args.content, 80) : ''}`),
+      hash: String(a.hash ?? ''), where: 'files',
+      endpoint: '/api/companion', body: { action: 'drive_decide', id: String(a._id), approve: true, hash: String(a.hash ?? '') },
+    });
+  }
+  for (const p of gh as Doc[]) {
+    items.push({
+      id: String(p._id), type: 'pull_request', at: String(p.createdAt ?? ''),
+      title: `Pull request: ${cut(p.repo, 40)}`,
+      detail: cut(`${p.title ?? ''} (${(p.files ?? []).length} file(s))`),
+      hash: String(p.hash ?? ''), where: 'projects',
+      endpoint: '/api/companion', body: { action: 'gh_decide', id: String(p._id), approve: true, hash: String(p.hash ?? '') },
+    });
+  }
+  for (const p of core as Doc[]) {
+    items.push({
+      id: String(p._id), type: 'core_memory', at: String(p.createdAt ?? ''),
+      title: `Core memory: ${String(p.kind ?? 'write')}`,
+      detail: cut(p.text),
+      where: 'memory',
+      endpoint: '/api/companion', body: { action: 'core_decide', id: String(p._id), approve: true },
+    });
+  }
+  for (const p of wiki as Doc[]) {
+    items.push({
+      id: String(p._id), type: 'wiki', at: String(p.at ?? ''),
+      title: `Wiki edit: ${cut(p.title, 60)}`,
+      detail: cut(p.body, 140),
+      where: 'wiki',
+      endpoint: '/api/companion', body: { action: 'wiki_decide', id: String(p._id), approve: true },
+    });
+  }
+  for (const r of restore as Doc[]) {
+    items.push({
+      id: String(r._id), type: 'restore', at: String(r.createdAt ?? ''),
+      title: 'Restore from backup',
+      detail: cut((r.payload?.plan ?? []).map((x: Doc) => `${x.collection}=${x.docs}`).join(' ') || 'preview ready'),
+      hash: String(r.hash ?? ''), where: 'settings',
+      endpoint: '/api/companion', body: { action: 'restore_decide', id: String(r._id), approve: true, hash: String(r.hash ?? '') },
+    });
+  }
+  for (const a of spend as Doc[]) {
+    items.push({
+      id: String(a._id), type: 'spend', at: String(a.createdAt ?? ''),
+      title: `Spend approval: ${cut(a.provider, 20)} ${cut(a.model, 30)}`,
+      detail: cut(`about $${a.estUsd ?? '?'} for a ${a.sensitivity ?? 'internal'} request`),
+      hash: String(a.fingerprint ?? ''), where: 'providers',
+      endpoint: '/api/dispatch', body: { action: 'decide', approvalId: String(a._id), fingerprint: String(a.fingerprint ?? ''), approve: true },
+    });
+  }
+
+  const counts: Record<string, number> = {};
+  for (const i of items) counts[i.type] = (counts[i.type] ?? 0) + 1;
+
+  const auditRows: Doc[] = await db.collection('net_audit').find({}).sort({ at: -1 }).limit(120).toArray();
+  const notices = auditRows
+    .filter((a) => /(_done|_failed)$/.test(String(a.type)) || ['brain_fallback', 'gh_pr_opened', 'run_started'].includes(String(a.type)))
+    .slice(0, 8)
+    .map((a) => ({ at: String(a.at ?? ''), type: String(a.type ?? ''), detail: cut(`${a.target ?? ''} ${a.detail ?? ''}`, 110) }));
+
+  items.sort((a, b) => (a.at < b.at ? 1 : -1));
+  return { total: items.length, counts, items, notices };
+}
