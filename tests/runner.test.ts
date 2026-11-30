@@ -24,3 +24,7 @@ test('FILE_RE accepts a .fix suffix name', async () => {
   const { FILE_RE } = await import('../api/_lib/runner.ts');
   assert.equal(FILE_RE.test('index.fix3.html'), true);
 });
+test('parseStep mcp action validates ids', () => {
+  assert.equal(parseStep('{"action":"mcp","server":"context7","tool":"resolve-library-id","args":{"q":"x"}}').ok, true);
+  assert.equal(parseStep('{"action":"mcp","server":"../x","tool":"t"}').ok, false);
+});

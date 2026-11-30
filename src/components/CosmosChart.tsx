@@ -115,10 +115,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         let sys: Node[] = [];
         if (bigRef.current) {
           const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
-          const [ws, ds, da, dv, rn] = await Promise.all([
+          const post = (action: string) => J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
+          const [ws, ds, da, dv, rn, mc] = await Promise.all([
             J('/api/companion?webstatus=1'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'), J('/api/companion'),
-            J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }),
+            J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }), post('mcp_list'),
           ]);
+          const servers: any[] = mc?.servers ?? [];
           const reg = listRegistry();
           const skills = reg.filter((x) => x.kind === 'skill'), plugins = reg.filter((x) => x.kind === 'plugin');
           const runs: any[] = rn?.runs ?? [];
@@ -129,7 +131,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           const items = [
             mk('drive', 'Drive', ds?.connected ? 'live' : 'mock', { title: 'GOOGLE DRIVE', rows: [['status', ds?.connected ? `LIVE . ${ds.email}` : 'MOCK, not connected'], ['scope', 'only the JARVIS folder (drive.file)'], ['auto-create', ds?.autoCreate ? 'ON (create only, never overwrite)' : 'OFF, every write asks'], ['waiting', `${pendDrive} Drive action(s) need your approval`]] }),
             mk('skills', `Skills ${skills.length}`, skills.length ? 'live' : 'off', { title: 'SKILLS LIBRARY', rows: [['total', `${skills.length} (${skills.filter((x) => x.status === 'approved').length} approved, ${skills.filter((x) => x.needs).length} need something)`], ['run', 'only when you start them']] }),
-            mk('plugins', `MCP ${plugins.length}`, plugins.length ? 'draft' : 'off', { title: 'PLUGINS / MCP', rows: [['entries', `${plugins.length} registered`], ['can run', `${plugins.filter((x) => !x.needs).length}`], ['status', 'MCP client not built yet, entries are listed only']] }),
+            mk('plugins', `MCP ${servers.length}`, servers.some((x) => x.mode === 'live' && x.allow.length) ? 'live' : servers.length ? 'mock' : plugins.length ? 'draft' : 'off', { title: 'MCP SERVERS AND PLUGINS', rows: [['servers', servers.length ? servers.map((x) => `${x.name} (${x.mode.toUpperCase()}, ${x.allow.length} allowed)`).join(', ') : 'none added yet'], ['library entries', `${plugins.length} listed, ${plugins.filter((x) => x.needs).length} need a client or runner`], ['rule', 'no tool runs until you allow it; stdio servers cannot run here']] }),
             mk('web', 'Web', ws?.enabled === false ? 'off' : ws?.mode === 'live' ? 'live' : 'mock', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily free tier' : 'MOCK, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
             mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
             mk('device', 'Device', devs.length ? 'live' : 'off', { title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
