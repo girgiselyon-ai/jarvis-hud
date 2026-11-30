@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { authHeaders, listRegistry } from '../lib/projects';
+import { authHeaders, listRegistry, useProjects } from '../lib/projects';
 
 interface Step { n: number; kind: string; text: string; mock?: boolean; result?: string }
-interface Run { mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
+interface Run { project?: string; mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
 
 async function post(body: Record<string, unknown>) {
   const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
@@ -12,6 +12,8 @@ async function post(body: Record<string, unknown>) {
 export function RunsPanel() {
   const [goal, setGoal] = useState('');
   const [agentId, setAgentId] = useState('');
+  const { projects } = useProjects();
+  const [projId, setProjId] = useState('');
   const [mode, setMode] = useState<'research' | 'build'>('research');
   const [runs, setRuns] = useState<Run[]>([]);
   const [msg, setMsg] = useState('');
@@ -38,7 +40,7 @@ export function RunsPanel() {
 
   const start = async () => {
     setMsg('');
-    const { ok, j } = await post({ action: 'run_start', goal, agentId: agentId || undefined, mode });
+    const { ok, j } = await post({ action: 'run_start', goal, agentId: agentId || undefined, mode, project: (() => { const p: any = projects.find((x) => x.id === projId); return p ? { name: p.name, note: p.note, contextSummary: p.contextSummary, goals: p.goals, techStack: p.techStack } : undefined; })() });
     if (!ok) { setMsg(String(j.error ?? 'refused')); return; }
     setGoal(''); setOpen(String(j.id)); await refresh(); void drive(String(j.id));
   };
@@ -56,6 +58,10 @@ export function RunsPanel() {
           <option value="research">Research (web, report)</option>
           <option value="build">Build project (web dev, design, app or system plan)</option>
         </select>
+        <select value={projId} onChange={(e) => setProjId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
+          <option value="">No project</option>
+          {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+        </select>
         <select value={agentId} onChange={(e) => setAgentId(e.target.value)} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-2 py-1 font-mono-tech text-xs text-[var(--text-main)]">
           <option value="">{mode === 'build' ? 'Project builder (built in)' : 'Web researcher (built in)'}</option>
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
@@ -68,7 +74,7 @@ export function RunsPanel() {
         <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-1.5">
           <div className="flex justify-between gap-2 flex-wrap items-center">
             <button className="text-left font-mono-tech text-xs text-[var(--text-main)]" onClick={() => setOpen(open === r.id ? '' : r.id)}>{r.goal.slice(0, 90)}</button>
-            <span className="font-mono-tech text-[10px] text-[var(--primary)]">{r.status.toUpperCase()} . {r.steps.length}/{r.maxSteps} steps . {r.agent}{r.mode === 'build' ? ` . ${r.files?.length ?? 0} files` : ''}</span>
+            <span className="font-mono-tech text-[10px] text-[var(--primary)]">{r.status.toUpperCase()} . {r.steps.length}/{r.maxSteps} steps . {r.agent}{r.project ? ` . project ${r.project}` : ''}{r.mode === 'build' ? ` . ${r.files?.length ?? 0} files` : ''}</span>
           </div>
           {open === r.id && (
             <div className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">

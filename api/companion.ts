@@ -63,7 +63,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       if (a.startsWith('run_')) {
-        if (a === 'run_start') { const r = await runStart(db, b.goal, b.agentId, b.mode); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'run_start') { const r = await runStart(db, b.goal, b.agentId, b.mode, b.project); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'run_step') { res.status(200).json(await runStep(db, String(b.id ?? ''))); return; }
         if (a === 'run_stop') { res.status(200).json(await runStop(db, String(b.id ?? ''))); return; }
         if (a === 'run_get') { res.status(200).json(await runGet(db, String(b.id ?? ''))); return; }

@@ -20,3 +20,7 @@ test('parseStep write action: flat safe names only', () => {
   assert.equal(parseStep('{"action":"write","name":"run.sh","content":"a"}').ok, false);
   assert.equal(parseStep('{"action":"write","name":"a/b.js","content":"a"}').ok, false);
 });
+test('FILE_RE accepts a .fix suffix name', async () => {
+  const { FILE_RE } = await import('../api/_lib/runner.ts');
+  assert.equal(FILE_RE.test('index.fix3.html'), true);
+});
