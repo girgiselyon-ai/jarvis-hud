@@ -4,6 +4,8 @@ import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
 import { listRegistry, useProjects, type RegistryItem } from '../lib/projects';
+import { ATTACH_ACCEPT, isText, shareText, storeAttachment, type Chip } from '../lib/attach';
+import { logTerminal } from '../lib/store';
 import { showDrive } from '../lib/driveShow';
 import { decideRun, mostUsed, runItem, slug, usePendingRun } from '../lib/launcher';
 
@@ -39,6 +41,16 @@ export function HomeChat() {
   useProjects();
   const pend = usePendingRun();
   const [menu, setMenu] = useState(false);
+  const [chips, setChips] = useState<Chip[]>([]);
+  const seq = useRef(0);
+  const addFiles = async (files: FileList | null) => {
+    for (const f of Array.from(files ?? []).slice(0, 5)) {
+      const id = ++seq.current;
+      setChips((c) => [...c, { id, name: f.name, mime: f.type, size: f.size, where: '', state: 'storing', share: false }]);
+      const r = await storeAttachment(f);
+      setChips((c) => c.map((x) => (x.id === id ? { ...r, id } : x)));
+    }
+  };
   const all = listRegistry().filter((i) => i.kind === 'skill' || i.kind === 'agent');
   const ready = all.filter((i) => i.status === 'approved');
   const slash = value.startsWith('/');
@@ -101,12 +113,41 @@ export function HomeChat() {
           ))}
         </div>
       )}
+      {chips.length > 0 && (
+        <div className="flex flex-col gap-1 font-mono-tech text-[10px]" aria-label="attached files">
+          {chips.map((c) => (
+            <div key={c.id} className="flex flex-wrap items-center gap-2 border border-[rgba(var(--primary-rgb),0.3)] rounded-lg px-2 py-1">
+              <span className="text-[var(--primary)]">FILE</span>
+              <span className="text-[var(--text-main)]">{c.name}</span>
+              <span className="text-[var(--text-dim)]">{c.size >= 1e6 ? `${(c.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(c.size / 1000))} KB`}</span>
+              {c.state === 'storing' && <span className="text-[var(--accent)]">STORING...</span>}
+              {c.state === 'stored' && <span className="text-[var(--text-dim)]">saved in {c.where}</span>}
+              {c.state === 'error' && <span className="text-[var(--alert)]">{c.note}</span>}
+              {c.state === 'stored' && (isText(c.mime) && c.text ? (
+                <label className="flex items-center gap-1"><input type="checkbox" checked={c.share} onChange={(e) => setChips((x) => x.map((y) => (y.id === c.id ? { ...y, share: e.target.checked } : y)))} />SHOW TO JARVIS (first 4000 chars, DLP checked)</label>
+              ) : <span className="text-[var(--text-dim)]">stored only, JARVIS does not see it</span>)}
+              <button type="button" className="hud-btn px-1.5 py-0.5 ml-auto" onClick={() => setChips((x) => x.filter((y) => y.id !== c.id))} title="Removes the chip only. The saved copy stays where it is.">X</button>
+            </div>
+          ))}
+        </div>
+      )}
       <form
         onSubmit={(ev) => {
           ev.preventDefault();
-          const raw = value.trim();
-          if (!raw) return;
+          const raw0 = value.trim();
+          if (!raw0 && chips.every((c) => !c.share)) return;
           setValue(''); setMenu(false);
+          const sharing = chips.filter((c) => c.share && c.state === 'stored');
+          setChips([]);
+          if (sharing.length) {
+            void (async () => {
+              let extra = '';
+              for (const c of sharing) { const r = await shareText(c); if (r.ok) extra += r.block; else logTerminal(`ATTACHMENT ${c.name} NOT SENT TO JARVIS: ${r.error ?? 'not readable text'}`, 'warn'); }
+              executeCommand((raw0 || 'Please look at the attached file.') + extra);
+            })();
+            return;
+          }
+          const raw = raw0;
           const sh = raw.match(/^\/(files|ls|open|show)\s*([\s\S]*)$/i);
           if (sh) { void showDrive(sh[1].toLowerCase() === 'open' || sh[1].toLowerCase() === 'show' ? sh[2] : ''); return; }
           const m = raw.match(/^\/(\S+)\s*([\s\S]*)$/);
@@ -122,6 +163,10 @@ export function HomeChat() {
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
           <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
         </div>
+        <label className="hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider cursor-pointer" title="Attach a file (image, txt, md, json, csv, PDF). It is saved first. JARVIS only sees a text file if you tick SHOW TO JARVIS.">
+          ATTACH
+          <input type="file" multiple className="hidden" accept={ATTACH_ACCEPT} onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
+        </label>
         <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
         <button type="button" id="homeMic" aria-pressed={micOn} onClick={() => void toggleMicrophone()} title="Tap to talk. Tap again to send what you said. The browser asks for microphone permission the first time." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${micOn ? 'active' : ''}`}>{micOn ? 'MIC: STOP' : 'MIC'}</button>
         <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>

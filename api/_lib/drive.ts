@@ -452,3 +452,18 @@ export async function driveMockDelete(db: any, id: string): Promise<boolean> {
   await audit(db, 'drive_file_deleted', id, f.name);
   return true;
 }
+
+/** Chat attach: a text file the user explicitly attached to ONE message. DLP-checked, truncated, labelled untrusted, audited. Images and PDFs are never sent to the model. */
+export async function attachForModel(db: any, name: unknown, text: unknown): Promise<{ ok: boolean; text?: string; error?: string }> {
+  const n = cleanName(name);
+  const t = typeof text === 'string' ? text : '';
+  if (!t) return { ok: false, error: 'empty' };
+  const f = dlp(`${n}\n${t}`);
+  if (!f.clean) { await audit(db, 'chat_attach_withheld', n, `DLP blocked (${f.findings.join(', ')}), not sent to the model`); return { ok: false, error: `withheld by DLP (${f.findings.join(', ')})` }; }
+  const out = t.slice(0, 4000);
+  await audit(db, 'chat_attach_shared', n, `${out.length} chars shared with the model on the user's explicit attach${t.length > out.length ? ' (truncated)' : ''}`);
+  return { ok: true, text: out };
+}
+export async function attachStored(db: any, name: unknown, where: string, size: unknown): Promise<void> {
+  await audit(db, 'chat_attach_stored', cleanName(name), `${where}, ${Number(size) || 0} B`);
+}
