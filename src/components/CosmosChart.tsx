@@ -5,6 +5,7 @@ import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
+import { toggleCosmosExpand } from '../lib/fullscreen';
 import { SCENARIOS, STAGES, explainStage, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
@@ -432,7 +433,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
-      {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>EXPAND</button>}
+      {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
       {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>

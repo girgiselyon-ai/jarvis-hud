@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { executeCommand, startVoiceLoop, stopVoiceLoop, toggleMicrophone } from '../lib/jarvis';
+import { executeCommand, startVoiceLoop, stopVoiceLoop } from '../lib/jarvis';
 import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
@@ -9,7 +9,6 @@ import { logTerminal } from '../lib/store';
 import { showDrive } from '../lib/driveShow';
 import { decideRun, mostUsed, runItem, slug, usePendingRun } from '../lib/launcher';
 
-const QUICK = ['status', 'scan', 'alert', 'help'];
 const LEVEL_CLASS: Record<string, string> = {
   info: 'text-[var(--primary)]',
   warn: 'text-[var(--accent)]',
@@ -70,13 +69,6 @@ export function HomeChat() {
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // JARVIS CHAT</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">commands and questions</span>
-      </div>
-      <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px]" aria-label="quick run">
-        <span className="tracking-widest text-[var(--primary)]">QUICK RUN</span>
-        {ready.length === 0 && <span className="text-[var(--text-dim)]">No approved skills or agents yet. Add and approve them in AGENTS &amp; SKILLS.</span>}
-        {mostUsed(ready).map((i) => (
-          <button key={i.id} type="button" onClick={() => setValue(`/${slug(i.name)} `)} className="hud-btn px-2 py-1" title={i.description}>/{slug(i.name)} <span className="text-[var(--text-dim)]">{i.kind === 'agent' ? 'AGENT' : 'SKILL'}</span></button>
-        ))}
       </div>
       <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] space-y-1 leading-relaxed">
         {state.terminal.map((e) => (
@@ -169,15 +161,18 @@ export function HomeChat() {
           <input type="file" multiple className="hidden" accept={ATTACH_ACCEPT} onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
         </label>
         <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
-        <button type="button" id="homeMic" aria-pressed={micOn} onClick={() => void toggleMicrophone()} title="Tap to talk. Tap again to send what you said. The browser asks for microphone permission the first time." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${micOn ? 'active' : ''}`}>{micOn ? 'MIC: STOP' : 'MIC'}</button>
         <button type="button" id="voiceLoop" aria-pressed={state.voiceLoop} onClick={() => (state.voiceLoop ? stopVoiceLoop() : void startVoiceLoop())} title="Continuous voice chat: speak, JARVIS answers aloud, then listens again. The mic stays closed while JARVIS speaks. Stop ends the link. Risky actions still need a click on CONFIRM, never a spoken yes." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${state.voiceLoop ? 'active' : ''}`}>{state.voiceLoop ? 'VOICE: STOP' : 'VOICE CHAT'}</button>
         <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
       </form>
+      <div className="flex flex-wrap items-center gap-1 font-mono-tech text-[9px] tracking-widest" aria-label="quick run">
+        <span className="text-[var(--text-dim)]">QUICK RUN</span>
+        {ready.length === 0 && <span className="text-[var(--text-dim)] tracking-normal">no approved skills or agents yet (add them in AGENTS &amp; SKILLS)</span>}
+        {mostUsed(ready).map((i) => (
+          <button key={i.id} type="button" onClick={() => setValue(`/${slug(i.name)} `)} className="hud-btn px-1.5 py-0.5 text-[9px] tracking-normal" title={i.description}>/{slug(i.name)} <span className="text-[var(--text-dim)]">{i.kind === 'agent' ? 'AGENT' : 'SKILL'}</span></button>
+        ))}
+      </div>
       <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] tracking-widest">
         <a href="#settings" className="hud-btn px-2 py-1" title="Wake word is switched on in SETTINGS">WAKE WORD: {wake.status === 'listening' ? 'LISTENING' : wakeSupported() ? 'OFF (SETTINGS)' : 'NOT SUPPORTED'}</a>
-        {QUICK.map((c) => (
-          <button key={c} type="button" onClick={() => executeCommand(c)} className="hud-btn px-2 py-1">{c.toUpperCase()}</button>
-        ))}
       </div>
     </div>
   );
