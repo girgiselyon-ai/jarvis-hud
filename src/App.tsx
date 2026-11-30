@@ -16,6 +16,7 @@ import { MemoryPanel } from './components/MemoryPanel';
 import { CoreMemoryPanel } from './components/CoreMemoryPanel';
 import { KnowledgePanel } from './components/KnowledgePanel';
 import { WikiPanel } from './components/WikiPanel';
+import { useView } from './lib/view';
 import { HealthPanel } from './components/HealthPanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
@@ -60,13 +61,12 @@ const readTab = (): TabId => {
   return (TABS.find((t) => t.id === h)?.id ?? 'home') as TabId;
 };
 
-// Cosmos in the centre is the default; ?layout=classic restores the old arc-reactor panel layout.
-const LAYOUT = new URLSearchParams(window.location.search).get('layout');
-// Default: full-page cosmos with glass panels. ?layout=center is the framed cosmos, ?layout=classic the old arc-reactor layout.
-const FULL = LAYOUT !== 'classic' && LAYOUT !== 'center';
-const CENTER = LAYOUT !== 'classic';
+// Three views, switched by buttons next to Story Mode (src/lib/view.ts): framed, centered, full screen.
 
 function Shell() {
+  const view = useView();
+  const FULL = view === 'full';
+  const CENTER = view === 'centered';
   const [tab, setTab] = useState<TabId>(readTab);
   const [sides, setSides] = useState(() => { const wide = window.innerWidth >= 900; return { l: wide, r: wide }; });
   useEffect(() => {
@@ -145,11 +145,11 @@ function Shell() {
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
               <SonarPanel />
-              <CosmosChart />
               <HomeActivity />
               <HomeTasks />
             </section>
             <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+              <CosmosChart framed />
               <CoreStage />
             </section>
             <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">

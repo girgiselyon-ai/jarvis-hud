@@ -4,6 +4,7 @@ import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
+import { ViewSwitch } from './ViewSwitch';
 import { SCENARIOS, STAGES, explainStage, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
@@ -31,8 +32,8 @@ const themeRgb = (): [number, number, number] => {
   return [a[0] || 0, a[1] || 0, a[2] || 0];
 };
 
-export function CosmosChart({ big = false, full = false }: { big?: boolean; full?: boolean }) {
-  big = big || full;
+export function CosmosChart({ big = false, full = false, framed = false }: { big?: boolean; full?: boolean; framed?: boolean }) {
+  big = big || full || framed;
   const fullRef = useRef(full);
   fullRef.current = full;
   const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
@@ -51,7 +52,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [tasks, setTasks] = useState<TaskLite[]>([]);
   const [list, setList] = useState<Node[]>([]);
   const [status, setStatus] = useState('loading');
-  const [storyOn, setStoryOn] = useState(!!(full || big));
+  const [storyOn, setStoryOn] = useState(true);
   const [scn, setScn] = useState<string>('live');
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -430,6 +431,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const storyBar = bigRef.current ? (
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
+      <ViewSwitch />
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
       {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
@@ -508,7 +510,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className="absolute left-3 top-8 pointer-events-auto glass-card p-1.5">{storyBar}</div>
-        <button type="button" className="hud-btn absolute right-3 top-2 px-2 py-0.5 font-mono-tech text-[10px] tracking-widest pointer-events-auto" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>FULL SCREEN</button>
+        <button type="button" className="hud-btn absolute right-3 top-2 px-2 py-0.5 font-mono-tech text-[10px] tracking-widest pointer-events-auto" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>EXPAND</button>
         {nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
       </div>
     );
@@ -517,11 +519,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEURAL COSMOS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node{big && <> . <a href="?" className="underline text-[var(--primary)]">FULL PAGE</a></>}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node</span>
       </div>
       {storyBar}
       {nowPanel}
-      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
+      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: framed ? 430 : big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
       {detail}
     </div>
   );
