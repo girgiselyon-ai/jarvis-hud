@@ -1,3 +1,4 @@
+import { takeImages } from './attach';
 import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
@@ -160,7 +161,7 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void):
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents) }),
+    body: JSON.stringify({ contents, images: takeImages(), project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents) }),
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {

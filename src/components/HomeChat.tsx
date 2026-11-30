@@ -4,7 +4,7 @@ import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
 import { listRegistry, useProjects, type RegistryItem } from '../lib/projects';
-import { ATTACH_ACCEPT, isText, shareText, storeAttachment, type Chip } from '../lib/attach';
+import { ATTACH_ACCEPT, isText, setPendingImages, shareText, storeAttachment, type Chip } from '../lib/attach';
 import { logTerminal } from '../lib/store';
 import { showDrive } from '../lib/driveShow';
 import { decideRun, mostUsed, runItem, slug, usePendingRun } from '../lib/launcher';
@@ -123,8 +123,8 @@ export function HomeChat() {
               {c.state === 'storing' && <span className="text-[var(--accent)]">STORING...</span>}
               {c.state === 'stored' && <span className="text-[var(--text-dim)]">saved in {c.where}</span>}
               {c.state === 'error' && <span className="text-[var(--alert)]">{c.note}</span>}
-              {c.state === 'stored' && (isText(c.mime) && c.text ? (
-                <label className="flex items-center gap-1"><input type="checkbox" checked={c.share} onChange={(e) => setChips((x) => x.map((y) => (y.id === c.id ? { ...y, share: e.target.checked } : y)))} />SHOW TO JARVIS (first 4000 chars, DLP checked)</label>
+              {c.state === 'stored' && ((c.image || c.frames?.length || (isText(c.mime) && c.text)) ? (
+                <label className="flex items-center gap-1"><input type="checkbox" checked={c.share} onChange={(e) => setChips((x) => x.map((y) => (y.id === c.id ? { ...y, share: e.target.checked } : y)))} />{c.frames?.length ? `SHOW VIDEO FRAMES (${c.frames.length} sampled pictures, no audio, text DLP cannot read pictures)` : c.image ? 'SHOW IMAGE TO JARVIS (goes to a vision brain, text DLP cannot read pictures)' : 'SHOW TO JARVIS (first 4000 chars, DLP checked)'}</label>
               ) : <span className="text-[var(--text-dim)]">stored only, JARVIS does not see it</span>)}
               <button type="button" className="hud-btn px-1.5 py-0.5 ml-auto" onClick={() => setChips((x) => x.filter((y) => y.id !== c.id))} title="Removes the chip only. The saved copy stays where it is.">X</button>
             </div>
@@ -138,6 +138,7 @@ export function HomeChat() {
           if (!raw0 && chips.every((c) => !c.share)) return;
           setValue(''); setMenu(false);
           const sharing = chips.filter((c) => c.share && c.state === 'stored');
+          setPendingImages(sharing.flatMap((c) => (c.frames?.length ? c.frames : c.image ? [c.image] : [])).slice(0, 8).map((d) => ({ mime: 'image/jpeg', data: d })));
           setChips([]);
           if (sharing.length) {
             void (async () => {
