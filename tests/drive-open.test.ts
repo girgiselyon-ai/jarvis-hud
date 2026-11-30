@@ -142,3 +142,20 @@ test('a successful open reports the file the viewer actually received', async ()
   assert.equal(h.opened[0]?.kind, 'pdf');
   assert.equal(h.opened[0]?.fileId, 'f1');
 });
+
+test('every show ends with one receipt line carrying its own id and state', async () => {
+  const ok = harness({
+    listings: { '1': { ok: true, folder: { id: '1', name: 'JARVIS' }, items: [file('f1', 'notes.txt')] } },
+    files: { f1: { ok: true, kind: 'text', name: 'notes.txt', mime: 'text/plain', data: 'hi' } },
+  });
+  await runShow('notes.txt', ok.deps);
+  const line = ok.logs.filter((l) => l.startsWith('EXEC: '));
+  assert.equal(line.length, 1);
+  assert.match(line[0], /^EXEC: OPEN FILE · SUCCEEDED · EXEC-[a-z0-9]+-[a-z0-9]+/);
+
+  const bad = harness({ listings: { '1': { ok: false, error: 'Drive is not connected' } } });
+  await runShow('notes.txt', bad.deps);
+  const failLine = bad.logs.filter((l) => l.startsWith('EXEC: '));
+  assert.equal(failLine.length, 1);
+  assert.match(failLine[0], /· FAILED ·/);
+});

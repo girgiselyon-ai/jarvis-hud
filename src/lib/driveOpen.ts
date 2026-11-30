@@ -5,6 +5,7 @@
  * driveShow.ts wires the real Drive fetch, viewer and terminal to this.
  */
 import { listingLines, pickFile, type DriveItem } from './driveMatch';
+import { fromOutcome, newReceiptId, receiptLine } from './receipts';
 
 export type It = DriveItem;
 
@@ -46,8 +47,15 @@ export async function openFile(it: It, d: Deps): Promise<Outcome> {
   return { status: 'executed', detail: `Opened "${j.name}" in the viewer popup for the user. Content was not given to you.` };
 }
 
-/** Empty query lists the root folder in the chat. Otherwise finds a file by id or name and opens it. */
+/** Empty query lists the root folder in the chat. Otherwise finds a file by id or name and opens it.
+ *  Every call ends with one receipt line, so the chat shows what the app confirmed. */
 export async function runShow(query: string, d: Deps): Promise<Outcome> {
+  const outcome = await runShowInner(query, d);
+  d.log(receiptLine({ id: newReceiptId(), action: query.trim() ? 'OPEN FILE' : 'LIST FOLDER', state: fromOutcome(outcome), detail: outcome.detail }));
+  return outcome;
+}
+
+async function runShowInner(query: string, d: Deps): Promise<Outcome> {
   const q = query.trim().toLowerCase();
   const root = await d.ls();
   if (!root.ok) {
