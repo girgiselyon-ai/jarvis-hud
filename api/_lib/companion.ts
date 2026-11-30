@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { sha256, verifySavedArtifact } from './artifact-verify.js';
 import { dlp } from './gateway.js';
 
 type Doc = Record<string, any>;
@@ -243,7 +244,7 @@ export const ARTIFACT_MIMES: Record<string, 'image' | 'text'> = {
 export const MAX_ARTIFACT = 700_000;
 const MAX_ARTIFACTS = 50;
 
-export async function saveArtifact(db: any, input: { name: unknown; mime: unknown; data: unknown; source?: string }): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function saveArtifact(db: any, input: { name: unknown; mime: unknown; data: unknown; source?: string }): Promise<{ ok: true; id: string; sha: string } | { ok: false; error: string }> {
   const mime = String(input.mime ?? '');
   const kind = ARTIFACT_MIMES[mime];
   if (!kind) return { ok: false, error: 'type not supported (png, jpeg, webp, gif, plain text, markdown, json, csv)' };
@@ -258,9 +259,17 @@ export async function saveArtifact(db: any, input: { name: unknown; mime: unknow
   }
   if ((await db.collection('artifacts').find({}).toArray()).length >= MAX_ARTIFACTS) return { ok: false, error: 'file limit reached (50), delete some first' };
   const id = 'art-' + crypto.randomBytes(6).toString('hex');
-  await db.collection('artifacts').insertOne({ _id: id, name, kind, mime, data, size: data.length, source: input.source ?? 'upload', createdAt: new Date().toISOString() });
-  await audit(db, 'artifact_saved', id, `${kind} ${name} (${data.length} B, ${input.source ?? 'upload'})`);
-  return { ok: true, id };
+  const sha = sha256(data);
+  await db.collection('artifacts').insertOne({ _id: id, name, kind, mime, data, size: data.length, sha, source: input.source ?? 'upload', createdAt: new Date().toISOString() });
+  // Success needs read-back: the stored bytes must come back identical, or nothing is reported as saved.
+  const back = await db.collection('artifacts').findOne({ _id: id });
+  if (!verifySavedArtifact(back, { data, sha })) {
+    try { await db.collection('artifacts').deleteOne({ _id: id }); } catch { /* the failed copy must not linger */ }
+    await audit(db, 'artifact_save_failed', id, `${kind} ${name} read-back mismatch`);
+    return { ok: false, error: 'The file could not be confirmed saved: the stored copy did not read back identical. Nothing is reported as saved.' };
+  }
+  await audit(db, 'artifact_saved', id, `${kind} ${name} (${data.length} B, ${input.source ?? 'upload'}, sha ${sha.slice(0, 12)})`);
+  return { ok: true, id, sha };
 }
 
 export async function listArtifacts(db: any): Promise<Doc[]> {
