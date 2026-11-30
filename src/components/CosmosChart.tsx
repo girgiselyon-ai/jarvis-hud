@@ -229,7 +229,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       if (w < 40 || h < 40) return; // not laid out yet (or collapsed): nothing sensible to draw, and negative radii throw
-      const cx = w / 2, cy = h / 2, R = Math.max(8, Math.min(w, h) / 2 - 18);
+      // On a narrow screen the story bar sits on top and the info cards on the bottom: keep the cosmos in the free band between them.
+      const nar = bigRef.current && w < 700;
+      const bandTop = nar ? 175 : 0, bandBot = nar ? h * 0.62 : h;
+      const cx = w / 2, cy = nar ? (bandTop + bandBot) / 2 : h / 2, R = Math.max(8, nar ? Math.min(w, bandBot - bandTop) / 2 - 14 : Math.min(w, h) / 2 - 18);
       const isFull = fullRef.current;
       const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.72 : R * 0.78;
       const rgb = themeRgb();
@@ -257,7 +260,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       // camera: ease toward the selected node (or back to full view)
       const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
       const cm = cam.current;
-      const tz = target ? (selRef.current?.startsWith('stage:') ? 1.5 : fullRef.current ? 2.8 : 2.3) : 1;
+      const tz = target && !(w < 700 && selRef.current?.startsWith('stage:')) ? (selRef.current?.startsWith('stage:') ? 1.5 : fullRef.current ? 2.8 : 2.3) : 1;
       const tx = target ? target.x : cx, ty = target ? target.y : cy;
       cm.z += (tz - cm.z) * (fullRef.current ? 0.07 : 0.12);
       cm.fx += (tx - (cm.fx || cx)) * (fullRef.current ? 0.07 : 0.12) + (cm.fx ? 0 : cx - cm.fx);
@@ -531,7 +534,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <div className="absolute inset-0" onMouseMove={onMove}>
         <canvas ref={cv} onClick={onClick} className="w-full h-full block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
         {narrow ? (
-          <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[40%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
+          <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
         ) : (
           <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
         )}
