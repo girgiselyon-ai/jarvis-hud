@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { backupToDrive } from './_lib/backup.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
@@ -85,6 +86,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) });
           return;
         }
+        if (a === 'drive_backup') { const r = await backupToDrive(db); res.status(200).json(r); return; }
         if (a === 'drive_auto_create') { const r = await setDriveAutoCreate(db, b.on === true); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_attach_check') { const r = await attachForModel(db, b.name, b.text); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_attach_stored') { await attachStored(db, b.name, String(b.where ?? '').slice(0, 60), b.size); res.status(200).json({ ok: true }); return; }

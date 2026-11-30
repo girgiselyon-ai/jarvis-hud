@@ -164,6 +164,17 @@ export function SettingsPanel() {
             <input type="checkbox" aria-label="Auto-create in Drive" checked={autoV} onChange={(e) => setDAuto(e.target.checked === (drive?.autoCreate !== false) ? null : e.target.checked)} />
           </label>
         )}
+        {drive?.connected && (
+          <div className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+            <span>Back up settings, memory, library and routines to Drive JARVIS/backups <b className="text-[var(--text-dim)]">(new files each time, no keys or tokens)</b></span>
+            <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)]" onClick={async () => {
+              setDriveNote('Backing up...');
+              const r = await driveCall('drive_backup');
+              const j = r.j as { files?: string[]; pending?: number; errors?: string[]; error?: string };
+              setDriveNote(r.ok && !j.error ? `Backup: ${j.files?.length ?? 0} file(s) saved${j.pending ? `, ${j.pending} waiting for approval` : ''}${j.errors?.length ? `. Problems: ${j.errors.join('; ')}` : ''}` : `Backup failed: ${j.error ?? 'error'}`);
+            }}>BACK UP NOW</button>
+          </div>
+        )}
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily free tier</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
           <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
