@@ -1,7 +1,7 @@
 /** Chat "show/open file" and "list folder": view only, no approval, audited server-side. */
 import { authHeaders } from './projects';
 import { logTerminal } from './store';
-import { openViewer } from '../components/Viewer';
+import { openViewerConfirmed } from '../components/Viewer';
 
 interface It { id: string; name: string; mime: string; folder: boolean; size: number; link: string }
 async function ls(id?: string): Promise<{ ok: boolean; error?: string; folder?: { id: string; name: string }; items?: It[] }> {
@@ -17,7 +17,8 @@ export async function openDriveFile(it: It): Promise<{ status: string; detail: s
     const r = await fetch(`/api/companion?drivefile=${encodeURIComponent(it.id)}`, { headers: authHeaders() });
     const j = await r.json();
     if (!r.ok || j.ok === false) { logTerminal(`CANNOT OPEN ${it.name}: ${String(j.error ?? 'refused')}`, 'warn'); return { status: 'failed', detail: String(j.error ?? 'could not open') }; }
-    openViewer({ kind: j.kind, name: j.name, mime: j.mime, data: j.data, link: j.link, fileId: it.id, size: j.size });
+    const mounted=await openViewerConfirmed({ kind: j.kind, name: j.name, mime: j.mime, data: j.data, link: j.link, fileId: it.id, size: j.size });
+    if(!mounted){logTerminal(`VIEWER NOT CONFIRMED: ${it.name}`, 'warn');return {status:'failed',detail:'The file was fetched, but its viewer did not confirm opening. Nothing is confirmed displayed.'};}
     logTerminal(`OPENED IN VIEWER: ${j.name}`, 'info');
     return { status: 'executed', detail: `Opened "${j.name}" in the viewer popup for the user. Content was not given to you.` };
   } catch { return { status: 'failed', detail: 'Drive link unavailable' }; }
@@ -32,7 +33,11 @@ export async function showDrive(query: string): Promise<{ status: string; detail
     logTerminal(`DRIVE FOLDER ${f}: ${items.length ? '' : 'empty'}`, 'info');
     for (const i of items) logTerminal(`  ${i.folder ? '[folder]' : '[file]  '} ${i.name}${i.folder ? '' : ` (${kb(i.size)})`}`, 'info');
   };
-  if (!q) { print(root.folder?.name ?? 'JARVIS', root.items ?? []); return { status: 'executed', detail: 'Listing shown on screen to the user.' }; }
+  if (!q) {
+    print(root.folder?.name ?? 'JARVIS',root.items??[]);
+    const mounted=await openViewerConfirmed({kind:'folder',name:root.folder?.name??'JARVIS',data:'',items:root.items??[]});
+    return mounted?{status:'executed',detail:'The root folder listing is displayed in the viewer. No file was opened or changed.'}:{status:'failed',detail:'Folder listing was fetched and printed in the terminal, but viewer opening was not confirmed.'};
+  }
   const queue: Array<{ id?: string; first?: typeof root }> = [{ first: root }];
   let seen = 0;
   const hits: It[] = [];
@@ -46,8 +51,14 @@ export async function showDrive(query: string): Promise<{ status: string; detail
     }
     if (hits.some((h) => h.id === query.trim() || h.name.toLowerCase() === q)) break;
   }
-  const exact = hits.find((h) => h.id === query.trim() || h.name.toLowerCase() === q) ?? hits[0];
+  const matches=hits.filter(h=>h.id===query.trim()||h.name.toLowerCase()===q);
+  const candidates=matches.length?matches:hits;
+  if(candidates.length>1){
+    logTerminal(`MULTIPLE FILES MATCH "${query}". USE AN EXACT FILE ID.`, 'warn');
+    for(const h of candidates)logTerminal(`  ${h.name} . ID ${h.id}`,'info');
+    return {status:'failed',detail:'More than one file matches. No file opened. Ask the user to select a specific file ID from the displayed matches.'};
+  }
+  const exact=candidates[0];
   if (!exact) { logTerminal(`NO FILE MATCHING "${query}" IN THE JARVIS FOLDER`, 'warn'); return { status: 'failed', detail: 'no such file in the JARVIS folder' }; }
-  if (hits.length > 1 && exact.name.toLowerCase() !== q) logTerminal(`${hits.length} files match "${query}", opening the first: ${exact.name}`, 'info');
   return openDriveFile(exact);
 }

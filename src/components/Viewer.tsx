@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-export interface ViewItem { kind: 'image' | 'text' | 'pdf' | 'embed'; name: string; mime?: string; data: string; link?: string; fileId?: string; size?: number }
+export interface ViewItem { kind: 'image' | 'text' | 'pdf' | 'embed' | 'folder'; requestId?: string; items?: {id:string;name:string;folder:boolean;mime:string;size:number;link:string}[]; name: string; mime?: string; data: string; link?: string; fileId?: string; size?: number }
 const PLAYABLE = (m = '') => m.startsWith('video/') || m.startsWith('audio/') || m === 'application/pdf' || m.startsWith('application/vnd.') || m.startsWith('application/msword');
 const pdfUrl = (b64: string): string => {
   const bin = atob(b64);
@@ -12,6 +12,17 @@ export const openViewer = (item: ViewItem): void => {
   window.dispatchEvent(new CustomEvent('jarvis:view', { detail: item }));
 };
 
+/** Success is acknowledged only after the viewer mounts this exact request. */
+export function openViewerConfirmed(item:ViewItem,timeoutMs=4000):Promise<boolean>{
+  const requestId=crypto.randomUUID();
+  return new Promise(resolve=>{
+    const done=(ok:boolean)=>{clearTimeout(timer);window.removeEventListener('jarvis:view:mounted',on);resolve(ok);};
+    const on=(e:Event)=>{if((e as CustomEvent).detail?.requestId===requestId)done(true);};
+    const timer=setTimeout(()=>done(false),timeoutMs);
+    window.addEventListener('jarvis:view:mounted',on);openViewer({...item,requestId});
+  });
+}
+
 /** Glass viewer. Images are drawn as inert pixels, text as plain text. Nothing here is ever run or parsed as HTML. */
 export function Viewer() {
   const [item, setItem] = useState<ViewItem | null>(null);
@@ -22,6 +33,7 @@ export function Viewer() {
     window.addEventListener('keydown', key);
     return () => { window.removeEventListener('jarvis:view', on); window.removeEventListener('keydown', key); };
   }, []);
+  useEffect(()=>{if(item?.requestId)window.dispatchEvent(new CustomEvent('jarvis:view:mounted',{detail:{requestId:item.requestId}}));},[item]);
   if (!item) return null;
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/55" onClick={() => setItem(null)} role="dialog" aria-label={`Viewer: ${item.name}`}>
@@ -31,7 +43,7 @@ export function Viewer() {
           <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => setItem(null)}>CLOSE</button>
         </div>
         <div className="overflow-auto flex-1 min-h-[120px]">
-          {item.kind === 'embed' ? (
+          {item.kind === 'folder' ? (<div className="font-mono-tech text-xs flex flex-col gap-2"><p>{item.items?.length??0} items in this folder. Listing only; nothing executed.</p>{!item.items?.length&&<p>This folder is empty.</p>}{item.items?.map(f=><div key={f.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded p-3 break-words">{f.folder?'FOLDER':'FILE'} . {f.name}{!f.folder&&<span className="text-[var(--text-dim)]"> . {Math.round(f.size/1024)} KB</span>}</div>)}<p className="text-[var(--text-dim)]">Use /open followed by an exact filename or ID to open a file.</p></div>) : item.kind === 'embed' ? (
             <div className="flex flex-col gap-2 font-mono-tech text-[11px]">
               <div className="rounded bg-black/40 p-2">{item.name}<br /><span className="text-[var(--text-dim)]">{item.mime ?? 'unknown type'}{item.size ? ` . ${(item.size / 1048576).toFixed(item.size > 1048576 ? 1 : 3)} MB` : ''}</span></div>
               {item.fileId && PLAYABLE(item.mime) ? (
