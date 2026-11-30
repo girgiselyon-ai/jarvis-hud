@@ -146,7 +146,7 @@ export function RoutinesPanel() {
           </div>
           <div className="flex gap-1.5">
             <button className={btn} onClick={() => void act(r.enabled ? 'routine_disable' : 'routine_enable', r.id)}>{r.enabled ? 'PAUSE' : 'ENABLE'}</button>
-            <button className={btn} onClick={() => void act('routine_delete', r.id)}>DELETE</button>
+            <button className={btn} onClick={() => { if (window.confirm('Delete this routine? Its past runs stay in ACTIVITY.')) void act('routine_delete', r.id); }}>DELETE</button>
           </div>
         </div>
       ))}

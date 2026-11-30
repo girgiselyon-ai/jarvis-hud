@@ -93,7 +93,7 @@ export function MemoryPanel() {
                 {(fact.tags ?? []).map((t) => <span key={t}>#{t}</span>)}
                 <span className="ml-auto flex gap-3 tracking-widest">
                   <button type="button" onClick={() => { setEditing(fact.id); setDraft(fact.text); }}>EDIT</button>
-                  <button type="button" className="hover:text-[var(--alert)]" onClick={() => deleteFactById(fact.id)}>DEL</button>
+                  <button type="button" className="hover:text-[var(--alert)]" onClick={() => { if (window.confirm('Delete this fact from memory? It cannot be restored.')) deleteFactById(fact.id); }}>DEL</button>
                 </span>
               </div>
             </div>

@@ -67,7 +67,7 @@ export function CoreMemoryPanel() {
             {e.sensitive && <span className="text-[var(--alert)]">SENSITIVE</span>}
             <label className="flex items-center gap-1"><input type="checkbox" checked={e.share} onChange={(x) => void share(e, x.target.checked)} /> SHARE WITH JARVIS</label>
             <button className="text-[var(--primary)]" onClick={() => setEdit({ id: e.id, text: e.text })}>edit</button>
-            <button className="text-[var(--alert)]" onClick={() => void del(e)}>delete</button>
+            <button className="text-[var(--alert)]" onClick={() => { if (window.confirm('Delete this memory fact? JARVIS forgets it and it cannot be restored.')) void del(e); }}>delete</button>
           </div>
         </div>
       ))}

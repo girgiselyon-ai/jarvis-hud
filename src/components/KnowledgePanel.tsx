@@ -162,7 +162,7 @@ export function KnowledgePanel() {
                 <span className="text-[var(--text-dim)]">{d.chars.toLocaleString('en')} chars . {d.chunks} chunks . {d.status === 'ready' ? 'READY' : `UPLOADING ${d.partsDone}/${d.partsTotal}`}</span>
                 {d.status !== 'ready' && <label className="text-[var(--primary)] cursor-pointer">RESUME (choose the same file)<input type="file" hidden accept=".txt,.md,.markdown,.pdf,.epub,text/*" onChange={(e) => { void pickFile(e.target.files?.[0], d); e.target.value = ''; }} /></label>}
                 <button className="text-[var(--primary)]" onClick={() => setOpen(open?.id === d.id ? null : { id: d.id, summary: d.summary, notes: d.notes, dirty: false })}>{open?.id === d.id ? 'close' : 'summary / notes'}</button>
-                <button className="text-[var(--alert)]" onClick={() => void del(d)}>remove</button>
+                <button className="text-[var(--alert)]" onClick={() => { if (window.confirm('Remove this from knowledge? JARVIS stops searching it and it cannot be restored.')) void del(d); }}>remove</button>
               </div>
               {open?.id === d.id && (
                 <div className="flex flex-col gap-1">

@@ -125,7 +125,7 @@ export function ProjectsPanel() {
                       {active.facts.map((fact) => (
                         <li key={fact.id} className="flex items-start justify-between gap-2 font-mono-tech text-[11px] text-[var(--text-main)] border-b border-[rgba(var(--primary-rgb),0.1)] pb-1">
                           <span className="flex-1 break-words">{fact.text}</span>
-                          <button type="button" aria-label="Forget this" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => forgetFact(fact.id)}>✕</button>
+                          <button type="button" aria-label="Forget this" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => { if (window.confirm('Forget this note for the project? It cannot be restored.')) forgetFact(fact.id); }}>✕</button>
                         </li>
                       ))}
                     </ul>

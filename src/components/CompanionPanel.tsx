@@ -123,7 +123,7 @@ export function CompanionPanel() {
           {devices.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
               <span>{d.name} . {d.revoked ? 'REVOKED' : d.lastSeen && Date.now() - Date.parse(d.lastSeen) < 30000 ? 'ONLINE' : 'OFFLINE'}</span>
-              {!d.revoked && <button className={btn} onClick={() => void post({ action: 'revoke', id: d.id })}>REVOKE</button>}
+              {!d.revoked && <button className={btn} onClick={() => { if (window.confirm('Revoke this device? It must be paired again with a new code.')) void post({ action: 'revoke', id: d.id }); }}>REVOKE</button>}
             </div>
           ))}
         </div>

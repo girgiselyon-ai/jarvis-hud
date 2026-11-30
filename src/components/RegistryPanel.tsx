@@ -128,7 +128,7 @@ export function RegistryPanel() {
                     DISABLE
                   </button>
                 )}
-                <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => removeItem(item.id)}>
+                <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => { if (window.confirm('Remove this from the registry? A draft can be created again; an approved item needs approving again.')) removeItem(item.id); }}>
                   REMOVE
                 </button>
               </div>

@@ -77,7 +77,7 @@ export function WikiPanel() {
               <div className="flex gap-3 font-mono-tech text-xs">
                 {page.status === 'draft' && <button className={btn} onClick={() => void approveDraft(page.slug)}>APPROVE DRAFT</button>}
                 <button className="text-[var(--primary)]" onClick={() => setEd({ slug: page.slug, title: page.title, body: page.body })}>edit</button>
-                <button className="text-[var(--alert)]" onClick={() => void del(page)}>delete</button>
+                <button className="text-[var(--alert)]" onClick={() => { if (window.confirm('Delete this page? It cannot be restored.')) void del(page); }}>delete</button>
               </div>
             </div>
           ) : <span className="font-mono-tech text-xs text-[var(--text-dim)]">Choose a page.</span>}

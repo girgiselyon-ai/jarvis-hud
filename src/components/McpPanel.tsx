@@ -42,7 +42,7 @@ export function McpPanel() {
           </div>
           <div className="flex gap-2">
             <button className="hud-btn px-2 py-1 text-[10px]" onClick={() => load(s.id)}>LOAD TOOLS</button>
-            <button className="hud-btn px-2 py-1 text-[10px]" onClick={async () => { await post({ action: 'mcp_remove', id: s.id }); await refresh(); }}>REMOVE</button>
+            <button className="hud-btn px-2 py-1 text-[10px]" onClick={async () => { if (!window.confirm('Remove this tool server? JARVIS stops seeing its tools.')) return; await post({ action: 'mcp_remove', id: s.id }); await refresh(); }}>REMOVE</button>
           </div>
           {(tools[s.id] ?? []).map((t) => (
             <label key={t.name} className="flex gap-2 items-start font-mono-tech text-[11px] text-[var(--text-dim)]">
