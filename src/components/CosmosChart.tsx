@@ -171,7 +171,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
             mk('device', 'Device', devs.length ? 'live' : 'off', { title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
             mk('approvals', `Waiting ${pendDrive + pendDev}`, pendDrive + pendDev ? 'live' : 'draft', { title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['note', 'approve or reject them in FILES / COMPANION']] }),
-            mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { title: 'BRAIN AND FALLBACK', rows: [['main', 'Groq (shared free tier, daily token cap)'], ['fallback', 'ladder in PROVIDERS, then other Groq models, then Gemini (free key), then Mistral (free key). A missing key is skipped.'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
+            mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { title: 'BRAIN AND FALLBACK', rows: [['main', 'Groq (shared free tier, daily token cap)'], ['fallback', 'ladder in PROVIDERS, then other Groq models, then Gemini (free key). A missing key is skipped.'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
           ];
           sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));
         }
@@ -432,6 +432,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
+      {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>EXPAND</button>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
       {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
@@ -510,7 +511,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className="absolute left-3 top-8 pointer-events-auto glass-card p-1.5">{storyBar}</div>
-        <button type="button" className="hud-btn absolute right-3 top-2 px-2 py-0.5 font-mono-tech text-[10px] tracking-widest pointer-events-auto" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>EXPAND</button>
         {nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
       </div>
     );

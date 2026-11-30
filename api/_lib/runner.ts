@@ -136,17 +136,6 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
       last = `${last}; gemini said ${r.status}`;
     } catch { last = `${last}; gemini unreachable`; }
   }
-  const ck = process.env.MISTRAL_API_KEY;
-  if (ck) {
-    const cm = process.env.MISTRAL_MODEL ?? 'mistral-small-latest';
-    try {
-      const r = await fetch('https://api.mistral.ai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ck}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: cm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
-      const j: any = await r.json().catch(() => ({}));
-      const text = String(j?.choices?.[0]?.message?.content ?? '');
-      if (r.ok && text.trim()) return { ok: true, text, model: `mistral/${cm}` };
-      last = `${last}; mistral said ${r.status}`;
-    } catch { last = `${last}; mistral unreachable`; }
-  }
   return { ok: false, error: last, retryAfter: wait ?? 30 };
 }
 

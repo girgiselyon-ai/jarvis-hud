@@ -52,7 +52,7 @@ export async function smokeRun(db: any): Promise<Doc> {
   const last: Doc | null = await db.collection('smoke').findOne({ _id: 'last' });
   if (last && Date.now() - new Date(last.at).getTime() < COOLDOWN_S * 1000) return { ok: false, error: `wait ${COOLDOWN_S} seconds between smoke tests (free limits)` };
   await db.collection('smoke').updateOne({ _id: 'last' }, { $set: { at: new Date().toISOString() } }, { upsert: true });
-  const gk = process.env.GEMINI_API_KEY, mk = process.env.MISTRAL_API_KEY, qk = process.env.GROQ_API_KEY ?? process.env.API_KEY, tk = process.env.TAVILY_API_KEY, gh = process.env.GITHUB_PR_TOKEN;
+  const gk = process.env.GEMINI_API_KEY, qk = process.env.GROQ_API_KEY ?? process.env.API_KEY, tk = process.env.TAVILY_API_KEY, gh = process.env.GITHUB_PR_TOKEN;
   const need = (k: string | undefined, name: string, f: () => Promise<{ ok: boolean; detail: string }>) => async () => (k ? f() : { ok: false, skip: true, detail: `${name}: no key on the server yet` });
   const checks = await Promise.all([
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
@@ -79,7 +79,6 @@ export async function smokeRun(db: any): Promise<Doc> {
       try { const c = await gemCompat(gk ?? '', models[0], 'Reply with OK'); tried.push(`compat ${models[0]}:${c.ok ? 'OK' : c.why}`); } catch (e: any) { tried.push(`compat ${models[0]}:${errTag(e)}`); }
       return { ok: false, detail: tried.join(' | ') };
     }), 50_000),
-    timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
     timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', async () => {
       const m = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
       let why = '';

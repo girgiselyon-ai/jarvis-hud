@@ -5,7 +5,6 @@ type Doc = Record<string, any>;
 export const PROVIDER_HOSTS: Record<string, string> = {
   'api.groq.com': 'groq',
   'generativelanguage.googleapis.com': 'gemini',
-  'api.mistral.ai': 'mistral',
   'api.tavily.com': 'tavily',
 };
 
@@ -49,7 +48,6 @@ export async function observe(db: any, provider: string, status: number, hd: Rec
 export const FREE_TIER: Record<string, { label: string; role: string; note: string; headers: boolean }> = {
   groq: { label: 'Groq', role: 'main brain, Whisper, Orpheus, vision fallback', note: 'Daily and per-minute caps are read from Groq response headers.', headers: true },
   gemini: { label: 'Gemini', role: 'fallback brain, vision, OCR', note: 'Google does not send remaining quota. Only requests counted by JARVIS and 429 errors are shown.', headers: false },
-  mistral: { label: 'Mistral', role: 'third brain', note: 'Shows remaining quota only if Mistral sends rate-limit headers; otherwise own counts and 429 errors.', headers: true },
   tavily: { label: 'Tavily', role: 'web search', note: 'JARVIS counts searches against its own daily cap of 30.', headers: false },
 };
 
