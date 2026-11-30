@@ -9,6 +9,7 @@ const CATS: Array<{ id: string; label: string; types: string }> = [
   { id: 'device', label: 'DEVICE', types: 'device_' },
   { id: 'files', label: 'FILES . DRIVE', types: 'drive_,artifact_' },
   { id: 'settings', label: 'SETTINGS', types: 'settings_,network_,quiet_,registry_,credential_' },
+  { id: 'agents', label: 'AGENT ACTIONS', types: 'run_,gh_,mcp_,knowledge_,wiki_,core_,vision_,drive_auto,drive_model_read,risk_' },
   { id: 'work', label: 'TASKS . AGENTS', types: 'task_,routine_,agent_' },
 ];
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';

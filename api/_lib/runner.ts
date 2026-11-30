@@ -242,5 +242,6 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     await brainAudit(db, 'run_done', 'runner', `${r.agent}: ${p.step.title}`.slice(0, 120));
   }
   await col.updateOne({ _id: id }, { $set: { steps, msgs: msgs.slice(-12), status, updatedAt: now(), lockUntil: 0, ...extra } });
+  for (const s of steps.slice(n)) await brainAudit(db, 'run_step', String(id), `${r.agent} . #${s.n} ${s.kind}${s.model ? ' via ' + String(s.model).split('/')[0] : ''}: ${String(s.text ?? '').replace(/\s+/g, ' ').slice(0, 70)}`);
   return { ok: true, run: view({ ...r, steps, status, ...extra }) };
 }
