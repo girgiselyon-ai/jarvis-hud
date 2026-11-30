@@ -49,6 +49,7 @@ export function DriveBrowser({ email }: { email: string | null }) {
   const userAct = async (type: string, args: Record<string, unknown>) => {
     const q = await post({ action: 'drive_queue', source: 'user', type, args });
     if (!q.ok) { setErr(String(q.j.error ?? 'refused')); return; }
+    if (q.j.auto) { await loadLs(cwd); return; }
     const list = await (await fetch('/api/companion?driveactions=1', { headers: authHeaders() })).json();
     const a = (list.actions as Action[]).find((x) => x.id === q.j.id);
     if (a) await decide(a, true);

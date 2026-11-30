@@ -1,6 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, DRIVE_ACTIONS } from './_lib/drive.js';
+import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, DRIVE_ACTIONS } from './_lib/drive.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -62,6 +62,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) });
           return;
         }
+        if (a === 'drive_auto_create') { const r = await setDriveAutoCreate(db, b.on === true); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_queue') { const r = await queueDriveAction(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_decide') { const r = await decideDriveAction(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, actions: await listDriveActions(db) }); return; }
         res.status(400).json({ error: 'unknown action' });

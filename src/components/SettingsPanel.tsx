@@ -47,7 +47,7 @@ export function SettingsPanel() {
   useEffect(() => {
     void loadBrain();
   }, [loadBrain]);
-  const [drive, setDrive] = useState<{ configured: boolean; connected: boolean; email: string | null } | null>(null);
+  const [drive, setDrive] = useState<{ configured: boolean; connected: boolean; email: string | null; autoCreate?: boolean } | null>(null);
   const [dDrive, setDDrive] = useState<boolean | null>(null);
   const [driveNote, setDriveNote] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('drive');
@@ -60,9 +60,11 @@ export function SettingsPanel() {
     } catch { /* keep last known */ }
   }, []);
   useEffect(() => { void loadDrive(); }, [loadDrive]);
+  const [dAuto, setDAuto] = useState<boolean | null>(null);
+  const autoV = dAuto ?? drive?.autoCreate !== false;
   const driveOn = dDrive ?? !!drive?.connected;
-  const driveCall = async (action: string) => {
-    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
+  const driveCall = async (action: string, extra: Record<string, unknown> = {}) => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action, ...extra }) });
     return { ok: r.ok, j: await r.json().catch(() => ({})) as { url?: string; error?: string } };
   };
   const [dIdle, setDIdle] = useState<number | null>(null);
@@ -70,7 +72,7 @@ export function SettingsPanel() {
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null;
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null;
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -79,6 +81,7 @@ export function SettingsPanel() {
     if (dTitle !== null) { setAutoTitle(dTitle); changed.push(`autoTitle=${dTitle}`); }
     if (dWake !== null) { setWake(dWake); changed.push(`wakeWord=${dWake}`); }
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
+    if (dAuto !== null) { await driveCall('drive_auto_create', { on: dAuto }); changed.push(`driveAutoCreate=${dAuto}`); }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files go back to MOCK mode. Files already in your Drive stay there.'); }
     if (dDrive === true) {
       const r = await driveCall('drive_start');
@@ -87,9 +90,9 @@ export function SettingsPanel() {
     }
     await loadDrive();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null);
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
@@ -150,6 +153,12 @@ export function SettingsPanel() {
           <span>Google Drive storage for big files{drive?.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED . MOCK</b>}</span>
           <input type="checkbox" aria-label="Google Drive storage" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
         </label>
+        {drive?.connected && (
+          <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+            <span>Auto-create new files and folders in JARVIS, no approval <b className="text-[var(--text-dim)]">(delete, overwrite, move always ask)</b></span>
+            <input type="checkbox" aria-label="Auto-create in Drive" checked={autoV} onChange={(e) => setDAuto(e.target.checked === (drive?.autoCreate !== false) ? null : e.target.checked)} />
+          </label>
+        )}
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
       </div>

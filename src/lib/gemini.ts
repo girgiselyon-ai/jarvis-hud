@@ -191,6 +191,7 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         .then(async (r) => {
           const j = await r.json();
           if (!r.ok) return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult;
+          if (j.auto) { logTerminal(`DRIVE ${String(type)} DONE (auto-allowed, create-only): ${String(j.result ?? '')}`, 'info'); return { status: 'executed', detail: String(j.result ?? 'done') } as ToolResult; }
           logTerminal(`DRIVE ACTION PROPOSED (${String(type)}): WAITING FOR YOUR APPROVE IN THE FILES TAB`, 'warn');
           return { status: 'awaiting_confirmation', outcome: 'pending', detail: 'queued. Nothing happens until the user presses APPROVE on the exact payload in the FILES tab.' } as ToolResult;
         })

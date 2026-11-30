@@ -46,6 +46,7 @@ export async function driveStatus(db: any): Promise<Doc> {
     configured: driveConfigured(),
     connected: !!c?.ct,
     email: c?.email ?? null,
+    autoCreate: c?.autoCreate !== false,
     since: c?.since ?? null,
     mode: c?.ct ? 'live' : 'mock',
     needs: driveConfigured() ? null : 'OAuth client not set up on the server yet',
@@ -299,7 +300,20 @@ async function resolvePath(c: { token: string; root: string }, path: string): Pr
   return cur;
 }
 
-export async function queueDriveAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+export async function setDriveAutoCreate(db: any, on: boolean): Promise<{ ok: boolean }> {
+  const r = await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { autoCreate: on } });
+  if (!r.matchedCount) return { ok: false };
+  await audit(db, 'drive_auto_create_setting', 'drive', on ? 'on: new files and folders inside JARVIS need no approval, delete/overwrite/move still do' : 'off: every Drive write needs approval');
+  return { ok: true };
+}
+
+async function nameTaken(c: { token: string }, parentId: string, name: string): Promise<boolean> {
+  const q = new URLSearchParams({ q: `'${parentId}' in parents and trashed=false and name='${name.replace(/['\\]/g, '')}'`, fields: 'files(id)', pageSize: '1' });
+  const j: any = await (await fetch(`${API}?${q}`, { headers: hdr(c.token) })).json().catch(() => ({ files: [{}] }));
+  return !!j.files?.length;
+}
+
+export async function queueDriveAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string; auto?: boolean; result?: string } | { ok: false; error: string }> {
   const raw = { ...((args && typeof args === 'object' ? args : {}) as Doc) };
   if (typeof raw.parentPath === 'string' && raw.parentPath.trim()) {
     const c0 = await ctx(db);
@@ -334,6 +348,19 @@ export async function queueDriveAction(db: any, type: unknown, args: unknown, so
   }
   if (v.type === 'mkdir' || v.type === 'write_text') v.args.parentId = v.args.parentId || c.root;
   const id = 'dra-' + crypto.randomBytes(6).toString('hex');
+  const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
+  if ((v.type === 'mkdir' || v.type === 'write_text') && conn?.autoCreate !== false) {
+    // Auto lane: only creates something new, only inside JARVIS, never over an existing name. DLP already passed above.
+    if (await nameTaken(c, String(v.args.parentId), String(v.args.name))) return { ok: false, error: `"${v.args.name}" already exists there. JARVIS never overwrites by creating. Pick another name, or propose an overwrite (needs approval).` };
+    const h = driveHash(id, v.type, v.args);
+    await db.collection('drive_actions').insertOne({ _id: id, type: v.type, args: v.args, labels, hash: h, status: 'approved', auto: true, source, createdAt: now, approvedAt: now });
+    await audit(db, 'drive_action_auto', id, `${v.type} by ${source}, auto-allowed (create-only, inside JARVIS)`);
+    let ok = false; let result = '';
+    try { const r = await runDrive(db, v.type, v.args); ok = r.ok; result = r.result; } catch { result = 'failed'; }
+    await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: ok ? 'done' : 'failed', result: result.slice(0, 300), finishedAt: new Date().toISOString() } });
+    await audit(db, ok ? 'drive_action_done' : 'drive_action_failed', id, `${v.type}: ${result}`);
+    return ok ? { ok: true, id, auto: true, result } : { ok: false, error: result };
+  }
   await db.collection('drive_actions').insertOne({ _id: id, type: v.type, args: v.args, labels, hash: driveHash(id, v.type, v.args), status: 'pending_approval', source, createdAt: now });
   await audit(db, 'drive_action_proposed', id, `${v.type} by ${source}`);
   return { ok: true, id };
