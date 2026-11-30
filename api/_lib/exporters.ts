@@ -1,10 +1,10 @@
 // Step 2: deterministic serializers for text, Markdown, JSON and CSV. No model, no network, no provider cost.
 // A model proposes structured data; these functions turn it into bytes and validate them. Nothing here saves or sends.
 
-export type ExportKind = 'txt' | 'md' | 'json' | 'csv' | 'pdf';
+export type ExportKind = 'txt' | 'md' | 'json' | 'csv' | 'pdf' | 'docx' | 'xlsx' | 'pptx';
 export interface ExportOk { ok: true; name: string; mime: string; bytes: Uint8Array; size: number; sha256: string; note?: string }
 export interface ExportErr { ok: false; error: string }
-const MIME: Record<ExportKind, string> = { txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json; charset=utf-8', csv: 'text/csv; charset=utf-8', pdf: 'application/pdf' };
+const MIME: Record<ExportKind, string> = { txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json; charset=utf-8', csv: 'text/csv; charset=utf-8', pdf: 'application/pdf', docx: '', xlsx: '', pptx: '' };
 export const MAX_EXPORT_BYTES = 2_000_000;
 export const MAX_CSV_CELLS = 50_000;
 
