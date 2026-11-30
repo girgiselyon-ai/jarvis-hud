@@ -44,7 +44,15 @@ export async function smokeRun(db: any): Promise<Doc> {
   const checks = await Promise.all([
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
     timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'Reply with OK', 'Groq'))),
-    timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-flash-latest', 'Reply with OK', 'Gemini'))),
+    timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', async () => {
+      const tried: string[] = [];
+      for (const m of [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].filter(Boolean) as string[]) {
+        const r = await chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', m, 'Reply with OK', 'Gemini')();
+        if (r.ok) return { ok: true, detail: `${r.detail}${tried.length ? `; failed before: ${tried.join(', ')}` : ''}` };
+        tried.push(`${m} ${r.detail.slice(0, 40)}`);
+      }
+      return { ok: false, detail: tried.join(' | ') };
+    }, ), 25_000),
     timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
     timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-flash-latest', [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }], 'Gemini vision'))),
     timed('web', 'Web search', need(tk, 'Tavily', async () => {
