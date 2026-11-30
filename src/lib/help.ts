@@ -100,6 +100,12 @@ export const TAB_HELP: Record<string, TabHelp> = {
     note: 'Keys and tokens are never in backups or exports.',
   },
 
+  audit: {
+    title: 'SECURITY & AUDIT',
+    what: 'A read-only self check of this app, plus plain-words defensive notes. It is not a penetration test and cannot prove the app is safe.',
+    steps: ['SELF SCAN runs the checks and lists each one with what was checked, what was found and how.', 'NOT CHECKED means the check could not run. It is never a pass.', 'KNOWLEDGE explains how attacks unfold and what to check.', 'CHECKLIST is your own tick-list with the scan result beside it.'],
+    note: 'Free. It calls only this app and changes nothing.',
+  },
   guide: {
     title: 'GUIDE',
     what: 'The full manual. Each tab also has a short HOW TO USE on top.',

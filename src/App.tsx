@@ -29,6 +29,7 @@ import { RegistryPanel } from './components/RegistryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AccessCenter } from './components/AccessCenter';
 import { UsagePanel } from './components/UsagePanel';
+import { SecurityPanel } from './components/SecurityPanel';
 import { SonarPanel } from './components/SonarPanel';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
@@ -206,6 +207,7 @@ function Shell() {
         {secId === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
         {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
         {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
+        {secId === 'audit' && <TabFrame id="audit"><SecurityPanel /></TabFrame>}
         {secId === 'prefs' && <TabFrame id="prefs"><SettingsPanel /></TabFrame>}
         {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
     </>
