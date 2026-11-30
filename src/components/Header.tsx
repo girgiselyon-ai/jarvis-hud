@@ -30,20 +30,6 @@ export function Header() {
 
   return (
     <header className="relative z-10 hud-panel corner-brackets px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-      <div className="w-full flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)] tracking-widest">JARVIS SESSION</span>
-        <div className="flex items-center gap-2 ml-auto">
-            <span
-              id="sysAlertBadge"
-              className={`font-mono-tech text-[10px] sm:text-xs px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}
-            >
-              {badgeLabel}
-            </span>
-          <button type="button" className="hud-btn px-3 py-2 min-h-[38px] font-orbitron text-[10px] tracking-widest flex items-center gap-2" onClick={()=>void logout()} disabled={loggingOut} title="End this session and return to sign in">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>{loggingOut?'LOGGING OUT...':'LOG OUT'}
-          </button>
-        </div>
-      </div>
       {logoutError&&<p role="alert" className="w-full font-mono-tech text-xs text-[var(--alert)]">{logoutError}</p>}
       <div className="flex items-center gap-3">
         <div className="w-9 h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
@@ -61,10 +47,15 @@ export function Header() {
           </svg>
         </div>
         <div>
-          <div className="flex items-center gap-2">
-            <h1 className="font-orbitron font-bold text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="font-orbitron font-bold text-[13px] min-[400px]:text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
               Jarvis OS V 3.6.9
             </h1>
+            <span id="sysAlertBadge" className={`font-mono-tech text-[10px] sm:text-xs px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
+            <button type="button" aria-label={loggingOut?'Logging out':'Log out'} title={loggingOut?'Logging out':'Log out'} disabled={loggingOut} onClick={()=>void logout()}
+              className="shrink-0 w-7 h-7 rounded-full border border-red-500 bg-red-950/70 text-red-400 hover:bg-red-800 hover:text-white flex items-center justify-center disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>
+            </button>
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
           <p className="font-mono-tech text-[11px] text-[var(--text-dim)] tracking-wider">
