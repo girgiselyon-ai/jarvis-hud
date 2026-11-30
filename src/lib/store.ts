@@ -46,6 +46,7 @@ export interface HudState {
   micState: MicState;
   audioMode: AudioMode;
   coreState: CoreState;
+  voiceLoop: boolean;
   dbReadout: string;
   scanToken: number;
   nodeLocation: string;
@@ -86,6 +87,7 @@ const initialState: HudState = {
   micState: 'DISCONNECTED',
   audioMode: 'simulation',
   coreState: 'J.A.R.V.I.S.',
+  voiceLoop: false,
   dbReadout: 'OUTPUT: -14.2 dB',
   scanToken: 0,
   nodeLocation: 'SECTOR-07G',

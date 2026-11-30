@@ -5,7 +5,7 @@ import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { beginRun, addStep, endRun } from './activity';
-import { isRecording, speakWithServer, startRecording, stopRecordingAndTranscribe } from './voice';
+import { cancelServerSpeech, isRecording, recordUtterance, speakWithServerEnd, startRecording, stopRecordingAndTranscribe } from './voice';
 import { getActiveProject, getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
@@ -82,33 +82,76 @@ export function enableSimulationMode(): void {
   logTerminal('AUDIO CORE SET TO SYNTHETIC CADENCE SIMULATION.', 'info');
 }
 
-function browserSpeak(text: string): void {
+function browserSpeakEnd(text: string): Promise<void> {
   if (!('speechSynthesis' in window)) {
     logTerminal('SPEECH SYNTHESIS UNSUPPORTED IN THIS BROWSER.', 'warn');
     runtime.manualPulse = 1;
-    return;
+    return Promise.resolve();
   }
   window.speechSynthesis.cancel();
-  const utterance = new SpeechSynthesisUtterance(text);
-  const voices = window.speechSynthesis.getVoices();
-  const preferredVoice =
-    voices.find((v) => v.lang.includes('en-GB') && /male|daniel|arthur|oliver|george/i.test(v.name)) ??
-    voices.find((v) => v.lang.includes('en-GB')) ??
-    voices.find((v) => v.lang.startsWith('en'));
-  if (preferredVoice) utterance.voice = preferredVoice;
-  utterance.rate = 1.03;
-  utterance.pitch = 0.94;
-  utterance.onstart = () => setSpeaking(true);
-  utterance.onend = () => setSpeaking(false);
-  utterance.onerror = () => setSpeaking(false);
-  window.speechSynthesis.speak(utterance);
+  return new Promise<void>((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(text);
+    const voices = window.speechSynthesis.getVoices();
+    const preferredVoice =
+      voices.find((v) => v.lang.includes('en-GB') && /male|daniel|arthur|oliver|george/i.test(v.name)) ??
+      voices.find((v) => v.lang.includes('en-GB')) ??
+      voices.find((v) => v.lang.startsWith('en'));
+    if (preferredVoice) utterance.voice = preferredVoice;
+    utterance.rate = 1.03;
+    utterance.pitch = 0.94;
+    utterance.onstart = () => setSpeaking(true);
+    utterance.onend = () => { setSpeaking(false); resolve(); };
+    utterance.onerror = () => { setSpeaking(false); resolve(); };
+    window.speechSynthesis.speak(utterance);
+  });
 }
+
+/** Resolves when the current spoken reply has fully ended (echo guard for the voice loop). */
+let speakingDone: Promise<void> = Promise.resolve();
 
 /** Tries the server voice (Orpheus) first, then the browser voice. */
 function speakText(text: string): void {
-  void speakWithServer(text).then((spoken) => {
-    if (!spoken) browserSpeak(text);
-  });
+  speakingDone = (async () => {
+    const spoken = await speakWithServerEnd(text);
+    if (!spoken) await browserSpeakEnd(text);
+  })();
+}
+
+let voiceLoopActive = false;
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/**
+ * Continuous voice chat: listen, answer aloud, then listen again, until STOP.
+ * The mic never opens while JARVIS is speaking (echo guard), and the browser
+ * mic stream uses echo cancellation as a second layer.
+ */
+export async function startVoiceLoop(): Promise<void> {
+  if (voiceLoopActive) return;
+  voiceLoopActive = true;
+  setHudState({ voiceLoop: true });
+  logTerminal('CONTINUOUS VOICE LINK OPEN — SPEAK, I ANSWER ALOUD, THEN LISTEN AGAIN. VOICE: STOP ENDS IT.', 'info');
+  try {
+    while (voiceLoopActive) {
+      const heard = await recordUtterance(() => !voiceLoopActive);
+      if (!voiceLoopActive) break;
+      if (!heard) { await sleep(300); continue; }
+      await runTextCommand(heard);
+      await speakingDone;
+      await sleep(600);
+    }
+  } catch (err) {
+    logTerminal(`VOICE LINK DROPPED (${errorMessage(err)}).`, 'warn');
+  }
+  voiceLoopActive = false;
+  setHudState({ voiceLoop: false });
+  logTerminal('CONTINUOUS VOICE LINK CLOSED.', 'info');
+}
+
+export function stopVoiceLoop(): void {
+  if (!voiceLoopActive) return;
+  voiceLoopActive = false;
+  cancelServerSpeech();
+  if ('speechSynthesis' in window) window.speechSynthesis.cancel();
 }
 
 export function speakBriefing(customText?: string): void {

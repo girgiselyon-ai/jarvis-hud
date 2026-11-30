@@ -43,7 +43,7 @@ export function isRecording(): boolean {
 
 /** Opens the microphone and starts recording one turn. */
 export async function startRecording(): Promise<void> {
-  stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   try {
     context = new AudioContext();
     analyser = context.createAnalyser();
@@ -119,27 +119,108 @@ export async function stopRecordingAndTranscribe(): Promise<string> {
   }
 }
 
+let currentSource: AudioBufferSourceNode | null = null;
+
+/** Stops any server-voice playback in progress (used when the user closes the voice link). */
+export function cancelServerSpeech(): void {
+  try { currentSource?.stop(); } catch { /* already ended */ }
+  currentSource = null;
+}
+
+/** Speaks text with the server voice and resolves only when playback has fully ended. */
+export function speakWithServerEnd(text: string): Promise<boolean> {
+  const trimmed = text.trim();
+  if (!trimmed) return Promise.resolve(false);
+  return (async () => {
+    try {
+      const response = await fetch('/api/tts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...authHeaders() },
+        body: JSON.stringify({ text: trimmed }),
+      });
+      if (!response.ok) return false;
+      const bytes = await response.arrayBuffer();
+      if (bytes.byteLength === 0) return false;
+      context = context ?? new AudioContext();
+      const buffer = await context.decodeAudioData(bytes.slice(0));
+      return await new Promise<boolean>((resolve) => {
+        const source = context!.createBufferSource();
+        currentSource = source;
+        source.buffer = buffer;
+        source.connect(context!.destination);
+        source.onended = () => { if (currentSource === source) currentSource = null; resolve(true); };
+        source.start();
+      });
+    } catch {
+      return false;
+    }
+  })();
+}
+
 /** Speaks text with the server voice; falls back to the browser voice. */
 export async function speakWithServer(text: string): Promise<boolean> {
-  const trimmed = text.trim();
-  if (!trimmed) return false;
+  return speakWithServerEnd(text);
+}
+
+/**
+ * Records one spoken turn with automatic silence detection: recording ends
+ * about 1.4s after speech stops, after 45s at the latest, or immediately
+ * (discarded) when shouldCancel() becomes true. Returns the transcript.
+ */
+export async function recordUtterance(shouldCancel: () => boolean): Promise<string> {
+  stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
   try {
-    const response = await fetch('/api/tts', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...authHeaders() },
-      body: JSON.stringify({ text: trimmed }),
-    });
-    if (!response.ok) return false;
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength === 0) return false;
-    context = context ?? new AudioContext();
-    const buffer = await context.decodeAudioData(bytes.slice(0));
-    const source = context.createBufferSource();
-    source.buffer = buffer;
-    source.connect(context.destination);
-    source.start();
-    return true;
-  } catch {
-    return false;
+    context = new AudioContext();
+    analyser = context.createAnalyser();
+    analyser.fftSize = 512;
+    context.createMediaStreamSource(stream).connect(analyser);
+  } catch { analyser = null; }
+  chunks = [];
+  const mimeType = pickMimeType();
+  const instance = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+  instance.ondataavailable = (event) => {
+    if (event.data.size > 0) chunks.push(event.data);
+  };
+  instance.start();
+  recorder = instance;
+  setHudState({ micState: 'LIVE LINK ACTIVE', coreState: 'LISTENING' });
+  logTerminal('LISTENING — SPEAK YOUR TURN.', 'info');
+
+  const wave = new Uint8Array(analyser ? analyser.fftSize : 0);
+  const t0 = Date.now();
+  let started = false;
+  let loudFrames = 0;
+  let silentMs = 0;
+  await new Promise<void>((resolve) => {
+    const tick = () => {
+      if (shouldCancel()) { resolve(); return; }
+      if (Date.now() - t0 > 45_000) { resolve(); return; }
+      let level = 0;
+      if (analyser) {
+        analyser.getByteTimeDomainData(wave);
+        let sum = 0;
+        for (const v of wave) { const d = (v - 128) / 128; sum += d * d; }
+        level = Math.sqrt(sum / wave.length);
+      }
+      if (level > 0.02) {
+        loudFrames += 1;
+        silentMs = 0;
+        if (loudFrames >= 2) started = true;
+      } else if (started) {
+        silentMs += 100;
+        if (silentMs >= 1400) { resolve(); return; }
+      }
+      setTimeout(tick, 100);
+    };
+    tick();
+  });
+
+  if (shouldCancel()) {
+    recorder = null;
+    try { instance.stop(); } catch { /* ignore */ }
+    releaseStream();
+    setHudState({ micState: 'DISCONNECTED' });
+    return '';
   }
+  return stopRecordingAndTranscribe();
 }

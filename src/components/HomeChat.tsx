@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { executeCommand, toggleMicrophone } from '../lib/jarvis';
+import { executeCommand, startVoiceLoop, stopVoiceLoop, toggleMicrophone } from '../lib/jarvis';
 import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
@@ -170,6 +170,7 @@ export function HomeChat() {
         </label>
         <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
         <button type="button" id="homeMic" aria-pressed={micOn} onClick={() => void toggleMicrophone()} title="Tap to talk. Tap again to send what you said. The browser asks for microphone permission the first time." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${micOn ? 'active' : ''}`}>{micOn ? 'MIC: STOP' : 'MIC'}</button>
+        <button type="button" id="voiceLoop" aria-pressed={state.voiceLoop} onClick={() => (state.voiceLoop ? stopVoiceLoop() : void startVoiceLoop())} title="Continuous voice chat: speak, JARVIS answers aloud, then listens again. The mic stays closed while JARVIS speaks. Stop ends the link. Risky actions still need a click on CONFIRM, never a spoken yes." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${state.voiceLoop ? 'active' : ''}`}>{state.voiceLoop ? 'VOICE: STOP' : 'VOICE CHAT'}</button>
         <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
       </form>
       <div className="flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] tracking-widest">
