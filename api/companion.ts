@@ -63,8 +63,8 @@ export default async function handler(req: any, res: any): Promise<void> {
           return;
         }
         if (a === 'drive_auto_create') { const r = await setDriveAutoCreate(db, b.on === true); res.status(r.ok ? 200 : 400).json(r); return; }
-        if (a === 'attach_check') { const r = await attachForModel(db, b.name, b.text); res.status(r.ok ? 200 : 400).json(r); return; }
-        if (a === 'attach_stored') { await attachStored(db, b.name, String(b.where ?? '').slice(0, 60), b.size); res.status(200).json({ ok: true }); return; }
+        if (a === 'drive_attach_check') { const r = await attachForModel(db, b.name, b.text); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_attach_stored') { await attachStored(db, b.name, String(b.where ?? '').slice(0, 60), b.size); res.status(200).json({ ok: true }); return; }
         if (a === 'drive_queue') { const r = await queueDriveAction(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_decide') { const r = await decideDriveAction(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, actions: await listDriveActions(db) }); return; }
         res.status(400).json({ error: 'unknown action' });
