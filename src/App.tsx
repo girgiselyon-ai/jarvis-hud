@@ -4,7 +4,6 @@ import { Background } from './components/Background';
 import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
-import { CoreStage } from './components/CoreStage';
 import { HomeChat } from './components/HomeChat';
 import { HomeActivity } from './components/HomeActivity';
 import { HomeTasks } from './components/HomeTasks';
@@ -61,12 +60,11 @@ const readTab = (): TabId => {
   return (TABS.find((t) => t.id === h)?.id ?? 'home') as TabId;
 };
 
-// Three views, switched by buttons next to Story Mode (src/lib/view.ts): framed, centered, full screen.
+// Two views, switched by buttons next to Story Mode (src/lib/view.ts): full screen (default), centered. EXPAND is the browser-fullscreen button.
 
 function Shell() {
   const view = useView();
   const FULL = view === 'full';
-  const CENTER = view === 'centered';
   const [tab, setTab] = useState<TabId>(readTab);
   const [sides, setSides] = useState(() => { const wide = window.innerWidth >= 900; return { l: wide, r: wide }; });
   useEffect(() => {
@@ -124,9 +122,8 @@ function Shell() {
               </aside>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>
-              <a href="?layout=center" className="hud-btn absolute top-3 right-4 z-10 px-2 py-1 font-mono-tech text-[10px] tracking-widest">FRAMED VIEW</a>
             </div>
-          ) : CENTER ? (
+          ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
                 <SonarPanel />
@@ -141,22 +138,6 @@ function Shell() {
                 <ProvidersCard />
               </section>
             </div>
-          ) : (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
-            <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <SonarPanel />
-              <CosmosChart framed />
-              <HomeActivity />
-              <HomeTasks />
-            </section>
-            <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
-              <CoreStage />
-            </section>
-            <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-              <HomeChat />
-              <ProvidersCard />
-            </section>
-          </div>
           )
         )}
         {tab === 'chat' && <ConversationsPanel />}

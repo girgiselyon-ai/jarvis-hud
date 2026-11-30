@@ -1,12 +1,11 @@
 import { setView, useView, type View } from '../lib/view';
 
 const OPTS: Array<{ id: View; label: string; hint: string }> = [
-  { id: 'framed', label: 'FRAMED', hint: 'cosmos in a small frame, core in the middle' },
+  { id: 'full', label: 'FULL SCREEN', hint: 'cosmos fills the whole page (default)' },
   { id: 'centered', label: 'CENTERED', hint: 'cosmos big in the middle, panels around it' },
-  { id: 'full', label: 'FULL SCREEN', hint: 'cosmos fills the whole page' },
 ];
 
-/** Three view buttons. Story Mode keeps running inside whichever view is chosen. */
+/** View buttons. Story Mode keeps running inside whichever view is chosen. */
 export function ViewSwitch() {
   const v = useView();
   return (

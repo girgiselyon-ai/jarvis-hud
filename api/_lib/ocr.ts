@@ -16,7 +16,7 @@ export async function knowOcr(db: any, b: Doc): Promise<Doc> {
   const qk = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   const tries: Array<{ name: string; run: () => Promise<string | null> }> = [];
   if (gk) {
-    const m = process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+    const m = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
     tries.push({ name: `gemini/${m}`, run: async () => {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ parts: [{ text: PROMPT }, { inlineData: { mimeType: mime, data } }] }], generationConfig: { temperature: 0, maxOutputTokens: 4000 } }) });
       if (!r.ok) return null;

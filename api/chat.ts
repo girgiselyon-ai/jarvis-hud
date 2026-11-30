@@ -26,7 +26,7 @@ interface ToolDeclaration {
 const SYSTEM_INSTRUCTION =
   'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + IDENTITY;
 
-const TEXT_MODEL = 'gemini-flash-latest';
+const TEXT_MODEL = 'gemini-flash-lite-latest';
 
 /**
  * Native-audio Live models, newest first. The first one the key is entitled
@@ -649,7 +649,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     const msgs = withImages([{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], images);
     const gk = process.env.GEMINI_API_KEY;
     return gk
-      ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-flash-latest', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }) })
+      ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }) })
       : fetch(GROQ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct', messages: msgs, temperature: 0.4, max_tokens: 1200, ...(wantStream ? { stream: true } : {}) }) });
   };
   try {
@@ -691,7 +691,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     if (!response && notes.length) route.fallback = `${notes.join('; ')}; used Groq`;
     if (!response && images.length && dbRef) {
-      const vm = process.env.GEMINI_API_KEY ? `gemini/${process.env.GEMINI_MODEL ?? 'gemini-flash-latest'}` : `groq/${process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'}`;
+      const vm = process.env.GEMINI_API_KEY ? `gemini/${process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'}` : `groq/${process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'}`;
       await brainAudit(dbRef, 'vision_images_sent', vm, `${images.length} image(s), shown to the vision brain only after the user ticked SHOW`);
       response = await callVision();
       route.model = vm; (route as any).provider = vm.split('/')[0]; route.reason = 'image attached: vision brain'; route.classified = false;
@@ -706,7 +706,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     }
     if (!response.ok && !images.length && process.env.GEMINI_API_KEY) {
-      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
       const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GEMINI_API_KEY}` },

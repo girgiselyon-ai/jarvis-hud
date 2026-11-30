@@ -127,7 +127,7 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
   }
   const gk = process.env.GEMINI_API_KEY;
   if (gk) {
-    const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+    const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
       const j: any = await r.json().catch(() => ({}));

@@ -58,7 +58,7 @@ export async function smokeRun(db: any): Promise<Doc> {
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
     timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'Reply with OK', 'Groq'))),
     timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', async () => {
-      const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].filter(Boolean) as string[])];
+      const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].filter(Boolean) as string[])];
       const tried: string[] = [];
       for (const m of models) {
         let n: { ok: boolean; why: string } = { ok: false, why: 'skip' };
@@ -81,7 +81,7 @@ export async function smokeRun(db: any): Promise<Doc> {
     }), 50_000),
     timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
     timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', async () => {
-      const m = process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+      const m = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
       let why = '';
       try { const n = await gemNative(gk ?? '', m, [{ text: 'Reply with OK' }, { inline_data: { mime_type: 'image/png', data: PIXEL } }]); if (n.ok) return { ok: true, detail: `Gemini vision answered via native (${m})` }; why = `native ${n.why}`; } catch (e: any) { why = `native ${errTag(e)}`; }
       try { const c = await gemCompat(gk ?? '', m, [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }]); if (c.ok) return { ok: true, detail: `Gemini vision answered via compat (${m})` }; why += ` | compat ${c.why}`; } catch (e: any) { why += ` | compat ${errTag(e)}`; }
