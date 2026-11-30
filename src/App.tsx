@@ -44,35 +44,8 @@ import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
+import { DESTS, type Dest } from './lib/nav';
 
-type Dest = 'home' | 'chat' | 'work' | 'library' | 'settings';
-interface Section { id: string; label: string; desc: string }
-const DESTS: { id: Dest; label: string; sections: Section[] }[] = [
-  { id: 'home', label: 'HOME', sections: [] },
-  { id: 'work', label: 'WORK', sections: [
-    { id: 'projects', label: 'PROJECTS', desc: 'Your projects and goals.' },
-    { id: 'tasks', label: 'TASKS & ROUTINES', desc: 'One-off tasks and recurring jobs.' },
-    { id: 'runs', label: 'RUNS', desc: 'Start an agent run and read its steps and result.' },
-    { id: 'pr', label: 'PULL REQUESTS', desc: 'Proposals to change a repo. You approve the exact hash.' },
-    { id: 'activity', label: 'ACTIVITY', desc: 'What JARVIS did, step by step.' },
-  ] },
-  { id: 'chat', label: 'CHAT', sections: [] },
-  { id: 'library', label: 'LIBRARY', sections: [
-    { id: 'files', label: 'FILES', desc: 'Files, folders and creating new files.' },
-    { id: 'memory', label: 'MEMORY & KNOWLEDGE', desc: 'Approved facts and material you chose to keep.' },
-    { id: 'wiki', label: 'WIKI', desc: 'Notes organised as pages.' },
-    { id: 'helpers', label: 'HELPERS', desc: 'Agents, skills and plugins. Drafts stay inactive until approved.' },
-    { id: 'tools', label: 'TOOLS (MCP)', desc: 'Servers JARVIS may call. Write tools need your approval.' },
-  ] },
-  { id: 'settings', label: 'SETTINGS', sections: [
-    { id: 'providers', label: 'PROVIDERS', desc: 'Health, keys, limits and order.' },
-    { id: 'access', label: 'ACCESS CENTER', desc: 'Accounts per provider, plans, permissions and spend caps.' },
-    { id: 'usage', label: 'USAGE', desc: 'What JARVIS used, per provider and account, and what is left.' },
-    { id: 'companion', label: 'DEVICES & ACCESS', desc: 'Connected devices and Google access.' },
-    { id: 'prefs', label: 'PREFERENCES', desc: 'Security, voice, privacy and account.' },
-    { id: 'guide', label: 'HELP', desc: 'How to use JARVIS.' },
-  ] },
-];
 const LEGACY: Record<string, string> = { agents: 'runs' };
 interface Loc { dest: Dest; section: string }
 const readLoc = (): Loc => {
@@ -132,39 +105,12 @@ function Shell() {
   };
   const destDef = DESTS.find((d) => d.id === loc.dest) ?? DESTS[0];
   const secDef = destDef.sections.find((x) => x.id === loc.section);
+  const activeSection = secDef ?? destDef.sections[0] ?? null;
+  const secId = activeSection?.id ?? '';
+  const hasSections = destDef.sections.length > 0;
 
-  return (
+  const panels = (
     <>
-      <Background />
-      <Header />
-      <CommandConsole />
-      <BrainNotice />
-      <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Main destinations">
-        {DESTS.map((d) => (
-          <button key={d.id} type="button" onClick={() => go(d.id)} aria-current={loc.dest === d.id ? 'page' : undefined}
-            className={`hud-btn flex-1 min-w-0 px-1 sm:px-3.5 py-2 font-orbitron text-[10px] sm:text-[11px] tracking-normal sm:tracking-widest whitespace-nowrap ${loc.dest === d.id ? 'active' : ''}`}>
-            {d.label}
-          </button>
-        ))}
-      </nav>
-      <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
-        {loc.dest !== 'chat' && loc.dest !== 'home' && (
-          <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]" aria-label="Breadcrumb">
-            {secDef && <button type="button" className="hud-btn px-2.5 py-1 text-[10px]" onClick={() => go(loc.dest)}>&lsaquo; BACK</button>}
-            <span className="text-[var(--primary)]">{destDef.label}</span>
-            {secDef && <><span aria-hidden="true">/</span><span className="text-[var(--text-main)]">{secDef.label}</span></>}
-          </div>
-        )}
-        {loc.dest !== 'chat' && loc.dest !== 'home' && !secDef && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {destDef.sections.map((x) => (
-              <button key={x.id} type="button" onClick={() => go(destDef.id, x.id)} className="hud-panel text-left px-4 py-3.5 flex flex-col gap-1 hover:border-[var(--primary)]">
-                <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">{x.label}</span>
-                <span className="font-mono-tech text-[11px] text-[var(--text-dim)]">{x.desc}</span>
-              </button>
-            ))}
-          </div>
-        )}
         {loc.dest === 'home' && (
           <>
         {(
@@ -213,8 +159,8 @@ function Shell() {
             </TabFrame>
           </>
         )}
-        {loc.section === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
-        {loc.section === 'tasks' && (
+        {secId === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
+        {secId === 'tasks' && (
           <TabFrame id="tasks">
             <SubTabs name="tasks" items={[
               { id: 'tasks', label: 'TASKS', hint: 'One-off things to do.', node: <TasksPanel /> },
@@ -222,11 +168,11 @@ function Shell() {
             ]} />
           </TabFrame>
         )}
-        {loc.section === 'runs' && <TabFrame id="agents"><RunsPanel /></TabFrame>}
-        {loc.section === 'pr' && <PullRequestPanel />}
-        {loc.section === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
-        {loc.section === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
-        {loc.section === 'memory' && (
+        {secId === 'runs' && <TabFrame id="agents"><RunsPanel /></TabFrame>}
+        {secId === 'pr' && <PullRequestPanel />}
+        {secId === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
+        {secId === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
+        {secId === 'memory' && (
           <>
           <CaptureModeSelector />
           <TabFrame id="memory">
@@ -238,15 +184,15 @@ function Shell() {
           </TabFrame>
           </>
         )}
-        {loc.section === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
-        {loc.section === 'helpers' && (
+        {secId === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
+        {secId === 'helpers' && (
           <SubTabs name="helpers" items={[
             { id: 'files', label: 'CREATE', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
             { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
           ]} />
         )}
-        {loc.section === 'tools' && <McpPanel />}
-        {loc.section === 'providers' && (
+        {secId === 'tools' && <McpPanel />}
+        {secId === 'providers' && (
           <TabFrame id="providers">
             <SubTabs name="providers" items={[
               { id: 'health', label: 'HEALTH', hint: 'Which provider answered last and which are failing.', node: <HealthPanel /> },
@@ -255,11 +201,52 @@ function Shell() {
             ]} />
           </TabFrame>
         )}
-        {loc.section === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
-        {loc.section === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
-        {loc.section === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
-        {loc.section === 'prefs' && <TabFrame id="settings"><SettingsPanel /></TabFrame>}
-        {loc.section === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
+        {secId === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
+        {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
+        {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
+        {secId === 'prefs' && <TabFrame id="settings"><SettingsPanel /></TabFrame>}
+        {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
+    </>
+  );
+
+
+  return (
+    <>
+      <Background />
+      <Header />
+      <CommandConsole />
+      <BrainNotice />
+      <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Main destinations">
+        {DESTS.map((d) => (
+          <button key={d.id} type="button" onClick={() => go(d.id)} aria-current={loc.dest === d.id ? 'page' : undefined}
+            className={`hud-btn flex-1 min-w-0 px-1 sm:px-3.5 py-2 font-orbitron text-[10px] sm:text-[11px] tracking-normal sm:tracking-widest whitespace-nowrap ${loc.dest === d.id ? 'active' : ''}`}>
+            {d.label}
+          </button>
+        ))}
+      </nav>
+      <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
+        {hasSections ? (
+          <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 items-start w-full">
+            <aside aria-label={`${destDef.label} sections`} className="w-full lg:w-[220px] xl:w-[240px] shrink-0 hud-panel corner-brackets p-2 flex flex-row flex-wrap lg:flex-col gap-1.5 lg:sticky lg:top-2">
+              <span className="hidden lg:block px-2 py-1 font-orbitron text-[10px] tracking-widest text-[var(--primary)]">{destDef.label}</span>
+              {destDef.sections.map((x) => (
+                <button key={x.id} type="button" onClick={() => go(destDef.id, x.id)} aria-current={secId === x.id ? 'page' : undefined}
+                  className={`hud-btn text-left px-2 py-1.5 lg:px-2.5 lg:py-2 font-orbitron text-[9px] sm:text-[10px] tracking-widest ${secId === x.id ? 'active' : ''}`}>
+                  {x.label}
+                </button>
+              ))}
+            </aside>
+            <div className="flex-1 min-w-0 flex flex-col gap-3 sm:gap-4">
+              <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]" aria-label="Breadcrumb">
+                <span className="text-[var(--primary)]">{destDef.label}</span>
+                <span aria-hidden="true">/</span>
+                <span className="text-[var(--text-main)]">{activeSection?.label}</span>
+                <span className="hidden sm:inline text-[10px]">. {activeSection?.desc}</span>
+              </div>
+              {panels}
+            </div>
+          </div>
+        ) : panels}
       </main>
       <Viewer />
       <ConfirmBanner />
