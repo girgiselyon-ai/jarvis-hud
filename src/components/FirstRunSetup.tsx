@@ -34,6 +34,8 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
   const [newPass, setNewPass] = useState('');
   const [recovery, setRecovery] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [step, setStep] = useState<'code' | 'account'>('code');
+  const finish = (toConnect: boolean) => { if (toConnect) window.location.hash = 'settings/companion'; onDone(); };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [mute, setMute] = useState(() => !voiceOn());
@@ -82,10 +84,23 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
         <Rings />
         <div className="font-orbitron text-xl sm:text-2xl font-bold tracking-[0.3em]" style={{ color: 'var(--primary)' }}>J.A.R.V.I.S.</div>
         <div className="font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]">
-          {recovery ? 'WRITE THIS DOWN . IT IS SHOWN ONCE' : mode === 'create' ? 'FIRST RUN . THIS INSTANCE HAS NO OWNER YET' : 'RECOVERY . SET A NEW PASSCODE'}
+          {recovery && step === 'account' ? 'FIRST ACCOUNT . OPTIONAL' : recovery ? 'WRITE THIS DOWN . IT IS SHOWN ONCE' : mode === 'create' ? 'FIRST RUN . THIS INSTANCE HAS NO OWNER YET' : 'RECOVERY . SET A NEW PASSCODE'}
         </div>
 
-        {recovery ? (
+        {recovery && step === 'account' ? (
+          <>
+            <div className="w-full rounded-lg border border-[rgba(var(--primary-rgb),0.45)] bg-black/50 px-4 py-4 text-left flex flex-col gap-2">
+              <div className={label}>CONNECT YOUR FIRST ACCOUNT</div>
+              <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-main)]">
+                JARVIS uses your own Google account for Drive, mail and calendar. Nothing is connected yet and nothing is connected from this screen.
+                You press Connect yourself in SETTINGS, then DEVICES &amp; ACCESS, sign in at Google and approve each permission there.
+              </div>
+              <div className="font-mono-tech text-[10px] leading-relaxed text-[var(--text-dim)]">You can skip this and connect later. JARVIS works without it, with Drive and mail shown as NOT CONNECTED.</div>
+            </div>
+            <button type="button" onClick={() => finish(true)} className="w-full rounded-lg border border-[rgba(var(--primary-rgb),0.5)] py-2.5 font-mono-tech text-xs tracking-[0.3em] text-[var(--primary)]">ENTER AND OPEN CONNECT</button>
+            <button type="button" onClick={() => finish(false)} className="font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] underline">skip for now</button>
+          </>
+        ) : recovery ? (
           <>
             <div className="w-full rounded-lg border border-[rgba(var(--primary-rgb),0.45)] bg-black/50 px-4 py-5">
               <div className={label}>RECOVERY CODE</div>
@@ -99,8 +114,8 @@ export function FirstRunSetup({ onDone }: { onDone: () => void }) {
               <input type="checkbox" checked={saved} onChange={(e) => setSaved(e.target.checked)} />
               I have written the recovery code down
             </label>
-            <button type="button" disabled={!saved} onClick={onDone} className="w-full rounded-lg border border-[rgba(var(--primary-rgb),0.5)] py-2.5 font-mono-tech text-xs tracking-[0.3em] text-[var(--primary)] disabled:opacity-40">
-              ENTER JARVIS
+            <button type="button" disabled={!saved} onClick={() => setStep('account')} className="w-full rounded-lg border border-[rgba(var(--primary-rgb),0.5)] py-2.5 font-mono-tech text-xs tracking-[0.3em] text-[var(--primary)] disabled:opacity-40">
+              NEXT
             </button>
           </>
         ) : mode === 'create' ? (
