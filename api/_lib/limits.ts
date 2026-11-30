@@ -46,8 +46,8 @@ export async function observe(db: any, provider: string, status: number, hd: Rec
 
 /** Known free-tier facts. Numbers marked unverified are not shown as limits. */
 export const FREE_TIER: Record<string, { label: string; role: string; note: string; headers: boolean }> = {
-  groq: { label: 'Groq', role: 'main brain, Whisper, Orpheus, vision fallback', note: 'Daily and per-minute caps are read from Groq response headers.', headers: true },
-  gemini: { label: 'Gemini', role: 'fallback brain, vision, OCR', note: 'Google does not send remaining quota. Only requests counted by JARVIS and 429 errors are shown.', headers: false },
+  groq: { label: 'Groq', role: 'fallback brain, Whisper, Orpheus', note: 'Daily and per-minute caps are read from Groq response headers.', headers: true },
+  gemini: { label: 'Gemini', role: 'main brain, vision, OCR', note: 'Google does not send remaining quota. Only requests counted by JARVIS and 429 errors are shown.', headers: false },
   tavily: { label: 'Tavily', role: 'web search', note: 'JARVIS counts searches against its own daily cap of 30.', headers: false },
 };
 
