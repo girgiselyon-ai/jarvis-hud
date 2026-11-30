@@ -16,7 +16,13 @@ export interface PdfErr { ok: false; error: string }
 export const MAX_PDF_BLOCKS = 400;
 export const MAX_PDF_CHARS = 120_000;
 const PAGE = { w: 595.28, h: 841.89, m: 56 };
-const FONT_DIR = new URL('../_assets/fonts/', import.meta.url);
+// The font files sit next to the function. import.meta.url does not exist when
+// the function is bundled to CommonJS, and resolving it at load killed the whole
+// route. Resolve lazily: without fonts an Arabic PDF is an honest error, not a
+// dead endpoint.
+const fontDir = (): URL | null => {
+  try { return new URL('../_assets/fonts/', import.meta.url); } catch { return null; }
+};
 
 const AR = '\\u0600-\\u06ff\\u0750-\\u077f\\u08a0-\\u08ff\\ufb50-\\ufdff\\ufe70-\\ufeff';
 const AR_RE = new RegExp(`[${AR}]`);
@@ -82,8 +88,10 @@ export async function buildPdf(name: string, doc: PdfDoc): Promise<PdfOk | PdfEr
     ar: undefined as any, arB: undefined as any, usedAr: needAr,
   };
   if (needAr) {
-    f.ar = await pdf.embedFont(readFileSync(new URL('NotoSansArabic-Regular.ttf', FONT_DIR)), { subset: true });
-    f.arB = await pdf.embedFont(readFileSync(new URL('NotoSansArabic-Bold.ttf', FONT_DIR)), { subset: true });
+    const dir = fontDir();
+    if (!dir) return { ok: false, error: 'Arabic needs the bundled Noto Sans Arabic fonts and this deployment did not include them, so no PDF was made.' };
+    f.ar = await pdf.embedFont(readFileSync(new URL('NotoSansArabic-Regular.ttf', dir)), { subset: true });
+    f.arB = await pdf.embedFont(readFileSync(new URL('NotoSansArabic-Bold.ttf', dir)), { subset: true });
   }
   pdf.setTitle(doc.title.slice(0, 120)); pdf.setProducer('JARVIS local renderer'); pdf.setCreator('JARVIS');
   const width = PAGE.w - PAGE.m * 2;
