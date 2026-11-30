@@ -29,12 +29,12 @@ export function Header() {
         : 'bg-[rgba(var(--primary-rgb),0.15)] border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)]';
 
   return (
-    <header className="relative z-10 hud-panel corner-brackets px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+    <header className="relative z-10 hud-panel corner-brackets px-2.5 py-1.5 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
       {logoutError&&<p role="alert" className="w-full font-mono-tech text-xs text-[var(--alert)]">{logoutError}</p>}
-      <div className="flex items-center gap-3">
-        <button type="button" aria-label="Go to Home" title="Home" onClick={() => { window.location.hash = 'home'; window.scrollTo({ top: 0 }); }} className="w-9 h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
+      <div className="flex items-center gap-2 sm:gap-3">
+        <button type="button" aria-label="Go to Home" title="Home" onClick={() => { window.location.hash = 'home'; window.scrollTo({ top: 0 }); }} className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
           <svg
-            className="w-6 h-6 text-[var(--primary)] animate-spin"
+            className="w-4 h-4 sm:w-6 sm:h-6 text-[var(--primary)] animate-spin"
             style={{ animationDuration: '18s' }}
             viewBox="0 0 24 24"
             fill="none"
@@ -48,17 +48,17 @@ export function Header() {
         </button>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 onClick={() => { window.location.hash = 'home'; }} className="cursor-pointer font-orbitron font-bold text-[13px] min-[400px]:text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
+            <h1 onClick={() => { window.location.hash = 'home'; }} className="cursor-pointer font-orbitron font-bold text-[12px] sm:text-lg tracking-widest text-[var(--primary)] glow-text">
               Jarvis OS V 3.6.9
             </h1>
-            <span id="sysAlertBadge" className={`font-mono-tech text-[10px] sm:text-xs px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
+            <span id="sysAlertBadge" className={`font-mono-tech text-[9px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
             <button type="button" aria-label={loggingOut?'Logging out':'Log out'} title={loggingOut?'Logging out':'Log out'} disabled={loggingOut} onClick={()=>void logout()}
-              className="shrink-0 w-7 h-7 rounded-full border border-red-500 bg-red-950/70 text-red-400 hover:bg-red-800 hover:text-white flex items-center justify-center disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300">
+              className="shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-red-500 bg-red-950/70 text-red-400 hover:bg-red-800 hover:text-white flex items-center justify-center disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>
             </button>
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
-          <p className="font-mono-tech text-[11px] text-[var(--text-dim)] tracking-wider">
+          <p className="font-mono-tech text-[9px] sm:text-[11px] text-[var(--text-dim)] tracking-wider leading-tight">
             Elyon 936 &amp; Instinct to serve humanity
           </p>
         </div>
@@ -76,15 +76,15 @@ export function Header() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 ml-auto sm:ml-0">
+      <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
         <NotificationCenter />
         <BrainSelector />
 
-        <div className="text-right font-mono-tech pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">
-          <div id="hudClock" className="text-sm sm:text-base font-bold text-[var(--primary)] glow-text leading-tight">
+        <div className="text-right font-mono-tech pl-1.5 sm:pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">
+          <div id="hudClock" className="text-xs sm:text-base font-bold text-[var(--primary)] glow-text leading-tight">
             {state.clock}
           </div>
-          <div id="hudDate" className="text-[10px] text-[var(--text-dim)] tracking-widest uppercase">
+          <div id="hudDate" className="text-[9px] sm:text-[10px] text-[var(--text-dim)] tracking-widest uppercase">
             {state.dateLabel}
           </div>
         </div>
