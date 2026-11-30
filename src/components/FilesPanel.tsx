@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
 import { DriveBrowser } from './DriveBrowser';
+import { SectionBar } from './TabFrame';
 
 interface Art { id: string; name: string; kind: 'image' | 'text'; mime: string; size: number; source: string; createdAt: string }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
@@ -25,6 +26,7 @@ export function FilesPanel() {
   const [dst, setDst] = useState<DStatus | null>(null);
   const [err, setErr] = useState('');
   const [sure, setSure] = useState('');
+  const [sec, setSec] = useState<'drive' | 'vault'>('drive');
 
   const load = useCallback(async () => {
     try {
@@ -74,48 +76,59 @@ export function FilesPanel() {
   };
 
   return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
-      <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">14 // FILES . VIEWER</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">small files in the vault . big files in Google Drive (optional) . view only, nothing is executed</span>
-      </div>
+    <div className="flex flex-col gap-3">
+      <SectionBar label="files sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
+        { id: 'drive', label: dst?.connected ? 'GOOGLE DRIVE' : 'BIG FILES (MOCK)', badge: dst?.connected ? '' : dfiles.length },
+        { id: 'vault', label: 'VAULT (SMALL FILES)', badge: items.length },
+      ]} />
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
-      <label className={btn + ' self-start cursor-pointer'}>
-        ADD FILE (png, jpg, webp, gif, txt, md, json, csv)
-        <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.json,.csv" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
-      </label>
-      <div className="flex flex-col gap-1.5 border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
-        {dst?.connected ? <DriveBrowser email={dst.email} /> : (
-          <>
-            <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
-              <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b></span>
-              <label className={btn + ' cursor-pointer'}>
-                ADD BIG FILE (images, PDF, video, audio, up to 200 MB)
-                <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
-              </label>
-            </div>
-            <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is off, so big files only create a MOCK placeholder and nothing is stored. Turn Drive on in Settings (SAVE) to keep them for real, browse folders and let JARVIS use it as its disk.</div>
-            {dfiles.map((d) => (
-              <div key={d.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-                <span><b className="text-[var(--alert)]">MOCK </b>{d.name} . {fmtSize(d.size)} . {d.mime.split('/')[1]}</span>
-                <button className={btn} onClick={() => { if (sure === d.id) { setSure(''); void dpost({ action: 'drive_delete', id: d.id }).then((r) => setDfiles(r.j.drive ?? dfiles)); } else setSure(d.id); }}>{sure === d.id ? 'SURE? DELETE' : 'DELETE'}</button>
+      {sec === 'vault' && (
+        <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+          <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
+            <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">VAULT . SMALL FILES (up to about 500 KB)</span>
+            <label className={btn + ' cursor-pointer'}>
+              + ADD FILE
+              <input type="file" className="hidden" accept="image/png,image/jpeg,image/webp,image/gif,.txt,.md,.json,.csv" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+          </div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">png, jpg, webp, gif, txt, md, json, csv. View only: nothing is executed.</div>
+          <div className="flex flex-col gap-1.5">
+            {items.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Empty. Add a file here, or press SAVE TO FILES on a device screenshot or output in COMPANION.</div>}
+            {items.map((a) => (
+              <div key={a.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
+                <span>{a.kind === 'image' ? '▣' : '≡'} {a.name} . {Math.max(1, Math.round(a.size / 1000))} KB . from {a.source} . {a.createdAt.slice(0, 16).replace('T', ' ')}</span>
+                <span className="flex gap-1.5">
+                  <button className={btn} onClick={() => void view(a)}>VIEW</button>
+                  <button className={btn} onClick={() => { if (sure === a.id) { setSure(''); void post({ action: 'artifact_delete', id: a.id }); } else setSure(a.id); }}>{sure === a.id ? 'SURE? DELETE' : 'DELETE'}</button>
+                </span>
               </div>
             ))}
-          </>
-        )}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        {items.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no files yet. Add one here, or press SAVE on a device screenshot or output in the COMPANION tab.</div>}
-        {items.map((a) => (
-          <div key={a.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-            <span>{a.kind === 'image' ? '▣' : '≡'} {a.name} . {Math.max(1, Math.round(a.size / 1000))} KB . from {a.source} . {a.createdAt.slice(0, 16).replace('T', ' ')}</span>
-            <span className="flex gap-1.5">
-              <button className={btn} onClick={() => void view(a)}>VIEW</button>
-              <button className={btn} onClick={() => { if (sure === a.id) { setSure(''); void post({ action: 'artifact_delete', id: a.id }); } else setSure(a.id); }}>{sure === a.id ? 'SURE? DELETE' : 'DELETE'}</button>
-            </span>
           </div>
-        ))}
-      </div>
+        </div>
+      )}
+      {sec === 'drive' && (
+        <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+          {dst?.connected ? <DriveBrowser email={dst.email} /> : (
+            <>
+              <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
+                <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b></span>
+                <label className={btn + ' cursor-pointer'}>
+                  + ADD BIG FILE (images, PDF, video, audio, up to 200 MB)
+                  <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
+                </label>
+              </div>
+              <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is off, so big files only create a MOCK placeholder and nothing is stored. Turn Drive on in SYSTEM, SETTINGS, DRIVE (then SAVE) to keep them for real, browse folders and let JARVIS use it as its disk.</div>
+              {dfiles.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">No placeholders yet.</div>}
+              {dfiles.map((d) => (
+                <div key={d.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
+                  <span><b className="text-[var(--alert)]">MOCK </b>{d.name} . {fmtSize(d.size)} . {d.mime.split('/')[1]}</span>
+                  <button className={btn} onClick={() => { if (sure === d.id) { setSure(''); void dpost({ action: 'drive_delete', id: d.id }).then((r) => setDfiles(r.j.drive ?? dfiles)); } else setSure(d.id); }}>{sure === d.id ? 'SURE? DELETE' : 'DELETE'}</button>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }

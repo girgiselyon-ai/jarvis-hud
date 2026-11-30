@@ -68,7 +68,7 @@ export function AuditLog() {
   };
 
   return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2 lg:col-span-2">
+    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
       <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">AUDIT LOG . EVERYTHING JARVIS DID</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{total} match . last {kept} kept . times in Egypt time . no secrets are stored or shown</span>
@@ -84,7 +84,7 @@ export function AuditLog() {
         <button className={btn} onClick={() => void exportAll('csv')}>EXPORT CSV</button>
       </div>
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
-      <div className="flex flex-col gap-0.5 max-h-[420px] overflow-auto font-mono-tech text-[11px]">
+      <div className="flex flex-col gap-0.5 max-h-[60vh] overflow-auto font-mono-tech text-[11px]">
         {rows.length === 0 && <div className="text-[var(--text-dim)]">no matching entries.</div>}
         {rows.map((e, i) => (
           <div key={i} className="grid grid-cols-[110px_190px_1fr] gap-2 border-b border-[rgba(var(--primary-rgb),0.08)] py-0.5">

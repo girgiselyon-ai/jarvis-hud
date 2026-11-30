@@ -17,10 +17,13 @@ export function WikiPanel() {
   const [cur, setCur] = useState<string | null>(null);
   const [ed, setEd] = useState<{ slug?: string; title: string; body: string } | null>(null);
   const [msg, setMsg] = useState('');
+  const [q, setQ] = useState('');
   const refresh = async () => { const { j } = await post({ action: 'wiki_list' }); setPages(j.pages ?? []); setProps(j.proposals ?? []); };
   useEffect(() => { void refresh(); }, []);
   const page = pages.find((p) => p.slug === cur) ?? null;
   const drafts = pages.filter((p) => p.status === 'draft');
+  const qq = q.trim().toLowerCase();
+  const shown = (qq ? pages.filter((p) => `${p.title} ${p.body}`.toLowerCase().includes(qq)) : pages).slice().sort((a, b) => Number(b.status === 'draft') - Number(a.status === 'draft') || a.title.localeCompare(b.title));
   const go = (title: string) => { const s = slugOf(title); if (pages.some((p) => p.slug === s)) setCur(s); else setEd({ title, body: '' }); };
   const save = async () => { if (!ed) return; const { ok, j } = await post({ action: 'wiki_save', slug: ed.slug, title: ed.title, body: ed.body }); setMsg(ok ? `Saved. ${String(j.mirror ?? '')}` : String(j.error ?? 'refused')); if (ok) { setCur(String(j.slug)); setEd(null); } await refresh(); };
   const decide = async (p: Prop, approve: boolean) => { const { ok, j } = await post({ action: 'wiki_decide', id: p.id, approve }); setMsg(ok ? (approve ? `Approved. ${String(j.mirror ?? '')}` : 'Rejected.') : String(j.error ?? 'failed')); await refresh(); };
@@ -38,7 +41,7 @@ export function WikiPanel() {
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">JARVIS WIKI . HIS OWN LINKED PAGES</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{pages.length}/150 pages . stored in the database and mirrored to Drive JARVIS/wiki</span>
       </div>
-      <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS writes pages from what it reads and learns. A new page is a DRAFT until you approve it. A change to an existing page is a proposal shown next to the current text. Nothing is overwritten on its own. JARVIS can read only approved pages. Links look like [[Page title]].</span>
+      <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Links look like [[Page title]]. Red links are pages that do not exist yet: click one to write it.</span>
       {props.map((p) => (
         <div key={p.id} className="border border-[var(--primary)] rounded-lg p-2 font-mono-tech text-xs flex flex-col gap-1">
           <span className="text-[var(--primary)]">JARVIS PROPOSES AN EDIT TO: {p.title}</span>
@@ -49,14 +52,16 @@ export function WikiPanel() {
           <div className="flex gap-2"><button className={btn} onClick={() => void decide(p, true)}>APPROVE</button><button className={btn} onClick={() => void decide(p, false)}>REJECT</button></div>
         </div>
       ))}
-      {drafts.length > 0 && <div className="font-mono-tech text-[11px] text-[var(--primary)]">{drafts.length} DRAFT PAGE(S) WAITING FOR YOUR APPROVAL (marked DRAFT in the list)</div>}
+      {(drafts.length > 0 || props.length > 0) && <div className="font-mono-tech text-[11px] text-[var(--alert)] border border-[var(--alert)]/40 rounded-lg px-2 py-1">WAITING FOR YOU: {drafts.length} draft page(s) (top of the list, marked DRAFT) . {props.length} edit proposal(s) above</div>}
       <div className="flex gap-3 flex-wrap">
-        <div className="flex flex-col gap-1 min-w-[170px] max-h-[420px] overflow-y-auto">
+        <div className="flex flex-col gap-1 w-full sm:w-[230px] max-h-[60vh] overflow-y-auto">
           <button className={btn} onClick={() => setEd({ title: '', body: '' })}>+ NEW PAGE</button>
+          <input className={box} placeholder="search pages" aria-label="search wiki pages" value={q} onChange={(e) => setQ(e.target.value)} />
+          {qq && shown.length === 0 && <span className="font-mono-tech text-xs text-[var(--text-dim)]">No page matches.</span>}
           {pages.length === 0 && <span className="font-mono-tech text-xs text-[var(--text-dim)]">Empty. JARVIS fills it as it learns.</span>}
-          {pages.map((p) => <button key={p.slug} className={`text-left font-mono-tech text-xs px-2 py-1 border rounded ${cur === p.slug ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-main)]'}`} onClick={() => { setCur(p.slug); setEd(null); }}>{p.title}{p.status === 'draft' ? ' . DRAFT' : ''}</button>)}
+          {shown.map((p) => <button key={p.slug} className={`text-left font-mono-tech text-xs px-2 py-1 border rounded ${cur === p.slug ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-main)]'}`} onClick={() => { setCur(p.slug); setEd(null); }}>{p.title}{p.status === 'draft' ? ' . DRAFT' : ''}</button>)}
         </div>
-        <div className="flex-1 min-w-[240px] flex flex-col gap-2">
+        <div className="flex-1 min-w-[240px] flex flex-col gap-2 max-h-[60vh] overflow-y-auto">
           {ed ? (
             <div className="flex flex-col gap-1.5">
               <input className={box} placeholder="title" value={ed.title} disabled={!!ed.slug} onChange={(e) => setEd({ ...ed, title: e.target.value })} />

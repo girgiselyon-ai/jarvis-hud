@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
+import { SectionBar } from './TabFrame';
 
 interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
 interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
@@ -44,6 +45,7 @@ export function CompanionPanel() {
   const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
   const [left, setLeft] = useState(0);
   const [err, setErr] = useState('');
+  const [sec, setSec] = useState<'devices' | 'queue' | 'new'>('devices');
   const [f, setF] = useState<{ deviceId: string; type: string; v: Record<string, string> }>({ deviceId: '', type: 'ping', v: {} });
 
   const apply = (j: any) => {
@@ -91,14 +93,20 @@ export function CompanionPanel() {
   const name = (id: string) => devices.find((d) => d.id === id)?.name ?? id;
   const secs = (c: Cmd) => (c.approvedUntil ? Math.max(0, Math.round((Date.parse(c.approvedUntil) - Date.now()) / 1000)) : 0);
 
+  const waiting = cmds.filter((c) => c.status === 'pending_approval').length;
   return (
-    <div className="flex flex-col gap-4">
-      <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+    <div className="flex flex-col gap-3">
+      <SectionBar label="companion sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
+        { id: 'devices', label: '1 DEVICES', badge: active.length === 0 ? '!' : '' },
+        { id: 'new', label: '2 NEW COMMAND' },
+        { id: 'queue', label: '3 QUEUE', badge: waiting },
+      ]} />
+      {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
+      {sec === 'devices' && <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
         <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
-          <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">13 // DEVICE COMPANION</span>
+          <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">DEVICES AND PAIRING</span>
           <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">outbound only . every action waits for your APPROVE on its exact payload . 2 min expiry</span>
         </div>
-        {err && <div className="font-mono-tech text-[11px] text-[var(--danger,#ff5a5a)]">{err}</div>}
         <div className="flex items-center gap-3 flex-wrap font-mono-tech text-xs">
           <button className={btn} onClick={async () => { const j = await post({ action: 'pair_code' }); if (j) { setCode(j); setLeft(600); } }}>PAIR NEW DEVICE</button>
           {code && (
@@ -119,10 +127,12 @@ export function CompanionPanel() {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
 
-      <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
-        <div className="panel-header pb-2"><span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">COMMANDS</span></div>
+      {sec === 'new' && <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+        <div className="panel-header pb-2"><span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEW COMMAND</span></div>
+        {active.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--alert)]">No paired device. Pair one in 1 DEVICES first.</div>}
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Pick the device and the command, fill the fields, press REQUEST. Nothing runs yet: it goes to 3 QUEUE and waits for your APPROVE on the exact payload.</div>
         <div className="flex gap-2 flex-wrap items-center">
           <select className={input} value={dev} onChange={(e) => setF({ ...f, deviceId: e.target.value })}>
             {active.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
@@ -133,8 +143,12 @@ export function CompanionPanel() {
           {(FIELDS[f.type] ?? []).map((fd) => fd.area
             ? <textarea key={fd.k} className={input + ' w-full min-h-[60px]'} placeholder={fd.ph} value={f.v[fd.k] ?? ''} onChange={(e) => setF({ ...f, v: { ...f.v, [fd.k]: e.target.value } })} />
             : <input key={fd.k} className={input} placeholder={fd.ph} value={f.v[fd.k] ?? ''} onChange={(e) => setF({ ...f, v: { ...f.v, [fd.k]: e.target.value } })} />)}
-          <button className={btn} disabled={!dev} onClick={() => void queue()}>REQUEST</button>
+          <button className={btn} disabled={!dev} onClick={() => { void queue().then(() => setSec('queue')); }}>REQUEST</button>
         </div>
+        {types[f.type] && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">{f.type}: {types[f.type].desc} . risk {types[f.type].risk}</div>}
+      </div>}
+      {sec === 'queue' && <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+        <div className="panel-header pb-2"><span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">QUEUE . {waiting} WAITING FOR YOU</span></div>
         <div className="flex flex-col gap-1.5">
           {cmds.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no commands yet</div>}
           {cmds.map((c) => (
@@ -159,7 +173,7 @@ export function CompanionPanel() {
             </div>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 }

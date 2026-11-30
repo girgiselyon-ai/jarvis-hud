@@ -5,8 +5,8 @@ const STATUSES: ProjectStatus[] = ['active', 'paused', 'archived'];
 const field =
   'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 
-export function ProjectDetails({ project }: { project: Project }) {
-  const [open, setOpen] = useState(false);
+export function ProjectDetails({ project, always = false }: { project: Project; always?: boolean }) {
+  const [open, setOpen] = useState(always);
   const [note, setNote] = useState('');
   const [ctx, setCtx] = useState('');
   const [stack, setStack] = useState('');
@@ -23,9 +23,11 @@ export function ProjectDetails({ project }: { project: Project }) {
   return (
     <div className="flex flex-col gap-1.5 font-mono-tech text-[10px] tracking-widest">
       <div className="flex items-center justify-between">
-        <button type="button" className="text-[var(--primary)]" onClick={() => setOpen((v) => !v)}>
-          {open ? 'HIDE DETAILS' : 'PROJECT DETAILS'} // {project.name.toUpperCase()}
-        </button>
+        {always ? <span className="text-[var(--primary)]">DETAILS // {project.name.toUpperCase()}</span> : (
+          <button type="button" className="text-[var(--primary)]" onClick={() => setOpen((v) => !v)}>
+            {open ? 'HIDE DETAILS' : 'PROJECT DETAILS'} // {project.name.toUpperCase()}
+          </button>
+        )}
         <span className={status === 'active' ? 'text-[var(--primary)]' : 'text-[var(--alert)]'}>{status.toUpperCase()}</span>
       </div>
       {open && (

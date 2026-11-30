@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   renameConversation,
   activeConversation,
@@ -9,90 +9,79 @@ import {
   useProjects,
 } from '../lib/projects';
 
+const when = (iso?: string) => (iso ? iso.slice(5, 16).replace('T', ' ') : '');
+
+// Master-detail: the list on the left, the whole transcript on the right.
 export function ConversationsPanel() {
   useProjects();
   const convos = listConversations();
   const active = activeConversation();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
+  const [q, setQ] = useState('');
+  const [sure, setSure] = useState('');
+  const endRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { endRef.current?.scrollIntoView({ block: 'end' }); }, [active?.id, active?.messages.length]);
+  const s = q.trim().toLowerCase();
+  const shown = s ? convos.filter((c) => c.title.toLowerCase().includes(s) || c.messages.some((m) => m.text.toLowerCase().includes(s))) : convos;
 
   return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
-      <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">06 // CONVERSATIONS</span>
-        <button
-          type="button"
-          onClick={() => newConversation()}
-          className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)] border border-[rgba(var(--primary-rgb),0.4)] rounded-lg px-2.5 py-1"
-        >
-          NEW
-        </button>
+    <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-3">
+      <div className="hud-panel corner-brackets p-3 flex flex-col gap-2 lg:max-h-[70vh]">
+        <div className="flex items-center gap-2">
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search titles and messages" aria-label="search conversations"
+            className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none" />
+          <button type="button" onClick={() => newConversation()} className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest">+ NEW</button>
+        </div>
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">{shown.length} of {convos.length} conversation(s)</div>
+        {convos.length === 0 ? (
+          <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">Empty. Talk to JARVIS in HOME and each thread is saved here, or press + NEW.</p>
+        ) : (
+          <div className="flex flex-col gap-1.5 overflow-y-auto font-mono-tech text-xs">
+            {shown.length === 0 && <span className="text-[var(--text-dim)]">No conversation matches.</span>}
+            {shown.map((convo) => {
+              const last = convo.messages[convo.messages.length - 1];
+              const on = convo.id === active?.id;
+              return (
+                <div key={convo.id} className={`rounded-lg border px-2.5 py-1.5 flex flex-col gap-0.5 ${on ? 'border-[rgba(var(--primary-rgb),0.6)] bg-[rgba(var(--primary-rgb),0.1)]' : 'border-[rgba(var(--primary-rgb),0.15)] bg-black/30'}`}>
+                  {renaming === convo.id ? (
+                    <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)}
+                      onKeyDown={(e) => { if (e.key === 'Enter') { renameConversation(convo.id, draft); setRenaming(null); } if (e.key === 'Escape') setRenaming(null); }}
+                      onBlur={() => setRenaming(null)}
+                      className="min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.4)] rounded px-1.5 py-0.5 text-xs text-[var(--text-main)] outline-none" />
+                  ) : (
+                    <button type="button" className="text-left" onClick={() => switchConversation(convo.id)}>
+                      <span className="block truncate text-[var(--text-main)]">{convo.title}</span>
+                      <span className="block truncate text-[10px] text-[var(--text-dim)]">{convo.messages.length} msg . {when(last?.at)} {last ? `. ${last.text.slice(0, 40)}` : ''}</span>
+                    </button>
+                  )}
+                  <div className="flex gap-3 text-[10px]">
+                    <button type="button" className="text-[var(--text-dim)] hover:text-[var(--primary)]" onMouseDown={(e) => e.preventDefault()} onClick={() => { setRenaming(convo.id); setDraft(convo.title); }}>RENAME</button>
+                    <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => { if (sure === convo.id) { setSure(''); deleteConversation(convo.id); } else setSure(convo.id); }}>{sure === convo.id ? 'SURE? DELETE' : 'DELETE'}</button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
-      {convos.length === 0 ? (
-        <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">
-          Nothing yet. Every exchange with JARVIS is saved here and he remembers the thread.
-        </p>
-      ) : (
-        <div className="flex flex-col gap-1.5 max-h-32 overflow-y-auto font-mono-tech text-xs">
-          {convos.map((convo) => (
-            <div
-              key={convo.id}
-              className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg border ${
-                convo.id === active?.id
-                  ? 'border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.08)]'
-                  : 'border-[rgba(var(--primary-rgb),0.15)] bg-black/30'
-              }`}
-            >
-              {renaming === convo.id ? (
-                <input
-                  autoFocus
-                  value={draft}
-                  onChange={(e) => setDraft(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') { renameConversation(convo.id, draft); setRenaming(null); }
-                    if (e.key === 'Escape') setRenaming(null);
-                  }}
-                  onBlur={() => setRenaming(null)}
-                  className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.4)] rounded px-1.5 py-0.5 text-xs text-[var(--text-main)] outline-none"
-                />
-              ) : (
-                <button type="button" className="flex-1 text-left truncate" onClick={() => switchConversation(convo.id)}>
-                  <span className="text-[var(--text-main)]">{convo.title}</span>
-                  <span className="text-[10px] text-[var(--text-dim)]"> . {convo.messages.length}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                aria-label="Rename conversation"
-                className="text-[10px] text-[var(--text-dim)] hover:text-[var(--primary)] px-1"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => { setRenaming(convo.id); setDraft(convo.title); }}
-              >
-                edit
-              </button>
-              <button
-                type="button"
-                aria-label="Delete conversation"
-                className="text-[10px] text-[var(--text-dim)] hover:text-[var(--alert)] px-1"
-                onClick={() => deleteConversation(convo.id)}
-              >
-                x
-              </button>
-            </div>
-          ))}
-        </div>
-      )}
-      {active && active.messages.length > 0 && (
-        <div className="flex flex-col gap-1.5 max-h-48 overflow-y-auto font-mono-tech text-[11px] leading-snug border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
-          {active.messages.slice(-12).map((m, i) => (
-            <p key={`${m.at}-${i}`} className={m.role === 'user' ? 'text-[var(--text-main)]' : 'text-[var(--primary)]'}>
-              <span className="text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} </span>
-              {m.text}
-              {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
-            </p>
-          ))}
-        </div>
-      )}
+      <div className="hud-panel corner-brackets p-3.5 flex flex-col gap-2 min-h-[260px] lg:max-h-[70vh]">
+        <div className="panel-header pb-2 font-orbitron text-xs font-bold tracking-widest text-[var(--primary)] truncate">{active ? active.title : 'NO CONVERSATION OPEN'}</div>
+        {!active || active.messages.length === 0 ? (
+          <p className="font-mono-tech text-[11px] text-[var(--text-dim)]">{active ? 'This conversation is empty. Write to JARVIS in HOME and it appears here.' : 'Pick a conversation on the left.'}</p>
+        ) : (
+          <div className="flex flex-col gap-2 overflow-y-auto font-mono-tech text-[12px] leading-snug">
+            {active.messages.map((m, i) => (
+              <div key={`${m.at}-${i}`} className={`max-w-[92%] rounded-lg border px-2.5 py-1.5 ${m.role === 'user' ? 'self-end border-[rgba(var(--primary-rgb),0.2)] bg-black/30 text-[var(--text-main)]' : 'self-start border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.07)] text-[var(--primary)]'}`}>
+                <span className="block text-[9px] tracking-widest text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {when(m.at)}</span>
+                <span className="whitespace-pre-wrap break-words">{m.text}</span>
+                {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
+              </div>
+            ))}
+            <div ref={endRef} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

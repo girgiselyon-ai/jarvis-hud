@@ -237,7 +237,6 @@ function Shell() {
         {tab === 'settings' && (
           <TabFrame id="settings">
             <SettingsPanel />
-            <LadderPanel />
           </TabFrame>
         )}
       </main>

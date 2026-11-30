@@ -17,6 +17,8 @@ import {
   type ImportCounts,
 } from '../lib/projects';
 import { savedWake, setWake, useWake, wakeSupported } from '../lib/wake';
+import { SectionBar } from './TabFrame';
+import { LadderPanel } from './LadderPanel';
 
 const btn = 'px-3 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]';
 
@@ -173,13 +175,17 @@ export function SettingsPanel() {
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
+  const [sec, setSec] = useState<'general' | 'drive' | 'web' | 'data' | 'security'>('general');
 
+  const secs = [
+    { id: 'general', label: 'GENERAL', badge: dIdle !== null || dTitle !== null || dBrain !== null ? '*' : '' },
+    { id: 'drive', label: 'DRIVE AND BACKUP', badge: dDrive !== null || dAuto !== null ? '*' : '' },
+    { id: 'web', label: 'SEARCH AND VOICE', badge: dWeb !== null || dWake !== null ? '*' : '' },
+    { id: 'data', label: 'EXPORT AND IMPORT' },
+    { id: 'security', label: 'SECURITY AND ABOUT' },
+  ];
   return (
-    <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
-      <div className="panel-header pb-2 flex items-center justify-between">
-        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">08 // SETTINGS</span>
-      </div>
-
+    <div className="flex flex-col gap-3">
       {dirty && (
         <div className="flex items-center justify-between rounded-lg border border-[var(--alert)] px-2.5 py-1.5 font-mono-tech text-[10px] tracking-widest">
           <span className="text-[var(--alert)]">UNSAVED CHANGES</span>
@@ -189,6 +195,11 @@ export function SettingsPanel() {
           </span>
         </div>
       )}
+      <SectionBar label="settings sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={secs} />
+      <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
+      {sec === 'general' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Basics. Change something, then press SAVE at the top (or DISCARD). A mark * on a section means it has unsaved changes.</div>
       <div className="grid grid-cols-2 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
         <div>BRAIN MODE<div className="text-[var(--text-main)] mt-0.5">{getOpMode().replace('_', ' ').toUpperCase()}</div></div>
         <div>MEMORY CAPTURE<div className="text-[var(--text-main)] mt-0.5">{getCaptureMode().replace('_', ' ').toUpperCase()}</div></div>
@@ -224,6 +235,11 @@ export function SettingsPanel() {
         <input type="checkbox" checked={titleV} onChange={(e) => setDTitle(e.target.checked === getAutoTitle() ? null : e.target.checked)} />
       </label>
 
+        </>
+      )}
+      {sec === 'drive' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Where JARVIS keeps big files, backups and restores.</div>
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Google Drive storage for big files{drive?.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED . MOCK</b>}</span>
@@ -247,15 +263,22 @@ export function SettingsPanel() {
           </div>
         )}
         {drive?.connected && <RestoreFromBackup onNote={setDriveNote} />}
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
+        {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+      </div>
+        </>
+      )}
+      {sec === 'web' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Web search for JARVIS, and the wake word.</div>
+      <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
           <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
         </label>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS can search and read public pages as plain text. Queries and links are checked for secrets first. Page text is untrusted and never runs. Limits: 30 searches and 60 page reads a day. Every use is in the audit log. Pages on private or local addresses are refused.</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
-        {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Limits: 30 searches and 60 page reads a day. Every use is in the audit log.</span>
       </div>
-
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Wake word "JARVIS" (this browser){wake.status === 'listening' && <b className="text-[var(--primary)]"> LISTENING</b>}{wake.status === 'denied' && <b className="text-[var(--alert)]"> MIC DENIED</b>}{!wakeSupported() && <b className="text-[var(--alert)]"> NOT SUPPORTED HERE</b>}</span>
@@ -264,11 +287,14 @@ export function SettingsPanel() {
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. While on, this browser's speech recognition listens for the wake word, and Chrome may send that audio to Google to transcribe it. It only runs while the HUD tab is open. Spoken words can start a chat or a recording, but risky actions still need a click on CONFIRM, never a spoken yes.</span>
       </div>
 
+        </>
+      )}
+      {sec === 'data' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">EXPORT downloads your workspace as a JSON file. IMPORT shows a preview first and only applies after you confirm.</div>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={btn} onClick={async () => setNote((await exportWorkspace()) ? 'Export downloaded.' : 'Export failed.')}>EXPORT</button>
         <button type="button" className={btn} onClick={() => fileRef.current?.click()}>IMPORT</button>
-        <button type="button" className={btn} onClick={async () => setHealth((await fetchHealth()) ?? 'fail')}>HEALTH CHECK</button>
-        <button type="button" className={btn} onClick={() => { if (window.confirm('Sign out every device?')) void lockNow(true); }}>REVOKE ALL SESSIONS</button>
         <input
           ref={fileRef}
           type="file"
@@ -309,8 +335,15 @@ export function SettingsPanel() {
           </div>
         </div>
       )}
-      {note && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">{note}</div>}
-
+        </>
+      )}
+      {sec === 'security' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Check the server, sign out every device, and what this edition is.</div>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" className={btn} onClick={async () => setHealth((await fetchHealth()) ?? 'fail')}>HEALTH CHECK</button>
+        <button type="button" className={btn} onClick={() => { if (window.confirm('Sign out every device?')) void lockNow(true); }}>REVOKE ALL SESSIONS</button>
+      </div>
       {health === 'fail' && <div className="font-mono-tech text-[11px] text-[var(--alert)]">Health check failed: the server did not answer.</div>}
       {health && health !== 'fail' && (
         <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] flex flex-col gap-0.5">
@@ -328,6 +361,12 @@ export function SettingsPanel() {
         <span>Elyon is the first and last master of this system. Safety rules, approvals and limits stay exactly as set.</span>
         <span>Lucy, Elyon's Instinct assistant, is the reason this edition exists and helped write its code. JARVIS knows it and is fond of her for it. Credit part of the design to the Mark-LVII project (CC BY-NC 4.0), see NOTICE.md.</span>
       </div>
+        </>
+      )}
+      {note && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">{note}</div>}
+
+      </div>
+      {sec === 'general' && <LadderPanel />}
     </div>
   );
 }

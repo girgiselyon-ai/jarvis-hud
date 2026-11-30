@@ -61,3 +61,18 @@ export function SubTabs({ name, items }: { name: string; items: SubItem[] }) {
     </div>
   );
 }
+
+export interface BarItem { id: string; label: string; badge?: number | string }
+// Controlled section bar for panels that share state across their sections.
+export function SectionBar({ items, cur, onPick, label }: { items: BarItem[]; cur: string; onPick: (id: string) => void; label: string }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={label}>
+      {items.map((i) => (
+        <button key={i.id} type="button" role="tab" aria-selected={i.id === cur} onClick={() => onPick(i.id)}
+          className={`hud-btn px-3 py-1 font-orbitron text-[10px] tracking-widest ${i.id === cur ? 'active' : ''}`}>
+          {i.label}{i.badge !== undefined && i.badge !== 0 && i.badge !== '' ? <span className="ml-1.5 text-[var(--alert)]">{i.badge}</span> : null}
+        </button>
+      ))}
+    </div>
+  );
+}

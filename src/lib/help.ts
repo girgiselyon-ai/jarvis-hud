@@ -5,14 +5,16 @@ export const TAB_HELP: Record<string, TabHelp> = {
   chat: {
     title: 'CONVERSATIONS',
     what: 'Every chat you had with JARVIS, saved so you can come back to it.',
-    steps: ['Pick a conversation from the list to read it.', 'Use the search box to find a word across titles.', 'Rename or delete from the row; deleting asks first.'],
+    steps: ['Left: the list. Search matches titles and message text.', 'Click one to read the whole thread on the right.', 'RENAME or DELETE sits under each row; delete asks twice.', '+ NEW starts an empty conversation.'],
   },
+
   projects: {
     title: 'PROJECTS',
-    what: 'Folders of work. A project scopes what JARVIS remembers while you work on it.',
-    steps: ['Create a project with a name, then open it.', 'Add notes and files inside the project.', 'Pick the project in the chat so answers use its notes.'],
+    what: 'Folders of work. The open project is the one JARVIS uses while you chat.',
+    steps: ['Left: type a name and + ADD, then click a project to open it.', 'Right, MEMORY: what JARVIS remembers for this project. Add or forget entries.', 'Right, DETAILS: status, description, context, stack and goals.', 'Memory proposals from JARVIS wait in the strip on top for your APPROVE.'],
     note: 'Your projects are yours; JARVIS only stores what you put here.',
   },
+
   memory: {
     title: 'MEMORY',
     what: 'What JARVIS knows about you. Nothing is stored unless you approve it.',
@@ -22,8 +24,9 @@ export const TAB_HELP: Record<string, TabHelp> = {
   wiki: {
     title: 'WIKI',
     what: 'Pages JARVIS writes and keeps. A new page is a DRAFT he cannot read until you approve it.',
-    steps: ['Open a page to read it.', 'A change to an existing page is a proposal: compare and approve or reject.', 'Pages are mirrored into the JARVIS folder in Drive.'],
+    steps: ['Left: search and the page list (drafts first). Click a page to read it.', 'A change JARVIS proposes to an existing page shows current and proposed side by side on top: APPROVE or REJECT.', '+ NEW PAGE or edit writes your own; links look like [[Page title]].', 'Pages are mirrored into the JARVIS folder in Drive.'],
   },
+
   tasks: {
     title: 'TASKS',
     what: 'Things to do and routines that run on a schedule.',
@@ -43,23 +46,28 @@ export const TAB_HELP: Record<string, TabHelp> = {
   companion: {
     title: 'COMPANION',
     what: 'Pair a phone or computer so JARVIS can run a fixed list of commands on it.',
-    steps: ['PAIR: generate a one-time code and enter it in the companion app.', 'QUEUE: every command waits here for your approval with a hash.', 'Commands expire if you do not decide in time.'],
+    steps: ['1 DEVICES: PAIR NEW DEVICE gives a one-time code to enter in the companion app.', '2 NEW COMMAND: pick device and command, fill it in, REQUEST. Nothing runs yet.', '3 QUEUE: every command waits for your APPROVE on its exact payload and expires in 2 minutes. The number on the button is how many wait.'],
   },
+
   files: {
     title: 'FILES',
-    what: 'Your Drive, limited to the JARVIS folder.',
-    steps: ['Open folders to browse; the path is shown on top.', 'Upload or create files inside the folder.', 'Overwrite, move and delete are proposals; deleted files go to the trash for 30 days.'],
+    what: 'Your Drive (limited to the JARVIS folder) and a small vault for small files.',
+    steps: ['GOOGLE DRIVE: browse folders, the path is on top. Overwrite, move and delete are proposals; deleted files stay in the trash 30 days.', 'Without Drive connected the first section shows MOCK placeholders only.', 'VAULT: small files (up to about 500 KB): + ADD FILE, VIEW, DELETE.'],
   },
+
   activity: {
     title: 'ACTIVITY',
-    what: 'The real audit log: every action with a time, a type and a target.',
-    steps: ['Filter by type or search a word.', 'Switches between providers, approvals and Drive actions all appear here.', 'Nothing here can be edited.'],
+    what: 'The real record of what JARVIS did. Nothing here can be edited.',
+    steps: ['AUDIT LOG: filter by type, search a word, pick dates, export JSON or CSV.', 'LAST REQUEST: the real steps of your latest request.', 'CONNECTIONS: each provider, last ok and failures in 24 hours.'],
   },
+
   settings: {
     title: 'SETTINGS',
-    what: 'Keys, backups, restore, voice and the model order.',
-    steps: ['Every setting has SAVE and DISCARD; a save is written to the audit log.', 'BACKUP copies the store to Drive; RESTORE is a proposal you approve.', 'Keys and tokens are never restored from a backup.'],
+    what: 'Five sections. Changes wait for SAVE (or DISCARD) in the bar on top, and a save is written to the audit log.',
+    steps: ['GENERAL: brain provider, lock after idle, auto-title.', 'DRIVE AND BACKUP: connect Drive, back up, restore (a proposal you approve).', 'SEARCH AND VOICE: web search and the wake word.', 'EXPORT AND IMPORT: download or load your workspace with a preview.', 'SECURITY AND ABOUT: health check, sign out everywhere, about.'],
+    note: 'Keys and tokens are never in backups or exports.',
   },
+
   guide: {
     title: 'GUIDE',
     what: 'The full manual. Each tab also has a short HOW TO USE on top.',

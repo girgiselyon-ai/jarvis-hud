@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useActivity } from '../lib/activity';
 import { authHeaders } from '../lib/projects';
 import { AuditLog } from './AuditLog';
+import { SubTabs } from './TabFrame';
 
 interface Health {
   lastSeen: string | null;
@@ -47,8 +48,7 @@ export function ActivityPanel() {
     };
   }, []);
 
-  return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4">
+  const trace = (
       <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
         <div className="panel-header pb-2 font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">
           LAST REQUEST TRACE {act.thinking && <span className="text-[var(--accent)]">(RUNNING)</span>}
@@ -64,6 +64,8 @@ export function ActivityPanel() {
           ))
         )}
       </div>
+  );
+  const conns = (
       <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2">
         <div className="panel-header pb-2 font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">PROVIDER CONNECTIONS (brain: {brain})</div>
         {provs.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Loading...</div>}
@@ -80,7 +82,12 @@ export function ActivityPanel() {
           </div>
         ))}
       </div>
-      <AuditLog />
-    </div>
+  );
+  return (
+    <SubTabs name="activity" items={[
+      { id: 'audit', label: 'AUDIT LOG', hint: 'Everything JARVIS did, newest first. Filter, search, export.', node: <AuditLog /> },
+      { id: 'trace', label: 'LAST REQUEST', hint: 'The real steps of the latest request in this session.', node: trace },
+      { id: 'conn', label: 'CONNECTIONS', hint: 'Each provider: last seen, last ok, failures in 24h.', node: conns },
+    ]} />
   );
 }
