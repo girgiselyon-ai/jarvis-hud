@@ -7,7 +7,7 @@ export type BrainId = string;
 
 const EXTERNAL: Record<string, { url: string; model: string; label: string }> = {
   openai: { url: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini', label: 'OpenAI' },
-  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.0-flash', label: 'Gemini' },
+  gemini: { url: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-flash-lite-latest', label: 'Gemini' },
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini', label: 'OpenRouter' },
   // Anthropic's OpenAI-compatible endpoint (their compatibility layer, beta). Not tested with a real key yet.
   anthropic: { url: 'https://api.anthropic.com/v1/chat/completions', model: 'claude-3-5-haiku-latest', label: 'Anthropic Claude' },
