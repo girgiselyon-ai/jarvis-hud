@@ -34,6 +34,8 @@ const themeRgb = (): [number, number, number] => {
 
 export function CosmosChart({ big = false, full = false, framed = false }: { big?: boolean; full?: boolean; framed?: boolean }) {
   big = big || full || framed;
+  const framedRef = useRef(framed);
+  framedRef.current = framed;
   const fullRef = useRef(full);
   fullRef.current = full;
   const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
@@ -350,7 +352,7 @@ export function CosmosChart({ big = false, full = false, framed = false }: { big
           const txt = explainStage(sty.active, sg.detail, sg.uses?.provider || sty.provider, sty.waiting, sty.done);
           const title = `${sty.active + 1} ${sg.label}`;
           g.font = '12px sans-serif';
-          const maxW = Math.min(260, w * 0.3);
+          const maxW = framedRef.current ? Math.max(150, Math.min(230, w * 0.62)) : Math.min(260, w * 0.3);
           const lines: string[] = []; let cur = '';
           for (const wd of txt.split(/\s+/)) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
           if (cur) lines.push(cur);
@@ -432,8 +434,8 @@ export function CosmosChart({ big = false, full = false, framed = false }: { big
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
-      {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
-      {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
+      {storyOn && !framed && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
+      {storyOn && !framed && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
         <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setPaused((v) => !v)}>{paused ? 'PLAY' : 'PAUSE'}</button>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="next step" onClick={() => { setPaused(true); setTick((x) => Math.min(n - 1, x + 1)); }}>▶</button>
@@ -455,7 +457,7 @@ export function CosmosChart({ big = false, full = false, framed = false }: { big
   const working = !!story && !story.waiting && !story.done && !story.halted;
   const chip = (t: string, c: string) => <span key={t} className="px-1.5 py-0.5 rounded border" style={{ borderColor: c, color: c }}>{t}</span>;
   const provList = list.filter((n) => n.kind === 'provider');
-  const legend = bigRef.current && storyOn ? (
+  const legend = bigRef.current && !framed && storyOn ? (
     <div className="font-mono-tech text-[10px] flex flex-wrap gap-x-3 gap-y-1 items-center">
       <span className="text-[var(--text-dim)]">LEGEND</span>
       <span style={{ color: KIND.agent }}>◆ AGENT</span>
@@ -466,7 +468,7 @@ export function CosmosChart({ big = false, full = false, framed = false }: { big
       <span className="text-[var(--text-dim)]">solid ring = LIVE . dashed ring = MOCK</span>
     </div>
   ) : null;
-  const nowPanel = bigRef.current && storyOn && story ? (
+  const nowPanel = bigRef.current && !framed && storyOn && story ? (
     <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5`}>
       <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY' : story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">agent</span>{story.agent ? chip(story.agent, KIND.agent) : <span className="text-[var(--text-dim)]">none (default JARVIS)</span>}<span style={{ color: working ? COLORS.live : COLORS.wait }}>{working ? '● WORKING' : story.waiting ? '● WAITING FOR YOU' : story.done ? '● DONE' : '● IDLE'}</span></div>
@@ -523,7 +525,7 @@ export function CosmosChart({ big = false, full = false, framed = false }: { big
       </div>
       {storyBar}
       {nowPanel}
-      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: framed ? 430 : big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
+      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: framed ? 380 : big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
       {detail}
     </div>
   );

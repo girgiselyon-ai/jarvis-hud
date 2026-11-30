@@ -4,7 +4,7 @@ import { runtime, syncThemeColors } from './runtime';
 const THEME_LABEL: Record<ThemeName, string> = {
   astral: 'ASTRAL COSMIC FIELD',
   mark7: 'STANDARD CYAN',
-  mauve: 'MAUVE AUTO',
+  mauve: 'MAUVE DEEP',
   stealth: 'STEALTH RECON EMERALD',
   combat: 'TACTICAL COMBAT CRIMSON',
 };
