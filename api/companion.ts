@@ -1,5 +1,6 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
+import { wikiList, wikiSave, wikiPropose, wikiDecide, wikiApproveDraft, wikiDelete, wikiSearch } from './_lib/wiki.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
@@ -55,6 +56,19 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('wiki_')) {
+        let r: any;
+        if (a === 'wiki_list') r = { ok: true, ...(await wikiList(db)) };
+        else if (a === 'wiki_save') r = await wikiSave(db, b);
+        else if (a === 'wiki_propose') r = await wikiPropose(db, b);
+        else if (a === 'wiki_decide') r = await wikiDecide(db, String(b.id ?? ''), b.approve === true);
+        else if (a === 'wiki_approve_draft') r = await wikiApproveDraft(db, String(b.slug ?? ''));
+        else if (a === 'wiki_delete') r = b.confirm === true ? await wikiDelete(db, String(b.slug ?? '')) : { ok: false, error: 'delete needs confirm' };
+        else if (a === 'wiki_search') r = await wikiSearch(db, String(b.query ?? ''), b.slug ? String(b.slug) : undefined);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
         return;
       }
       if (a.startsWith('know_')) {

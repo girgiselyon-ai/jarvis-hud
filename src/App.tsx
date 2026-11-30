@@ -15,6 +15,7 @@ import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
 import { CoreMemoryPanel } from './components/CoreMemoryPanel';
 import { KnowledgePanel } from './components/KnowledgePanel';
+import { WikiPanel } from './components/WikiPanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -42,6 +43,7 @@ const TABS = [
   { id: 'chat', label: 'CONVERSATIONS' },
   { id: 'projects', label: 'PROJECTS' },
   { id: 'memory', label: 'MEMORY' },
+  { id: 'wiki', label: 'WIKI' },
   { id: 'tasks', label: 'TASKS' },
   { id: 'agents', label: 'AGENTS & SKILLS' },
   { id: 'providers', label: 'PROVIDERS' },
@@ -165,6 +167,7 @@ function Shell() {
             <MemoryPanel />
           </div>
         )}
+        {tab === 'wiki' && <WikiPanel />}
         {tab === 'tasks' && (
           <div className="flex flex-col gap-4">
             <TasksPanel />
