@@ -42,6 +42,10 @@ export function AccessCenter() {
           Every account gets its own label, plan, permissions, spend cap and on/off switch, and you choose which account each feature uses.
         </p>
         <p className="font-mono-tech text-[11px] text-[var(--alert)]">
+          Every account here belongs to one user only. Accounts and keys are never shared or inherited between users, including the owner's:
+          if your own account is missing, disabled or over its cap, the feature is blocked instead of borrowing someone else's.
+        </p>
+        <p className="font-mono-tech text-[11px] text-[var(--alert)]">
           This screen calls no provider and stores nothing yet. Real keys never go in chat: they only go through your own Connect or a vault form,
           and they are never logged or shown back.
         </p>
@@ -108,6 +112,9 @@ export function AccessCenter() {
       <div className="hud-panel corner-brackets p-3 flex flex-col gap-1.5">
         <span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">RULES THIS DESIGN KEEPS</span>
         {[
+          'Provider accounts and keys belong to one user only: never shared, never inherited, never reused across users.',
+          'No fallback to another user account, to the owner account, or to a platform account. Missing means blocked, with the reason.',
+          'Isolation is enforced on the server by owner id for every read, write, route and use of an account, not by this screen.',
           'One account can be disabled without touching the others.',
           'Plan and tier are per account, so a free account is never billed like a paid one.',
           'A spend cap is per account, and nothing is spent without your approval of the exact amount.',
