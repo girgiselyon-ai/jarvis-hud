@@ -1,5 +1,6 @@
 // Agent runner: a multi-step job where every step is one short server call (Vercel Hobby limit), state lives in Mongo.
 // Tools: web_search, web_fetch (existing guarded tools) and a final report. Nothing here can touch devices or spend money.
+import { IDENTITY } from './identity.js';
 import { brainAudit } from './brain.js';
 import { dlp } from './gateway.js';
 import { webFetch, webSearch } from './web.js';
@@ -15,13 +16,13 @@ export const MAX_BUILD_FILES = 10;
 /** Flat file names only, safe extensions only. Files are stored and viewed, never executed. */
 export const FILE_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,58}\.(html|css|js|ts|tsx|jsx|json|md|txt|svg|yml|yaml|sql|env\.example)$/;
 export const BUILD_PROMPT =
-  'You are a careful software and design builder. Work in small steps: first write a PLAN.md (goal, pages or modules, file list, how to run it, what is NOT done), then each source file one at a time with the write action, then finish with a short summary. Keep every file under 12000 characters, use flat file names (no folders), no secrets, no real keys, no network calls that need keys. Never claim something works that you did not test: you cannot run code here, say so in PLAN.md.';
+  IDENTITY + ' Your role in this job: You are a careful software and design builder. Work in small steps: first write a PLAN.md (goal, pages or modules, file list, how to run it, what is NOT done), then each source file one at a time with the write action, then finish with a short summary. Keep every file under 12000 characters, use flat file names (no folders), no secrets, no real keys, no network calls that need keys. Never claim something works that you did not test: you cannot run code here, say so in PLAN.md.';
 const RESULT_CHARS = 1500;
 const LOCK_MS = 40_000;
 const MAX_ACTIVE = 2;
 
 export const DEFAULT_PROMPT =
-  'You are a careful web researcher. Plan briefly, search, read the best sources, then write a short report in Markdown with a "Sources" list of the URLs you really read. Say what you are unsure about. Never invent sources or quotes.';
+  IDENTITY + ' Your role in this job: You are a careful web researcher. Plan briefly, search, read the best sources, then write a short report in Markdown with a "Sources" list of the URLs you really read. Say what you are unsure about. Never invent sources or quotes.';
 
 export type StepAction = { action: 'mcp'; server: string; tool: string; args: Record<string, unknown> } | { action: 'write'; name: string; content: string } | { action: 'search'; query: string } | { action: 'fetch'; url: string } | { action: 'finish'; title: string; report: string };
 
@@ -64,7 +65,7 @@ export async function runStart(db: any, goalRaw: unknown, agentId?: unknown, mod
     if (a.needs) return { ok: false, error: 'that agent needs something JARVIS does not have yet' };
     name = String(a.name ?? 'agent').slice(0, 60);
     const body = String(a.body ?? a.prompt ?? a.instructions ?? a.description ?? '');
-    if (body.trim().length >= 10) prompt = `${mode === 'build' ? BUILD_PROMPT + '\n' : ''}${body.slice(0, 3000)}`;
+    if (body.trim().length >= 10) prompt = `${mode === 'build' ? BUILD_PROMPT : IDENTITY}\n${body.slice(0, 3000)}`;
     maxSteps = Math.min(mode === 'build' ? MAX_BUILD_STEPS : MAX_RUN_STEPS, Math.max(2, Number(a.maxSteps) || maxSteps));
   }
   let project = '';

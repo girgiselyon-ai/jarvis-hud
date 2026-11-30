@@ -1,4 +1,5 @@
 // Task engine. Idea inspired by Mark-LVII (CC BY-NC 4.0), see NOTICE.md. Independent TypeScript implementation.
+import { IDENTITY } from './identity.js';
 import crypto from 'node:crypto';
 import { brainAudit } from './brain.js';
 import { dispatch } from './gateway.js';
@@ -116,7 +117,7 @@ export async function tick(db: any, id: string): Promise<Doc> {
     await col.updateOne({ _id: id }, { $set: { ...set, ...keep, lockUntil: 0, updatedAt: now() } });
     return { ok: true, task: await col.findOne({ _id: id }) };
   };
-  const role = t.agentPrompt ? `You are the agent "${t.agentName}". Instructions:\n${t.agentPrompt}\n\n` : '';
+  const role = `${IDENTITY}\n\n` + (t.agentPrompt ? `You are the agent "${t.agentName}". Instructions:\n${t.agentPrompt}\n\n` : '');
   const notes = (t.notes ?? []).map((n: Doc) => `- ${n.text}`).join('\n');
   const prior = (t.steps ?? []).map((s: Doc, i: number) => `${i + 1}. ${s.title}: ${clip(s.result, 300)}`).join('\n');
 
