@@ -12,6 +12,13 @@ const CATS: Array<{ id: string; label: string; types: string }> = [
   { id: 'work', label: 'TASKS . AGENTS', types: 'task_,routine_,agent_' },
 ];
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
+const cairo = (iso: string): string => {
+  try {
+    const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date(iso));
+    const g = (t: string): string => p.find((x) => x.type === t)?.value ?? '';
+    return `${g('year')}-${g('month')}-${g('day')} ${g('hour')}:${g('minute')}`;
+  } catch { return iso.slice(0, 16).replace('T', ' '); }
+};
 const csvCell = (v: string): string => `"${v.replace(/"/g, '""').replace(/^([=+\-@])/, "'$1")}"`;
 
 const save = (name: string, mime: string, text: string): void => {
@@ -56,14 +63,14 @@ export function AuditLog() {
     const all: Entry[] = (await r.json()).entries ?? [];
     const stamp = new Date().toISOString().slice(0, 10);
     if (kind === 'json') save(`jarvis-audit-${stamp}.json`, 'application/json', JSON.stringify(all, null, 2));
-    else save(`jarvis-audit-${stamp}.csv`, 'text/csv', ['time,type,target,detail', ...all.map((e) => [e.at, e.type, e.target, e.detail].map(csvCell).join(','))].join('\n'));
+    else save(`jarvis-audit-${stamp}.csv`, 'text/csv', ['time_utc,time_egypt,type,target,detail', ...all.map((e) => [e.at, cairo(e.at), e.type, e.target, e.detail].map(csvCell).join(','))].join('\n'));
   };
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2 lg:col-span-2">
       <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">AUDIT LOG . EVERYTHING JARVIS DID</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{total} match . last {kept} kept . no secrets are stored or shown</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{total} match . last {kept} kept . times in Egypt time . no secrets are stored or shown</span>
       </div>
       <div className="flex flex-wrap gap-1.5">
         {CATS.map((c) => <button key={c.id} className={btn + (cat === c.id ? ' !border-[var(--primary)] !text-[var(--text-main)]' : '')} onClick={() => { setCat(c.id); setLimit(100); }}>{c.label}</button>)}
@@ -80,7 +87,7 @@ export function AuditLog() {
         {rows.length === 0 && <div className="text-[var(--text-dim)]">no matching entries.</div>}
         {rows.map((e, i) => (
           <div key={i} className="grid grid-cols-[110px_190px_1fr] gap-2 border-b border-[rgba(var(--primary-rgb),0.08)] py-0.5">
-            <span className="text-[var(--text-dim)]">{e.at.slice(0, 16).replace('T', ' ')}</span>
+            <span className="text-[var(--text-dim)]">{cairo(e.at)}</span>
             <span className="text-[var(--primary)] truncate">{e.type}</span>
             <span className="break-words">{e.target}{e.detail ? ` . ${e.detail}` : ''}</span>
           </div>
