@@ -93,6 +93,7 @@ function Shell() {
     <>
       <Background />
       <Header />
+      <CommandConsole />
       <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Sections">
         {TABS.map((t) => (
           <button
@@ -179,7 +180,6 @@ function Shell() {
       </main>
       <Viewer />
       <ConfirmBanner />
-      {tab !== 'home' && <CommandConsole />}
     </>
   );
 }
