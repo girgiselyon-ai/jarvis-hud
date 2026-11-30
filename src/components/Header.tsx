@@ -1,3 +1,4 @@
+import { COPY } from '../lib/copy';
 import { useState } from 'react';
 import { logoutSession } from '../lib/projects';
 import { BrainSelector } from './BrainSelector';
@@ -59,7 +60,7 @@ export function Header() {
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
           <p className="font-mono-tech text-[9px] sm:text-[11px] text-[var(--text-dim)] tracking-wider leading-tight">
-            Elyon 936 &amp; Instinct to serve humanity
+            {COPY.tagline}
           </p>
         </div>
       </div>

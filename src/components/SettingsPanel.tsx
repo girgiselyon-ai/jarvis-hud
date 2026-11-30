@@ -1,3 +1,4 @@
+import { COPY } from '../lib/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   applyImport,
@@ -357,7 +358,7 @@ export function SettingsPanel() {
       )}
       <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] border-t border-[rgba(var(--primary-rgb),0.2)] pt-2 flex flex-col gap-0.5">
         <span className="text-[var(--primary)] tracking-widest">ABOUT</span>
-        <span>JARVIS Elyon Edition . Jarvis OS V 3.6.9 . Elyon 936 &amp; Instinct to serve humanity.</span>
+        <span>{COPY.footer}.</span>
         <span>Elyon is the first and last master of this system. Safety rules, approvals and limits stay exactly as set.</span>
         <span>Lucy, Elyon's Instinct assistant, is the reason this edition exists and helped write its code. JARVIS knows it and is fond of her for it. Credit part of the design to the Mark-LVII project (CC BY-NC 4.0), see NOTICE.md.</span>
       </div>
