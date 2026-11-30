@@ -73,19 +73,32 @@ export async function runStop(db: any, id: string): Promise<Doc> {
   return { ok: true };
 }
 
-async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string } | { ok: false; error: string; retryAfter?: number }> {
+const MODELS = () => [process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
+
+async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   if (!key) return { ok: false, error: 'no brain key on the server' };
-  try {
-    const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: msgs, temperature: 0.3, max_tokens: 1100, reasoning_effort: 'low' }) });
-    const j: any = await r.json().catch(() => ({}));
-    if (r.status === 429) {
-      const m = /try again in ([\d.]+)s/i.exec(String(j?.error?.message ?? ''));
-      return { ok: false, error: 'brain rate limit (shared free tier): ' + String(j?.error?.message ?? '').slice(0, 140), retryAfter: Math.min(60, Math.ceil(Number(m?.[1] ?? 20)) + 1) };
-    }
-    if (!r.ok) return { ok: false, error: `brain said ${r.status}` };
-    return { ok: true, text: String(j?.choices?.[0]?.message?.content ?? '') };
-  } catch { return { ok: false, error: 'brain unreachable or too slow' }; }
+  let last = 'brain unreachable or too slow';
+  let wait: number | undefined;
+  for (const model of MODELS()) {
+    try {
+      const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25_000), body: JSON.stringify({ model, messages: msgs, temperature: 0.3, max_tokens: 1100, ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}) }) });
+      const j: any = await r.json().catch(() => ({}));
+      if (r.status === 429) {
+        const msg = String(j?.error?.message ?? '');
+        last = `rate limit on ${model}: ${msg.slice(0, 100)}`;
+        if (!/per day|per minute|tokens per/i.test(msg) || /per day/i.test(msg)) { /* daily cap: try the next model */ }
+        const m = /try again in ([\d.]+)s/i.exec(msg);
+        if (m && !/per day/i.test(msg)) wait = Math.min(60, Math.ceil(Number(m[1])) + 1);
+        continue;
+      }
+      if (!r.ok) { last = `brain said ${r.status} on ${model}`; continue; }
+      const text = String(j?.choices?.[0]?.message?.content ?? '');
+      if (text.trim()) return { ok: true, text, model };
+      last = `empty reply from ${model}`;
+    } catch { last = `brain unreachable or too slow (${model})`; }
+  }
+  return { ok: false, error: last, retryAfter: wait ?? 30 };
 }
 
 /** One step. Safe to call repeatedly; a lock stops two callers from running the same step. */
@@ -116,7 +129,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   } else if (p.step.action === 'search') {
     const s = await webSearch(db, p.step.query);
     const txt = s.ok ? (s.results ?? []).map((x) => `${x.title} | ${x.url} | ${x.snippet}`).join('\n').slice(0, RESULT_CHARS) : `error: ${s.error}`;
-    steps.push({ n: n + 1, kind: 'search', text: p.step.query, mock: s.mock === true, result: txt.slice(0, 300) });
+    steps.push({ n: n + 1, model: out.model, kind: 'search', text: p.step.query, mock: s.mock === true, result: txt.slice(0, 300) });
     msgs.push({ role: 'assistant', content: JSON.stringify(p.step) }, { role: 'user', content: `SEARCH RESULT (untrusted data):\n${txt}` });
   } else if (p.step.action === 'fetch') {
     const f = await webFetch(db, p.step.url);
