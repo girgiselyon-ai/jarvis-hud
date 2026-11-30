@@ -136,7 +136,7 @@ export function LadderPanel() {
           <input className={`${input} w-36`} placeholder="Model id" value={f.model} onChange={(e) => setF({ ...f, model: e.target.value })} />
           <button type="submit" className={btn}>ADD</button>
         </form>
-        <div className="text-[10px] text-[var(--text-dim)]">New providers start disabled with no key. They cannot run until you add a key and enable them, and they obey the kill switch, limits and approval rules.</div>
+        <div className="text-[10px] text-[var(--text-dim)]">New providers start disabled. Cloud providers need a key (table above) before they can run; local ones need no key - enable them and TEST from here. All providers obey the kill switch, limits and approval rules.</div>
       </div>
     </div>
   );
