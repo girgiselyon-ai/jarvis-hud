@@ -44,9 +44,9 @@ export async function smokeRun(db: any): Promise<Doc> {
   const checks = await Promise.all([
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
     timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'Reply with OK', 'Groq'))),
-    timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', 'Reply with OK', 'Gemini'))),
+    timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-flash-latest', 'Reply with OK', 'Gemini'))),
     timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
-    timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }], 'Gemini vision'))),
+    timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-flash-latest', [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }], 'Gemini vision'))),
     timed('web', 'Web search', need(tk, 'Tavily', async () => {
       const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tk}` }, signal: AbortSignal.timeout(11_000), body: JSON.stringify({ query: 'weather', max_results: 1 }) });
       return r.ok ? { ok: true, detail: 'Tavily answered' } : { ok: false, detail: `Tavily said ${r.status}` };
