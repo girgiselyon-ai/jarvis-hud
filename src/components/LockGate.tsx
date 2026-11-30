@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { checkSession, getIdleMinutes, login, lockNow } from '../lib/projects';
+import { setupNeeded } from '../lib/setup';
+import { FirstRunSetup } from './FirstRunSetup';
 
-type Phase = 'checking' | 'locked' | 'open';
+type Phase = 'checking' | 'locked' | 'open' | 'setup';
 
 const VOICE_KEY = 'jarvis_lock_voice';
 const voiceOn = (): boolean => { try { return localStorage.getItem(VOICE_KEY) !== 'off'; } catch { return true; } };
@@ -76,7 +78,12 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     document.body.setAttribute('data-theme', 'astral');
-    void checkSession().then((result) => setPhase(result === 'ok' ? 'open' : 'locked'));
+    const preview = new URLSearchParams(window.location.search).get('setup') === '1';
+    if (preview) { setPhase('setup'); return; }
+    void setupNeeded().then((needs) => {
+      if (needs) { setPhase('setup'); return; }
+      void checkSession().then((result) => setPhase(result === 'ok' ? 'open' : 'locked'));
+    });
   }, []);
 
   useEffect(() => {
@@ -109,6 +116,7 @@ export function LockGate({ children }: { children: ReactNode }) {
   }, [phase]);
 
   if (phase === 'open') return <>{children}</>;
+  if (phase === 'setup') return <FirstRunSetup onDone={() => window.location.reload()} />;
 
   return (
     <div

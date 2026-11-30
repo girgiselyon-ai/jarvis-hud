@@ -1,5 +1,6 @@
 import { getDb } from './_lib/db.js';
 import { createSession, getIdleMinutes, getSession, revoke, safeEqual, setCookie } from './_lib/session.js';
+import { verifyPasscode, type PasscodeRecord } from './_lib/owner-setup.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -37,7 +38,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       const code = String(req.body?.passcode ?? '');
-      if (!code || !safeEqual(code, gate)) {
+      // Two ways in: the server's env passcode (the existing instance) and the
+      // owner's own passcode set at first run. Either one opens the same session.
+      const envOk = !!code && safeEqual(code, gate);
+      let ownerOk = false;
+      if (!envOk && code) {
+        const owner = await db.collection('owner_setup').findOne({ _id: 'owner' as any });
+        const rec = owner?.passcode as PasscodeRecord | undefined;
+        ownerOk = !!rec && verifyPasscode(code, rec);
+      }
+      if (!envOk && !ownerOk) {
         await attempts.updateOne(
           { _id: 'login' },
           windowOk ? { $inc: { n: 1 } } : { $set: { n: 1, since: new Date() } },
