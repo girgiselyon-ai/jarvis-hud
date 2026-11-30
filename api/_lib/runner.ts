@@ -98,6 +98,17 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
       last = `empty reply from ${model}`;
     } catch { last = `brain unreachable or too slow (${model})`; }
   }
+  const gk = process.env.GEMINI_API_KEY;
+  if (gk) {
+    const gm = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
+      const j: any = await r.json().catch(() => ({}));
+      const text = String(j?.choices?.[0]?.message?.content ?? '');
+      if (r.ok && text.trim()) return { ok: true, text, model: `gemini/${gm}` };
+      last = `${last}; gemini said ${r.status}`;
+    } catch { last = `${last}; gemini unreachable`; }
+  }
   return { ok: false, error: last, retryAfter: wait ?? 30 };
 }
 

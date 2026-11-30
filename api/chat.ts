@@ -622,6 +622,22 @@ export default async function handler(req: any, res: any): Promise<void> {
       response = await callGroq(DEEP_MODEL, false);
     }
     }
+    if (!response.ok && process.env.GEMINI_API_KEY) {
+      const gm = process.env.GEMINI_MODEL ?? 'gemini-2.5-flash';
+      const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GEMINI_API_KEY}` },
+        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
+      }).catch(() => null);
+      if (gr && gr.ok) {
+        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini free tier`;
+        route.model = `gemini/${gm}`;
+        (route as any).provider = 'gemini';
+        response = gr;
+      } else {
+        await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})`);
+      }
+    }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
       res.status(200);
