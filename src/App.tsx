@@ -40,6 +40,7 @@ import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
+import { TabFrame, SubTabs } from './components/TabFrame';
 
 const TABS = [
   { id: 'home', label: 'HOME' },
@@ -57,6 +58,16 @@ const TABS = [
   { id: 'guide', label: 'GUIDE' },
 ] as const;
 type TabId = (typeof TABS)[number]['id'];
+
+// Five groups keep the top row short; the second row shows only the tabs of the current group.
+const GROUPS: { id: string; label: string; tabs: TabId[] }[] = [
+  { id: 'home', label: 'HOME', tabs: ['home'] },
+  { id: 'work', label: 'WORK', tabs: ['chat', 'projects', 'tasks'] },
+  { id: 'mem', label: 'MEMORY', tabs: ['memory', 'wiki', 'files'] },
+  { id: 'ai', label: 'AI', tabs: ['agents', 'providers', 'companion'] },
+  { id: 'sys', label: 'SYSTEM', tabs: ['activity', 'settings', 'guide'] },
+];
+const groupOf = (t: TabId) => GROUPS.find((g) => g.tabs.includes(t)) ?? GROUPS[0];
 
 const readTab = (): TabId => {
   const h = window.location.hash.replace('#', '');
@@ -115,18 +126,35 @@ function Shell() {
       <Header />
       <CommandConsole />
       <BrainNotice />
-      <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Sections">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => go(t.id)}
-            aria-current={tab === t.id}
-            className={`hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest whitespace-nowrap ${tab === t.id ? 'active' : ''}`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <nav className="relative z-10 hud-panel px-2 py-1.5 flex flex-col gap-1" aria-label="Sections">
+        <div className="flex gap-1 overflow-x-auto">
+          {GROUPS.map((g) => (
+            <button
+              key={g.id}
+              type="button"
+              onClick={() => go(g.tabs.includes(tab) ? tab : g.tabs[0])}
+              aria-current={groupOf(tab).id === g.id}
+              className={`hud-btn px-3.5 py-1.5 font-orbitron text-[10px] tracking-widest whitespace-nowrap ${groupOf(tab).id === g.id ? 'active' : ''}`}
+            >
+              {g.label}
+            </button>
+          ))}
+        </div>
+        {groupOf(tab).tabs.length > 1 && (
+          <div className="flex gap-1 overflow-x-auto border-t border-[rgba(var(--primary-rgb),0.2)] pt-1" aria-label="Tabs in this group">
+            {groupOf(tab).tabs.map((id) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => go(id)}
+                aria-current={tab === id}
+                className={`hud-btn px-3 py-1 font-orbitron text-[10px] tracking-widest whitespace-nowrap ${tab === id ? 'active' : ''}`}
+              >
+                {TABS.find((t) => t.id === id)?.label}
+              </button>
+            ))}
+          </div>
+        )}
       </nav>
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {tab === 'home' && (
@@ -162,47 +190,55 @@ function Shell() {
             </div>
           )
         )}
-        {tab === 'chat' && <ConversationsPanel />}
-        {tab === 'projects' && <ProjectsPanel />}
+        {tab === 'chat' && <TabFrame id="chat"><ConversationsPanel /></TabFrame>}
+        {tab === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
         {tab === 'memory' && (
-          <div className="flex flex-col gap-4">
-            <CoreMemoryPanel />
-            <KnowledgePanel />
-            <MemoryPanel />
-          </div>
+          <TabFrame id="memory">
+            <SubTabs name="memory" items={[
+              { id: 'core', label: 'CORE', hint: 'Facts you approved. Each shows where it came from.', node: <CoreMemoryPanel /> },
+              { id: 'knowledge', label: 'KNOWLEDGE', hint: 'Files and text you chose to keep. Upload, then search.', node: <KnowledgePanel /> },
+              { id: 'list', label: 'LIST', hint: 'The full memory list with sources.', node: <MemoryPanel /> },
+            ]} />
+          </TabFrame>
         )}
-        {tab === 'wiki' && <WikiPanel />}
+        {tab === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
         {tab === 'tasks' && (
-          <div className="flex flex-col gap-4">
-            <TasksPanel />
-            <RoutinesPanel />
-          </div>
+          <TabFrame id="tasks">
+            <SubTabs name="tasks" items={[
+              { id: 'tasks', label: 'TASKS', hint: 'One-off things to do.', node: <TasksPanel /> },
+              { id: 'routines', label: 'ROUTINES', hint: 'Recurring jobs. Every run is logged in ACTIVITY.', node: <RoutinesPanel /> },
+            ]} />
+          </TabFrame>
         )}
         {tab === 'agents' && (
-          <div className="flex flex-col gap-4">
-            <RunsPanel />
-            <McpPanel />
-            <PullRequestPanel />
-            <AgentFilesPanel />
-            <RegistryPanel />
-          </div>
+          <TabFrame id="agents">
+            <SubTabs name="agents" items={[
+              { id: 'runs', label: 'RUNS', hint: 'Start an agent run and read its steps and result.', node: <RunsPanel /> },
+              { id: 'tools', label: 'TOOLS', hint: 'MCP servers JARVIS may call. Write tools need your approval.', node: <McpPanel /> },
+              { id: 'pr', label: 'PULL REQUESTS', hint: 'Proposals to change a repo. You approve the exact hash.', node: <PullRequestPanel /> },
+              { id: 'files', label: 'AGENT FILES', hint: 'Files the agents keep between runs.', node: <AgentFilesPanel /> },
+              { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
+            ]} />
+          </TabFrame>
         )}
         {tab === 'providers' && (
-          <>
-            <HealthPanel />
-            <NetworkPanel />
-            <LadderPanel />
-          </>
+          <TabFrame id="providers">
+            <SubTabs name="providers" items={[
+              { id: 'health', label: 'HEALTH', hint: 'Which provider answered last and which are failing.', node: <HealthPanel /> },
+              { id: 'keys', label: 'KEYS & LIMITS', hint: 'Keys stay on the server and are never shown. Set limits and test.', node: <NetworkPanel /> },
+              { id: 'order', label: 'ORDER', hint: 'Move up or down, then SAVE. The next request follows it.', node: <LadderPanel /> },
+            ]} />
+          </TabFrame>
         )}
-        {tab === 'companion' && <CompanionPanel />}
-        {tab === 'files' && <FilesPanel />}
-        {tab === 'activity' && <ActivityPanel />}
-        {tab === 'guide' && <GuidePanel />}
+        {tab === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
+        {tab === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
+        {tab === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
+        {tab === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
         {tab === 'settings' && (
-          <>
+          <TabFrame id="settings">
             <SettingsPanel />
             <LadderPanel />
-          </>
+          </TabFrame>
         )}
       </main>
       <Viewer />
