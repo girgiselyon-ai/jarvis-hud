@@ -13,9 +13,9 @@ async function timed(id: string, label: string, fn: () => Promise<{ ok: boolean;
   const t = Date.now();
   try {
     const r = await Promise.race([fn(), new Promise<{ ok: boolean; detail: string }>((res) => setTimeout(() => res({ ok: false, detail: `no answer in ${ms / 1000}s` }), ms))]);
-    return { id, label, status: (r as any).skip ? 'skipped' : r.ok ? 'green' : 'red', ms: Date.now() - t, detail: r.detail.slice(0, 140) };
+    return { id, label, status: (r as any).skip ? 'skipped' : r.ok ? 'green' : 'red', ms: Date.now() - t, detail: r.detail.slice(0, 240) };
   } catch (e: any) {
-    return { id, label, status: 'red', ms: Date.now() - t, detail: String(e?.message ?? e).slice(0, 140) };
+    return { id, label, status: 'red', ms: Date.now() - t, detail: String(e?.message ?? e).slice(0, 240) };
   }
 }
 
@@ -23,17 +23,30 @@ const chat = (url: string, key: string, model: string, content: unknown, name: s
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(11_000), body: JSON.stringify({ model, messages: [{ role: 'user', content }], max_tokens: 8, temperature: 0 }) });
   const j: any = await r.json().catch(() => ({}));
   const t = String(j?.choices?.[0]?.message?.content ?? '').trim();
-  if (r.status === 404 && name.startsWith('Gemini')) {
-    // Model names are not secrets: list what this key can use so the right default can be picked.
-    const raw = await (await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(6000), body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Reply with OK' }], max_tokens: 8 }) })).text().catch(() => '');
-    const nat = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, signal: AbortSignal.timeout(8000), body: JSON.stringify({ contents: [{ parts: [{ text: 'Reply with OK' }] }], generationConfig: { maxOutputTokens: 8 } }) }).then((x) => x.status).catch(() => 0);
-    const m: any = await (await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(6000) })).json().catch(() => ({}));
-    const names = (Array.isArray(m?.models) ? m.models : []).filter((x: any) => (x.supportedGenerationMethods ?? []).includes('generateContent')).map((x: any) => String(x.name).replace('models/', '')).filter((x: string) => /flash|pro/.test(x) && !/image|tts|live|audio|embedding|robotics|computer/.test(x));
-    return { ok: false, detail: `compat endpoint 404 body: ${raw.replace(/\s+/g, ' ').slice(0, 90)} | native generateContent status ${nat} | usable: ${names.slice(0, 8).join(', ') || 'unknown'}` };
-  }
   if (r.status === 402) return { ok: false, detail: `${name} says 402: this account needs billing, so it is not free to use` };
   return r.ok ? { ok: true, detail: `${name} answered (${model})` } : { ok: false, detail: `${name} said ${r.status}${r.status === 429 ? ' (free limit reached)' : ''}: ${String(j?.error?.message ?? t).slice(0, 80)}` };
 };
+
+// Gemini can be reached two ways. The native generateContent endpoint and the
+// OpenAI-compat endpoint do not always agree for a key, so the smoke test
+// probes both and reports which one answered.
+const gemNative = async (gk: string, model: string, parts: unknown[], ms = 7000) => {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, signal: AbortSignal.timeout(ms), body: JSON.stringify({ contents: [{ parts }], generationConfig: { maxOutputTokens: 8, temperature: 0 } }) });
+  const j: any = await r.json().catch(() => ({}));
+  const t = Array.isArray(j?.candidates?.[0]?.content?.parts) ? j.candidates[0].content.parts.map((p: any) => String(p?.text ?? '')).join('').trim() : '';
+  if (r.ok && t) return { ok: true as const, why: '' };
+  return { ok: false as const, why: `${r.status}${r.status === 429 ? ' limit' : ''} ${String(j?.error?.message ?? '').replace(/\s+/g, ' ').slice(0, 44)}`.trim() };
+};
+
+const gemCompat = async (gk: string, model: string, content: unknown, ms = 7000) => {
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(ms), body: JSON.stringify({ model, messages: [{ role: 'user', content }], max_tokens: 8, temperature: 0 }) });
+  const j: any = await r.json().catch(() => ({}));
+  const t = String(j?.choices?.[0]?.message?.content ?? '').trim();
+  if (r.ok && t) return { ok: true as const, why: '' };
+  return { ok: false as const, why: `${r.status}${r.status === 429 ? ' limit' : ''} ${String(j?.error?.message ?? '').replace(/\s+/g, ' ').slice(0, 44)}`.trim() };
+};
+
+const errTag = (e: any) => (e?.name === 'TimeoutError' || e?.name === 'AbortError' ? 'timeout' : String(e?.message ?? e).slice(0, 30));
 
 export async function smokeRun(db: any): Promise<Doc> {
   const last: Doc | null = await db.collection('smoke').findOne({ _id: 'last' });
@@ -45,16 +58,35 @@ export async function smokeRun(db: any): Promise<Doc> {
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
     timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'Reply with OK', 'Groq'))),
     timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', async () => {
+      const models = [...new Set([process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].filter(Boolean) as string[])];
       const tried: string[] = [];
-      for (const m of [process.env.GEMINI_MODEL, 'gemini-flash-latest', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite', 'gemini-2.5-pro'].filter(Boolean) as string[]) {
-        const r = await chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', m, 'Reply with OK', 'Gemini')();
-        if (r.ok) return { ok: true, detail: `${r.detail}${tried.length ? `; failed before: ${tried.join(', ')}` : ''}` };
-        tried.push(`${m} ${r.detail.slice(0, 40)}`);
+      for (const m of models) {
+        let n: { ok: boolean; why: string } = { ok: false, why: 'skip' };
+        for (let a = 0; a < 2; a++) {
+          try { n = await gemNative(gk ?? '', m, [{ text: 'Reply with OK' }]); } catch (e: any) { n = { ok: false, why: errTag(e) }; }
+          if (n.ok) break;
+          if (!/^(5|429)/.test(n.why)) break; // 404 and friends: retrying cannot help
+          if (a === 0) await new Promise((res) => setTimeout(res, 1200));
+        }
+        if (n.ok) {
+          let c = ' (compat fails)';
+          try { if ((await gemCompat(gk ?? '', m, 'Reply with OK')).ok) c = '+compat'; } catch { /* keep */ }
+          return { ok: true, detail: `Gemini answered via native${c} (${m})${tried.length ? `; failed: ${tried.join(', ')}` : ''}` };
+        }
+        tried.push(`${m}:${n.why || 'err'}`);
       }
+      // None answered natively: does the compat endpoint behave any differently on the first model?
+      try { const c = await gemCompat(gk ?? '', models[0], 'Reply with OK'); tried.push(`compat ${models[0]}:${c.ok ? 'OK' : c.why}`); } catch (e: any) { tried.push(`compat ${models[0]}:${errTag(e)}`); }
       return { ok: false, detail: tried.join(' | ') };
-    }, ), 25_000),
+    }), 50_000),
     timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
-    timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-flash-latest', [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }], 'Gemini vision'))),
+    timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', async () => {
+      const m = process.env.GEMINI_MODEL ?? 'gemini-flash-latest';
+      let why = '';
+      try { const n = await gemNative(gk ?? '', m, [{ text: 'Reply with OK' }, { inline_data: { mime_type: 'image/png', data: PIXEL } }]); if (n.ok) return { ok: true, detail: `Gemini vision answered via native (${m})` }; why = `native ${n.why}`; } catch (e: any) { why = `native ${errTag(e)}`; }
+      try { const c = await gemCompat(gk ?? '', m, [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }]); if (c.ok) return { ok: true, detail: `Gemini vision answered via compat (${m})` }; why += ` | compat ${c.why}`; } catch (e: any) { why += ` | compat ${errTag(e)}`; }
+      return { ok: false, detail: `vision (${m}): ${why}` };
+    }), 20_000),
     timed('web', 'Web search', need(tk, 'Tavily', async () => {
       const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${tk}` }, signal: AbortSignal.timeout(11_000), body: JSON.stringify({ query: 'weather', max_results: 1 }) });
       return r.ok ? { ok: true, detail: 'Tavily answered' } : { ok: false, detail: `Tavily said ${r.status}` };
