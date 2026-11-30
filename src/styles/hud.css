@@ -363,3 +363,4 @@
 .cosmos-toggle { position: absolute; top: 50%; z-index: 5; }
 .glass-card { background: rgba(6, 10, 24, 0.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(var(--primary-rgb), 0.3); border-radius: 10px; padding: 10px; }
 @media (prefers-reduced-motion: reduce) { .cosmos-side { transition: none; } }
+.cosmos-stage:fullscreen { height: 100vh; min-height: 0; border-radius: 0; border: 0; background: #02030a; }

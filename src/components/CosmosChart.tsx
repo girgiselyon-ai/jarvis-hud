@@ -4,7 +4,7 @@ import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
-import { SCENARIOS, STAGES, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
+import { SCENARIOS, STAGES, explainStage, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
 interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage'; tone: Tone; r: number; speed: number; phase: number; raw: any }
@@ -30,38 +30,12 @@ const themeRgb = (): [number, number, number] => {
   const a = v.split(',').map((x) => parseInt(x, 10));
   return [a[0] || 0, a[1] || 0, a[2] || 0];
 };
-/** Pre-rendered nebula: a few huge soft gradients in the theme colour and two rotated hues. Drawn once per resize or theme change. */
-function paintNebula(w: number, h: number, [r, g, b]: [number, number, number]): HTMLCanvasElement {
-  const n = document.createElement('canvas');
-  n.width = Math.max(2, Math.round(w)); n.height = Math.max(2, Math.round(h));
-  const x = n.getContext('2d')!;
-  x.fillStyle = '#02030a'; x.fillRect(0, 0, n.width, n.height);
-  const blobs: Array<[number, number, number, [number, number, number], number]> = [
-    [0.5, 0.5, 0.55, [r, g, b], 0.34],
-    [0.18, 0.28, 0.5, [b, r, g], 0.3],
-    [0.82, 0.72, 0.55, [g, b, r], 0.26],
-    [0.7, 0.18, 0.35, [r, g, b], 0.2],
-    [0.3, 0.85, 0.4, [b, r, g], 0.2],
-  ];
-  for (const [fx, fy, fr, [cr, cg, cb], al] of blobs) {
-    const rad = fr * Math.max(n.width, n.height);
-    const gr = x.createRadialGradient(fx * n.width, fy * n.height, 0, fx * n.width, fy * n.height, rad);
-    gr.addColorStop(0, `rgba(${cr},${cg},${cb},${al})`);
-    gr.addColorStop(0.5, `rgba(${cr},${cg},${cb},${al * 0.35})`);
-    gr.addColorStop(1, `rgba(${cr},${cg},${cb},0)`);
-    x.fillStyle = gr; x.fillRect(0, 0, n.width, n.height);
-  }
-  return n;
-}
-interface Star { x: number; y: number; z: number; s: number; t: number }
 
 export function CosmosChart({ big = false, full = false }: { big?: boolean; full?: boolean }) {
   big = big || full;
   const fullRef = useRef(full);
   fullRef.current = full;
   const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
-  const stars = useRef<Star[]>([]);
-  const nebula = useRef<{ c: HTMLCanvasElement | null; key: string }>({ c: null, key: '' });
   const act = useActivity();
   const bigRef = useRef(big);
   bigRef.current = big;
@@ -77,7 +51,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [tasks, setTasks] = useState<TaskLite[]>([]);
   const [list, setList] = useState<Node[]>([]);
   const [status, setStatus] = useState('loading');
-  const [storyOn, setStoryOn] = useState(false);
+  const [storyOn, setStoryOn] = useState(!!(full || big));
   const [scn, setScn] = useState<string>('live');
   const [paused, setPaused] = useState(false);
   const [speed, setSpeed] = useState(1);
@@ -88,6 +62,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [tick, setTick] = useState(0);
   const [liveVer, setLiveVer] = useState(0);
   const liveRef = useRef<Story | null>(null);
+  const bubbleKey = useRef<{ k: string; t: number }>({ k: '', t: 0 });
   const storyRef = useRef<Story | null>(null);
   storyRef.current = story;
   const stageNodes = useRef<Node[]>([]);
@@ -242,23 +217,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       if (isFull) {
         const m = mouse.current;
         m.sx += (m.x - m.sx) * 0.05; m.sy += (m.y - m.sy) * 0.05;
-        const key = `${w}x${h}:${tc}`;
-        if (nebula.current.key !== key) { nebula.current = { c: paintNebula(w * 1.12, h * 1.12, rgb), key }; }
-        if (!stars.current.length) stars.current = Array.from({ length: 240 }, (_, i) => ({ x: Math.random(), y: Math.random(), z: i % 3, s: 0.5 + Math.random() * 1.4, t: Math.random() * 6.28 }));
-        const nb = nebula.current.c;
-        if (nb) g.drawImage(nb, -w * 0.06 - m.sx * 16, -h * 0.06 - m.sy * 12, w * 1.12, h * 1.12);
-        const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-        for (let z = 0; z < 3; z++) {
-          g.fillStyle = z === 0 ? 'rgba(190,200,255,0.5)' : z === 1 ? `rgba(${tc},0.75)` : 'rgba(255,255,255,0.9)';
-          for (const st of stars.current) {
-            if (st.z !== z) continue;
-            const drift = calm ? 0 : now * (0.000004 + z * 0.000006);
-            const px = (((st.x + drift) % 1) * w - m.sx * (6 + z * 14) - cam.current.fx * 0.01 * (z + 1) + w) % w;
-            const py = (st.y * h - m.sy * (4 + z * 10) + h) % h;
-            g.globalAlpha = 0.35 + 0.45 * Math.sin(now / (900 + z * 500) + st.t) ** 2;
-            g.fillRect(px, py, st.s * (1 + z * 0.5), st.s * (1 + z * 0.5));
-          }
-        }
         g.globalAlpha = 1;
       }
       const sty = storyRef.current;
@@ -380,6 +338,36 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
         g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
       });
+      if (sty && sty.stages[sty.active]) {
+        const sa = pos.findIndex((p) => p.n.id === 'stage:' + sty.active);
+        const bk = `${sty.source}${sty.replay ? 'r' : ''}:${sty.active}:${sty.waiting ? 'w' : ''}${sty.done ? 'd' : ''}`;
+        if (bubbleKey.current.k !== bk) bubbleKey.current = { k: bk, t: now };
+        const age = Math.min(1, (now - bubbleKey.current.t) / 350);
+        if (sa >= 0 && age > 0) {
+          const s = sp[sa + 1];
+          const sg = sty.stages[sty.active];
+          const txt = explainStage(sty.active, sg.detail, sg.uses?.provider || sty.provider, sty.waiting, sty.done);
+          const title = `${sty.active + 1} ${sg.label}`;
+          g.font = '12px sans-serif';
+          const maxW = Math.min(260, w * 0.3);
+          const lines: string[] = []; let cur = '';
+          for (const wd of txt.split(/\s+/)) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
+          if (cur) lines.push(cur);
+          const shown = lines.slice(0, 6);
+          const bw = maxW + 20, bh = 30 + shown.length * 16;
+          let bx = s.x + 18, by = s.y - bh - 14;
+          if (bx + bw > w - 8) bx = s.x - bw - 18;
+          if (by < 44) by = s.y + 18;
+          g.save(); g.globalAlpha = age; g.translate(0, (1 - age) * 8);
+          g.fillStyle = 'rgba(8,12,28,0.92)'; g.strokeStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.lineWidth = 1.5;
+          g.beginPath(); g.roundRect(bx, by, bw, bh, 8); g.fill(); g.stroke();
+          g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(bx + (bx > s.x ? 0 : bw), by + (by > s.y ? 0 : bh)); g.stroke();
+          g.textAlign = 'left'; g.fillStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.font = 'bold 11px monospace'; g.fillText(title.toUpperCase(), bx + 10, by + 17);
+          g.fillStyle = '#e7e2ff'; g.font = '12px sans-serif';
+          shown.forEach((ln, li) => g.fillText(ln, bx + 10, by + 34 + li * 16));
+          g.restore(); g.textAlign = 'center';
+        }
+      }
     });
     return () => {
       stop();
@@ -520,6 +508,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className="absolute left-3 top-8 pointer-events-auto glass-card p-1.5">{storyBar}</div>
+        <button type="button" className="hud-btn absolute right-3 top-2 px-2 py-0.5 font-mono-tech text-[10px] tracking-widest pointer-events-auto" onClick={(e) => { const el = (e.currentTarget as HTMLElement).closest('.cosmos-stage') as HTMLElement | null; if (document.fullscreenElement) void document.exitFullscreen(); else void el?.requestFullscreen?.(); }}>FULL SCREEN</button>
         {nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
       </div>
     );

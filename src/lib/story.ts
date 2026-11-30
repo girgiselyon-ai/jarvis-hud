@@ -110,3 +110,17 @@ export function replayFrames(run: RunLite, prs: PrLite[] = []): Story[] {
   if (!out.length) out.push({ ...fin, replay: true });
   return out;
 }
+
+/** One plain sentence per stage, shown in the bubble that follows the story from node to node. */
+export const STAGE_EXPLAIN = [
+  'JARVIS received your request and decided what the job is.',
+  'The agent is reading and looking things up so it does not guess.',
+  'The agent writes a short plan first (PLAN.md) before touching anything.',
+  'The agent writes the files, then checks its own work.',
+  'Anything that changes something real waits here for your APPROVE.',
+  'After you approve, the pull request is opened. Nothing is sent before that.',
+];
+export const explainStage = (i: number, detail: string, provider?: string, waiting?: boolean, done?: boolean): string =>
+  waiting ? 'Stopped on purpose: waiting for you to approve. ' + (detail ? detail : '')
+  : done && i >= 5 ? 'The job is finished.' + (detail ? ' ' + detail : '')
+  : `${STAGE_EXPLAIN[i] ?? ''}${provider && i > 0 && i < 4 ? ` Brain used: ${provider}.` : ''}${detail ? ` Now: ${detail}` : ''}`;
