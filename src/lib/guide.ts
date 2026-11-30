@@ -33,7 +33,18 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'JARVIS is your own assistant: one owner, one passcode, one memory. Everything runs on your accounts; nothing is shared with anyone else.',
       'The passcode unlocks the HUD and creates a session. When the session goes idle it locks again and the passcode is needed to get back in.',
+      'The owner sets that passcode at first run, and can change it later in SETTINGS > SECURITY AND ABOUT. See the FIRST RUN section below.',
       'The header shows the live clock, uptime, core temperature and the current brain. NOTIFY shows everything waiting for your decision.',
+    ],
+  },
+  {
+    id: 'first-run', title: 'First run: you set your own passcode', tags: 'first run setup owner name passcode recovery code new instance change passcode',
+    lines: [
+      'A new instance has no owner yet. Its first screen asks for your name and a passcode you choose, at least 8 characters, then shows a recovery code once.',
+      'The passcode is stored only as a hash, never shown, never logged. JARVIS cannot read it back for you, and neither can anyone else.',
+      'The recovery code is the way back in without the passcode. It is stored only as a hash too, so it is shown once: write it down. If it is lost as well, the instance has to be reset by whoever runs the server. There is no hidden bypass.',
+      'An instance that already has a server passcode skips this screen and keeps working exactly as before, so an existing owner is never locked out.',
+      'Change the passcode later in SETTINGS > SECURITY AND ABOUT > OWNER & PASSCODE. The current passcode is checked on the server and changing it keeps you signed in.',
     ],
   },
   {
