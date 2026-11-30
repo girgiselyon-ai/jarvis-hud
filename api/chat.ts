@@ -674,6 +674,21 @@ export default async function handler(req: any, res: any): Promise<void> {
   };
   try {
     let response: Response | null = null;
+    // Images the user explicitly ticked SHOW on go straight to a vision brain; the text brain never sees them and cannot answer for them.
+    if (images.length && dbRef) {
+      const vm = process.env.GEMINI_API_KEY ? `gemini/${process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'}` : `groq/${process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'}`;
+      await brainAudit(dbRef, 'vision_images_sent', vm, `${images.length} image(s), shown to the vision brain only after the user ticked SHOW`);
+      const vr = await callVision().catch(() => null);
+      if (vr && vr.ok) {
+        response = vr;
+        route.model = vm;
+        (route as any).provider = vm.split('/')[0];
+        route.reason = 'image attached: vision brain';
+        route.classified = false;
+      } else {
+        await brainAudit(dbRef, 'brain_fallback', 'vision', `vision brain failed (${vr ? vr.status : 'network'}); continuing without the image`);
+      }
+    }
     // Model ladder: the selected provider first, then the saved ladder in order, then Groq. Every miss is logged and shown.
     const cands: Array<Extract<BrainPlan, { kind: 'real' }>> = plan.kind === 'real' ? [plan] : [];
     const notes: string[] = plan.kind === 'groq' && plan.fallback ? [plan.fallback.replace(/; used Groq$/, '')] : [];
@@ -712,12 +727,6 @@ export default async function handler(req: any, res: any): Promise<void> {
       notes.push(why);
     }
     if (!response && notes.length) route.fallback = `${notes.join('; ')}; used Groq`;
-    if (!response && images.length && dbRef) {
-      const vm = process.env.GEMINI_API_KEY ? `gemini/${process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'}` : `groq/${process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'}`;
-      await brainAudit(dbRef, 'vision_images_sent', vm, `${images.length} image(s), shown to the vision brain only after the user ticked SHOW`);
-      response = await callVision();
-      route.model = vm; (route as any).provider = vm.split('/')[0]; route.reason = 'image attached: vision brain'; route.classified = false;
-    }
     if (!response) response = await callGroq(route.model, route.resolved === 'deep_thinking');
     if (plan.kind !== 'real' || route.fallback) {
     if (!response.ok && !images.length && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
