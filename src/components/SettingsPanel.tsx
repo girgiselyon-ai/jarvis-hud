@@ -60,6 +60,10 @@ export function SettingsPanel() {
     } catch { /* keep last known */ }
   }, []);
   useEffect(() => { void loadDrive(); }, [loadDrive]);
+  const [web, setWeb] = useState<{ enabled: boolean; keyed: boolean } | null>(null);
+  const [dWeb, setDWeb] = useState<boolean | null>(null);
+  useEffect(() => { void fetch('/api/companion?webstatus=1', { headers: authHeaders() }).then((r) => r.json()).then(setWeb).catch(() => undefined); }, []);
+  const webV = dWeb ?? web?.enabled !== false;
   const [dAuto, setDAuto] = useState<boolean | null>(null);
   const autoV = dAuto ?? drive?.autoCreate !== false;
   const driveOn = dDrive ?? !!drive?.connected;
@@ -72,7 +76,7 @@ export function SettingsPanel() {
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null;
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null;
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -81,6 +85,7 @@ export function SettingsPanel() {
     if (dTitle !== null) { setAutoTitle(dTitle); changed.push(`autoTitle=${dTitle}`); }
     if (dWake !== null) { setWake(dWake); changed.push(`wakeWord=${dWake}`); }
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
+    if (dWeb !== null) { const r = await driveCall('web_enable', { on: dWeb }); setWeb(r.j as never); changed.push(`webSearch=${dWeb}`); }
     if (dAuto !== null) { await driveCall('drive_auto_create', { on: dAuto }); changed.push(`driveAutoCreate=${dAuto}`); }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files go back to MOCK mode. Files already in your Drive stay there.'); }
     if (dDrive === true) {
@@ -90,9 +95,9 @@ export function SettingsPanel() {
     }
     await loadDrive();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null);
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
@@ -159,6 +164,11 @@ export function SettingsPanel() {
             <input type="checkbox" aria-label="Auto-create in Drive" checked={autoV} onChange={(e) => setDAuto(e.target.checked === (drive?.autoCreate !== false) ? null : e.target.checked)} />
           </label>
         )}
+        <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+          <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily free tier</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
+          <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
+        </label>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS can search and read public pages as plain text. Queries and links are checked for secrets first. Page text is untrusted and never runs. Limits: 30 searches and 60 page reads a day. Every use is in the audit log. Pages on private or local addresses are refused.</span>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
       </div>

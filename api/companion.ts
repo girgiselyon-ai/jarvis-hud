@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -49,6 +50,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json(await createPairCode(db));
         return;
       }
+      if (a === 'web_enable') { await setWebEnabled(db, b.on === true); res.status(200).json(await webStatus(db)); return; }
       if (a.startsWith('drive_')) {
         const host = String(req.headers.host);
         if (a === 'drive_start') { const r = await driveStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
@@ -99,6 +101,17 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+    } else if (req.method === 'GET' && req.query?.webstatus) {
+      res.status(200).json(await webStatus(db));
+      return;
+    } else if (req.method === 'GET' && req.query?.websearch) {
+      const r = await webSearch(db, String(req.query.websearch));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.webfetch) {
+      const r = await webFetch(db, String(req.query.webfetch));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
     } else if (req.method === 'GET' && req.query?.drivestatus) {
       res.status(200).json(await driveStatus(db));
       return;

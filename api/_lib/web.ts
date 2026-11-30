@@ -1,0 +1,112 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
+import { dlp } from './gateway.js';
+
+type Doc = Record<string, any>;
+const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
+  await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target: target.slice(0, 120), detail: detail.slice(0, 160) });
+};
+const DAILY_SEARCH_CAP = 30;
+const DAILY_FETCH_CAP = 60;
+const MAX_BYTES = 400_000;
+const OUT_CHARS = 6000;
+
+export async function webStatus(db: any): Promise<Doc> {
+  const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
+  return { enabled: c?.enabled !== false, keyed: !!process.env.TAVILY_API_KEY, provider: 'Tavily (free tier)', mode: process.env.TAVILY_API_KEY ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+}
+export async function setWebEnabled(db: any, on: boolean): Promise<void> {
+  await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
+  await audit(db, 'web_setting', 'web', on ? 'web search and page fetch ON' : 'web search and page fetch OFF');
+}
+
+async function gate(db: any, kind: 'search' | 'fetch'): Promise<string | null> {
+  const s = await webStatus(db);
+  if (!s.enabled) return 'web access is switched off in Settings';
+  const day = new Date().toISOString().slice(0, 10);
+  const r = await db.collection('web_conf').findOneAndUpdate({ _id: `count-${kind}-${day}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: 'after' });
+  const n = (r?.value ?? r)?.n ?? 1;
+  if (n > (kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP)) return `daily ${kind} limit reached (${kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP}), keeps the free tier safe`;
+  return null;
+}
+
+export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; mock?: boolean; results?: Array<{ title: string; url: string; snippet: string }>; error?: string }> {
+  const q = typeof query === 'string' ? query.trim().slice(0, 300) : '';
+  if (!q) return { ok: false, error: 'empty query' };
+  const f = dlp(q);
+  if (!f.clean) { await audit(db, 'web_search_blocked', 'dlp', `query withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `query blocked by DLP (${f.findings.join(', ')})` }; }
+  const g = await gate(db, 'search');
+  if (g) return { ok: false, error: g };
+  const key = process.env.TAVILY_API_KEY;
+  if (!key) {
+    await audit(db, 'web_search', q, 'MOCK, no search key set');
+    return { ok: true, mock: true, results: [{ title: 'MOCK result: no search key is set yet', url: 'https://example.com/mock', snippet: 'MOCK. Real web results appear once a search key is added on the server. Nothing was searched.' }] };
+  }
+  try {
+    const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ query: q, max_results: 6, search_depth: 'basic' }), signal: AbortSignal.timeout(12_000) });
+    const j: any = await r.json().catch(() => ({}));
+    if (!r.ok) { await audit(db, 'web_search_failed', q, `provider said ${r.status}`); return { ok: false, error: `search provider said ${r.status}` }; }
+    const results = (Array.isArray(j.results) ? j.results : []).slice(0, 6).map((x: Doc) => ({ title: String(x.title ?? '').slice(0, 160), url: String(x.url ?? '').slice(0, 300), snippet: String(x.content ?? '').slice(0, 500) }));
+    await audit(db, 'web_search', q, `${results.length} results via Tavily`);
+    return { ok: true, results };
+  } catch { await audit(db, 'web_search_failed', q, 'network error or timeout'); return { ok: false, error: 'search unreachable' }; }
+}
+
+const privateIp = (ip: string): boolean => {
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split('.').map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  return v === '::1' || v === '::' || v.startsWith('fc') || v.startsWith('fd') || v.startsWith('fe80') || v.startsWith('::ffff:');
+};
+
+async function safeUrl(raw: string): Promise<URL | string> {
+  let u: URL;
+  try { u = new URL(raw); } catch { return 'not a valid URL'; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'only http and https links';
+  if (u.username || u.password) return 'links with embedded credentials are refused';
+  if (u.port && !['80', '443'].includes(u.port)) return 'only the standard web ports';
+  const host = u.hostname.replace(/^\[|\]$/g, '');
+  if (host === 'localhost' || host.endsWith('.local') || host.endsWith('.internal')) return 'local addresses are refused';
+  const addrs = net.isIP(host) ? [{ address: host }] : await dns.lookup(host, { all: true }).catch(() => []);
+  if (!addrs.length) return 'host not found';
+  if (addrs.some((a) => privateIp(a.address))) return 'private or internal addresses are refused';
+  return u;
+}
+
+const htmlToText = (h: string): string => h
+  .replace(/<(script|style|noscript|svg|iframe|template)[\s\S]*?<\/\1>/gi, ' ')
+  .replace(/<!--[\s\S]*?-->/g, ' ')
+  .replace(/<\/(p|div|li|h[1-6]|tr|br)>|<br\s*\/?>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+
+export async function webFetch(db: any, url: unknown): Promise<{ ok: boolean; url?: string; title?: string; text?: string; truncated?: boolean; error?: string }> {
+  const raw = typeof url === 'string' ? url.trim().slice(0, 500) : '';
+  if (!raw) return { ok: false, error: 'empty url' };
+  const f = dlp(raw);
+  if (!f.clean) { await audit(db, 'web_fetch_blocked', 'dlp', `url withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `url blocked by DLP (${f.findings.join(', ')})` }; }
+  const g = await gate(db, 'fetch');
+  if (g) return { ok: false, error: g };
+  let cur: URL | string = await safeUrl(raw);
+  try {
+    for (let hop = 0; hop < 4; hop++) {
+      if (typeof cur === 'string') { await audit(db, 'web_fetch_refused', raw, cur); return { ok: false, error: cur }; }
+      const r = await fetch(cur.toString(), { redirect: 'manual', headers: { 'user-agent': 'JARVIS-HUD/1 (personal assistant, read only)', accept: 'text/html,text/plain,application/json;q=0.9' }, signal: AbortSignal.timeout(10_000) });
+      if (r.status >= 300 && r.status < 400 && r.headers.get('location')) { cur = await safeUrl(new URL(r.headers.get('location')!, cur).toString()); continue; }
+      if (!r.ok) { await audit(db, 'web_fetch_failed', cur.toString(), `site said ${r.status}`); return { ok: false, error: `site said ${r.status}` }; }
+      const ct = (r.headers.get('content-type') ?? '').toLowerCase();
+      if (!/(text\/|application\/json|application\/xml|application\/xhtml)/.test(ct)) { await audit(db, 'web_fetch_refused', cur.toString(), `type ${ct.slice(0, 40)} not readable`); return { ok: false, error: `not a readable page (${ct.split(';')[0] || 'unknown type'})` }; }
+      const buf = Buffer.from(await r.arrayBuffer()).subarray(0, MAX_BYTES);
+      const body = buf.toString('utf8');
+      const title = (/<title[^>]*>([\s\S]*?)<\/title>/i.exec(body)?.[1] ?? '').replace(/\s+/g, ' ').trim().slice(0, 140);
+      const text = ct.includes('html') || ct.includes('xml') ? htmlToText(body) : body;
+      const out = text.slice(0, OUT_CHARS);
+      await audit(db, 'web_fetch', cur.toString(), `${out.length} chars read, text only`);
+      return { ok: true, url: cur.toString(), title, text: out, truncated: text.length > out.length };
+    }
+    return { ok: false, error: 'too many redirects' };
+  } catch { await audit(db, 'web_fetch_failed', raw, 'network error or timeout'); return { ok: false, error: 'page unreachable' }; }
+}
