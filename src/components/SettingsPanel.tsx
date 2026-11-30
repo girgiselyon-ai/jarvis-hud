@@ -19,9 +19,11 @@ import {
 } from '../lib/projects';
 import { savedWake, setWake, useWake, wakeSupported } from '../lib/wake';
 import { SectionBar } from './TabFrame';
+import { changePasscode } from '../lib/setup';
 import { LadderPanel } from './LadderPanel';
 
 const btn = 'px-3 py-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] font-mono-tech text-[10px] tracking-widest text-[var(--primary)]';
+const inp = 'w-full bg-black/40 border border-[rgba(var(--primary-rgb),0.4)] rounded-lg px-3 py-2 font-mono-tech text-xs text-[var(--text-main)] outline-none';
 
 interface BackupSet { stamp: string; complete: boolean; files: Array<{ name: string }> }
 interface RestorePlanRow { part: string; collection: string; docs: number; sample: string[] }
@@ -95,6 +97,10 @@ function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
 }
 
 export function SettingsPanel() {
+  const [curPass, setCurPass] = useState('');
+  const [nextPass, setNextPass] = useState('');
+  const [passBusy, setPassBusy] = useState(false);
+  const [passMsg, setPassMsg] = useState('');
   useProjects();
   const fileRef = useRef<HTMLInputElement>(null);
   const [health, setHealth] = useState<HealthReport | null | 'fail'>(null);
@@ -356,6 +362,23 @@ export function SettingsPanel() {
           <span>LIVE SESSIONS {health.sessions}</span>
         </div>
       )}
+      <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] border-t border-[rgba(var(--primary-rgb),0.2)] pt-2 flex flex-col gap-2">
+        <span className="text-[var(--primary)] tracking-widest">OWNER &amp; PASSCODE</span>
+        <span>You set this instance's passcode. It is stored only as a hash and is never shown or logged. Changing it here keeps you signed in; your recovery code stays the same.</span>
+        <div className="flex flex-col gap-1 max-w-sm">
+          <input className={inp} type="password" value={curPass} onChange={(e) => setCurPass(e.target.value)} placeholder="current passcode" autoComplete="current-password" />
+          <input className={inp} type="password" value={nextPass} onChange={(e) => setNextPass(e.target.value)} placeholder="new passcode (8+ characters)" autoComplete="new-password" />
+          <button type="button" className={btn} disabled={passBusy || !curPass || !nextPass} onClick={async () => {
+            setPassBusy(true); setPassMsg('');
+            const r = await changePasscode(curPass, nextPass);
+            setPassBusy(false);
+            setCurPass(''); setNextPass('');
+            if (!r.ok) { setPassMsg(r.error); return; }
+            setPassMsg(r.recoveryCode ? `Passcode changed. Your recovery code, shown once: ${r.recoveryCode} . write it down now.` : 'Passcode changed.');
+          }}>{passBusy ? 'CHANGING' : 'CHANGE PASSCODE'}</button>
+        </div>
+        {passMsg && <span className="text-[var(--text-main)] break-all">{passMsg}</span>}
+      </div>
       <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] border-t border-[rgba(var(--primary-rgb),0.2)] pt-2 flex flex-col gap-0.5">
         <span className="text-[var(--primary)] tracking-widest">ABOUT</span>
         <span>{COPY.footer}.</span>
