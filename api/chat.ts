@@ -316,6 +316,12 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: { server: { type: 'STRING' as const, description: 'Server id from the MCP panel.' }, tool: { type: 'STRING' as const, description: 'Allowed tool name.' }, args: { type: 'STRING' as const, description: 'JSON object text with the tool arguments, e.g. {"query":"react 19"}.' } }, required: ['server', 'tool'] },
   },
   {
+    name: 'gh_propose',
+    description:
+      'PROPOSE a GitHub pull request to a repository on the allowed list. Nothing is sent: the user sees the full files and a hash and must approve that exact hash. JARVIS never merges. Workflows, .env and .git paths are refused. Never include secrets.',
+    parameters: { type: 'OBJECT' as const, properties: { repo: { type: 'STRING' as const, description: 'owner/name from the allowed list.' }, title: { type: 'STRING' as const, description: 'PR title.' }, body: { type: 'STRING' as const, description: 'PR description.' }, files: { type: 'STRING' as const, description: 'JSON array text: [{"path":"src/a.ts","content":"..."}], max 10 files.' } }, required: ['repo', 'title', 'files'] },
+  },
+  {
     name: 'trigger_alert',
     description:
       'Raise an alert on the top status banner and flash the HUD alert state. nominal clears the alert.',
@@ -686,20 +692,20 @@ export default async function handler(req: any, res: any): Promise<void> {
         await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})`);
       }
     }
-    if (!response.ok && !images.length && process.env.CEREBRAS_API_KEY) {
-      const cm = process.env.CEREBRAS_MODEL ?? 'gpt-oss-120b';
-      const cr = await fetch('https://api.cerebras.ai/v1/chat/completions', {
+    if (!response.ok && !images.length && process.env.MISTRAL_API_KEY) {
+      const cm = process.env.MISTRAL_MODEL ?? 'mistral-small-latest';
+      const cr = await fetch('https://api.mistral.ai/v1/chat/completions', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.CEREBRAS_API_KEY}` },
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MISTRAL_API_KEY}` },
         body: JSON.stringify({ model: cm, messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
       }).catch(() => null);
       if (cr && cr.ok) {
-        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}other brains unavailable (${response.status}); used Cerebras free tier`;
-        route.model = `cerebras/${cm}`;
-        (route as any).provider = 'cerebras';
+        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}other brains unavailable (${response.status}); used Mistral free tier`;
+        route.model = `mistral/${cm}`;
+        (route as any).provider = 'mistral';
         response = cr;
       } else {
-        await brainAudit(dbRef, 'brain_fallback', 'cerebras', `Cerebras fallback failed (${cr ? cr.status : 'network'})`);
+        await brainAudit(dbRef, 'brain_fallback', 'mistral', `Mistral fallback failed (${cr ? cr.status : 'network'})`);
       }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);

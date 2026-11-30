@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { backupToDrive } from './_lib/backup.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
@@ -51,6 +52,14 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('gh_')) {
+        if (a === 'gh_list') { res.status(200).json(await ghList(db)); return; }
+        if (a === 'gh_repos') { const r = await ghSaveRepos(db, b.repos); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gh_propose') { const r = await ghPropose(db, b.repo, b.title, b.body, b.files, b.model === true ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gh_decide') { const r = await ghDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
+        res.status(400).json({ error: 'unknown action' });
         return;
       }
       if (a.startsWith('mcp_')) {

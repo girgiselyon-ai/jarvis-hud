@@ -17,6 +17,7 @@ import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
 import { McpPanel } from './components/McpPanel';
+import { PullRequestPanel } from './components/PullRequestPanel';
 import { RunsPanel } from './components/RunsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
@@ -166,6 +167,7 @@ function Shell() {
           <div className="flex flex-col gap-4">
             <RunsPanel />
             <McpPanel />
+            <PullRequestPanel />
             <AgentFilesPanel />
             <RegistryPanel />
           </div>
