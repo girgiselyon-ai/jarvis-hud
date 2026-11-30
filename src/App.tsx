@@ -28,6 +28,7 @@ import { RunsPanel } from './components/RunsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AccessCenter } from './components/AccessCenter';
+import { UsagePanel } from './components/UsagePanel';
 import { SonarPanel } from './components/SonarPanel';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
@@ -66,6 +67,7 @@ const DESTS: { id: Dest; label: string; sections: Section[] }[] = [
   { id: 'settings', label: 'SETTINGS', sections: [
     { id: 'providers', label: 'PROVIDERS', desc: 'Health, keys, limits and order.' },
     { id: 'access', label: 'ACCESS CENTER', desc: 'Accounts per provider, plans, permissions and spend caps.' },
+    { id: 'usage', label: 'USAGE', desc: 'What JARVIS used, per provider and account, and what is left.' },
     { id: 'companion', label: 'DEVICES & ACCESS', desc: 'Connected devices and Google access.' },
     { id: 'prefs', label: 'PREFERENCES', desc: 'Security, voice, privacy and account.' },
     { id: 'guide', label: 'HELP', desc: 'How to use JARVIS.' },
@@ -254,6 +256,7 @@ function Shell() {
           </TabFrame>
         )}
         {loc.section === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
+        {loc.section === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
         {loc.section === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
         {loc.section === 'prefs' && <TabFrame id="settings"><SettingsPanel /></TabFrame>}
         {loc.section === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}

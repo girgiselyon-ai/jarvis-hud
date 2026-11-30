@@ -14,22 +14,23 @@ export interface Perms { read: boolean; write: boolean; send: boolean; spend: bo
 export interface Actor { ownerId: string }
 export interface ProviderAccount {
   id: string; ownerId: string; provider: ProviderId; label: string; plan: Plan;
-  spendCapUsd: number; enabled: boolean; perms: Perms; status: 'mock' | 'not_connected' | 'connected' | 'expired';
+  spendCapUsd: number; monthlyTokenQuota: number; enabled: boolean; perms: Perms; status: 'mock' | 'not_connected' | 'connected' | 'expired';
 }
 export type Fail = { ok: false; error: string };
 export type Ok<T> = { ok: true } & T;
 
 const store = new Map<string, ProviderAccount[]>();
 const routes = new Map<string, Record<string, string>>();
+const brains = new Map<string, string>();
 /** Tests only. */
-export function resetProviderAccounts(): void { store.clear(); routes.clear(); }
+export function resetProviderAccounts(): void { store.clear(); routes.clear(); brains.clear(); }
 
 const key = (actor: Actor) => { const k = String(actor?.ownerId ?? ''); if (!k) throw Error('no owner'); return k; };
 const mine = (actor: Actor) => store.get(key(actor)) ?? [];
 const clone = (a: ProviderAccount): ProviderAccount => ({ ...a, perms: { ...a.perms } });
 const DENIED = 'access denied';
 
-function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; perms: Perms; provider: ProviderId } | Fail {
+function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; monthlyTokenQuota: number; perms: Perms; provider: ProviderId } | Fail {
   const provider = String(input?.provider ?? '') as ProviderId;
   if (!PROVIDERS.includes(provider)) return { ok: false, error: 'unknown provider' };
   const label = String(input?.label ?? '').trim().slice(0, 60);
@@ -38,8 +39,10 @@ function clean(input: any): { label: string; plan: Plan; spendCapUsd: number; pe
   if (!['free', 'paid', 'mixed', 'team'].includes(plan)) return { ok: false, error: 'unknown plan' };
   const cap = Number(input?.spendCapUsd ?? 0);
   if (!Number.isFinite(cap) || cap < 0 || cap > 5000) return { ok: false, error: 'spend cap must be between 0 and 5000' };
+  const quota = Number(input?.monthlyTokenQuota ?? 0);
+  if (!Number.isFinite(quota) || quota < 0 || quota > 100_000_000) return { ok: false, error: 'token quota must be between 0 and 100,000,000' };
   const p = input?.perms ?? {};
-  return { label, plan, spendCapUsd: Math.round(cap), provider, perms: { read: p.read !== false, write: p.write === true, send: p.send === true, spend: p.spend === true } };
+  return { label, plan, spendCapUsd: Math.round(cap), monthlyTokenQuota: Math.round(quota), provider, perms: { read: p.read !== false, write: p.write === true, send: p.send === true, spend: p.spend === true } };
 }
 
 /** The caller's own accounts only. Another user's accounts never appear, not even as a count. */
@@ -47,7 +50,7 @@ export function listAccounts(actor: Actor): ProviderAccount[] { return mine(acto
 
 export function addAccount(actor: Actor, input: unknown): Ok<{ account: ProviderAccount }> | Fail {
   const c = clean(input); if ('ok' in c) return c;
-  const account: ProviderAccount = { id: `pa-${crypto.randomUUID()}`, ownerId: key(actor), provider: c.provider, label: c.label, plan: c.plan, spendCapUsd: c.spendCapUsd, enabled: false, perms: c.perms, status: 'mock' };
+  const account: ProviderAccount = { id: `pa-${crypto.randomUUID()}`, ownerId: key(actor), provider: c.provider, label: c.label, plan: c.plan, spendCapUsd: c.spendCapUsd, monthlyTokenQuota: c.monthlyTokenQuota, enabled: false, perms: c.perms, status: 'mock' };
   store.set(key(actor), [...mine(actor), account]);
   return { ok: true, account: clone(account) };
 }
@@ -62,6 +65,7 @@ export function patchAccount(actor: Actor, id: string, patch: unknown): Ok<{ acc
   if (typeof p.label === 'string') { const l = p.label.trim().slice(0, 60); if (!l) return { ok: false, error: 'an account needs a label' }; next.label = l; }
   if (p.plan !== undefined) { if (!['free', 'paid', 'mixed', 'team'].includes(String(p.plan))) return { ok: false, error: 'unknown plan' }; next.plan = String(p.plan) as Plan; }
   if (p.spendCapUsd !== undefined) { const c = Number(p.spendCapUsd); if (!Number.isFinite(c) || c < 0 || c > 5000) return { ok: false, error: 'spend cap must be between 0 and 5000' }; next.spendCapUsd = Math.round(c); }
+  if (p.monthlyTokenQuota !== undefined) { const q = Number(p.monthlyTokenQuota); if (!Number.isFinite(q) || q < 0 || q > 100_000_000) return { ok: false, error: 'token quota must be between 0 and 100,000,000' }; next.monthlyTokenQuota = Math.round(q); }
   if (p.enabled !== undefined) next.enabled = p.enabled === true;
   if (p.perms && typeof p.perms === 'object') for (const k of ['read', 'write', 'send', 'spend'] as const) if (p.perms[k] !== undefined) next.perms[k] = p.perms[k] === true;
   const copy = [...list]; copy[i] = next; store.set(key(actor), copy);
@@ -75,6 +79,7 @@ export function removeAccount(actor: Actor, id: string): Ok<Record<string, never
   const r = { ...(routes.get(key(actor)) ?? {}) };
   for (const f of Object.keys(r)) if (r[f] === String(id)) delete r[f];
   routes.set(key(actor), r);
+  if (brains.get(key(actor)) === String(id)) brains.delete(key(actor));
   return { ok: true };
 }
 
@@ -110,4 +115,21 @@ export function canUse(actor: Actor, accountId: string, perm: keyof Perms, amoun
   if (!a.perms[perm]) return { ok: false, error: `that account has no ${perm} permission` };
   if (perm === 'spend' && Number(amountUsd) > a.spendCapUsd) return { ok: false, error: 'that amount is over the account spend cap' };
   return { ok: true };
+}
+
+/** The user's main brain: one of their own accounts. It distributes work and picks which provider and account serves each task. */
+export function setMainBrain(actor: Actor, accountId: string | null): Ok<Record<string, never>> | Fail {
+  if (accountId === null || accountId === '') { brains.delete(key(actor)); return { ok: true }; }
+  const a = mine(actor).find((x) => x.id === String(accountId));
+  if (!a) return { ok: false, error: DENIED };
+  if (!a.enabled) return { ok: false, error: 'that account is disabled' };
+  brains.set(key(actor), String(accountId));
+  return { ok: true };
+}
+/** The main brain only ever resolves inside this owner's own accounts. No cross-user fallback, ever. */
+export function mainBrain(actor: Actor): ProviderAccount | null {
+  const id = brains.get(key(actor));
+  if (!id) return null;
+  const a = mine(actor).find((x) => x.id === id);
+  return a && a.enabled ? clone(a) : null;
 }

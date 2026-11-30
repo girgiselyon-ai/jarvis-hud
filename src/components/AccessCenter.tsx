@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { MainBrainAndPermission } from './MainBrainAndPermission';
 
 /**
  * Access Center (design mock, v1.2): more than one account per provider, each with its own label, plan/tier,
@@ -50,6 +51,8 @@ export function AccessCenter() {
           and they are never logged or shown back.
         </p>
       </div>
+
+      <MainBrainAndPermission />
 
       {provs.map((p) => (
         <div key={p.id} className="hud-panel corner-brackets p-3 flex flex-col gap-2" aria-label={`Provider ${p.name}`}>
