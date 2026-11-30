@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, listRegistry } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
+import { logTerminal } from '../lib/store';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
 interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }> }
@@ -12,6 +13,19 @@ const LABEL: Record<string, string> = {
 };
 const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'registry', 'agent_run'];
 const EMPTY: Inbox = { total: 0, counts: {}, items: [], notices: [] };
+const SEEN_KEY = 'jarvis.inbox.seen';
+
+/** Ids already announced, so a waiting item is written to the terminal log once, not every poll. */
+function readSeen(): Set<string> | null {
+  try {
+    const raw = localStorage.getItem(SEEN_KEY);
+    if (!raw) return null;
+    return new Set(JSON.parse(raw) as string[]);
+  } catch { return new Set(); }
+}
+function writeSeen(ids: Set<string>): void {
+  try { localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* private mode */ }
+}
 
 const ago = (iso: string): string => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -34,12 +48,26 @@ export function NotificationCenter() {
   const drafts = useMemo(() => listRegistry().filter((i) => i.status !== 'approved').length, [open]);
   const total = data.total + (pendRun ? 1 : 0) + drafts;
 
+  const seen = useRef<Set<string> | null>(null);
+  const [fresh, setFresh] = useState(false);
   const load = useCallback(async () => {
     try {
       const r = await fetch('/api/companion?inbox=1', { headers: authHeaders() });
       if (!r.ok) throw new Error();
-      setData((await r.json()) as Inbox);
+      const j = (await r.json()) as Inbox;
+      setData(j);
       setErr('');
+      // New waiting item: one line in the terminal log and a pulse on the bell. The first load only seeds.
+      if (seen.current === null) seen.current = readSeen() ?? new Set(j.items.map((i) => i.id));
+      let added = 0;
+      for (const it of j.items) {
+        if (seen.current.has(it.id)) continue;
+        seen.current.add(it.id);
+        added++;
+        logTerminal(`APPROVAL WAITING: ${LABEL[it.type] ?? it.type} . ${it.title}`, 'warn');
+      }
+      if (added) { setFresh(true); window.setTimeout(() => setFresh(false), 12000); }
+      writeSeen(seen.current);
     } catch { setErr('inbox link unavailable'); }
   }, []);
   useEffect(() => {
@@ -74,8 +102,8 @@ export function NotificationCenter() {
         onClick={() => { setOpen((v) => !v); void load(); }}
         aria-expanded={open}
         aria-label={`notifications, ${total} waiting`}
-        title="Everything waiting for your approval"
-        className={`hud-btn px-2 py-1 font-mono-tech text-[11px] tracking-widest ${total > 0 ? 'active' : ''}`}
+        title={`Waiting for approval: ${Object.entries(data.counts).map(([k, v]) => `${LABEL[k] ?? k} ${v}`).join(", ") || "nothing"}`}
+        className={`hud-btn px-2 py-1 font-mono-tech text-[11px] tracking-widest ${total > 0 ? 'active' : ''} ${fresh ? 'animate-pulse' : ''}`}
       >
         NOTIFY {total > 0 ? <b className="text-[var(--alert)]">{total}</b> : '0'}
       </button>

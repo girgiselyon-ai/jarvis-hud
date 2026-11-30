@@ -55,7 +55,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       id: String(p._id), type: 'pull_request', at: String(p.createdAt ?? ''),
       title: `Pull request: ${cut(p.repo, 40)}`,
       detail: cut(`${p.title ?? ''} (${(p.files ?? []).length} file(s))`),
-      hash: String(p.hash ?? ''), where: 'projects',
+      hash: String(p.hash ?? ''), where: 'agents',
       endpoint: '/api/companion', body: { action: 'gh_decide', id: String(p._id), approve: true, hash: String(p.hash ?? '') },
     });
   }
