@@ -23,6 +23,13 @@ test('both editions carry the same version and the same promise', () => {
   assert.match(pub.tagline, /Instinct to serve humanity/);
 });
 
+test('the browser tab title comes from the same file in both editions', () => {
+  assert.equal(COPY.title, 'JARVIS Elyon Edition // ' + COPY.version);
+  const pub = copyFor('public');
+  assert.equal(pub.title, 'JARVIS Edition // ' + pub.version);
+  assert.equal(/Elyon/.test(pub.title), false);
+});
+
 test('public copy never claims a connection or a live provider', () => {
   const pub = copyFor('public');
   const all = [pub.editionLabel, pub.tagline, pub.footer].join(' ').toLowerCase();

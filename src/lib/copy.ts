@@ -18,6 +18,7 @@ export const EDITION = 'personal' as Edition;
 
 export interface Copy {
   version: string;
+  title: string;
   editionLabel: string;
   tagline: string;
   footer: string;
@@ -27,6 +28,7 @@ const VERSION = 'Jarvis OS V 3.6.9';
 
 const PERSONAL: Copy = {
   version: VERSION,
+  title: `JARVIS Elyon Edition // ${VERSION}`,
   editionLabel: 'JARVIS Elyon Edition',
   tagline: 'Elyon 936 & Instinct to serve humanity',
   footer: `JARVIS Elyon Edition . ${VERSION} . Elyon 936 & Instinct to serve humanity`,
@@ -34,6 +36,7 @@ const PERSONAL: Copy = {
 
 const PUBLIC: Copy = {
   version: VERSION,
+  title: `JARVIS Edition // ${VERSION}`,
   editionLabel: 'JARVIS Edition',
   tagline: 'Instinct to serve humanity',
   footer: `JARVIS Edition . ${VERSION} . Instinct to serve humanity`,
