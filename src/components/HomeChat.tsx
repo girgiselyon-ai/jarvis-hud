@@ -157,9 +157,9 @@ export function HomeChat() {
           }
           executeCommand(raw);
         }}
-        className="flex items-center gap-2"
+        className="flex flex-wrap items-center gap-2"
       >
-        <div className="flex items-center flex-1 min-w-0 bg-black/50 border border-[rgba(var(--primary-rgb),0.35)] focus-within:border-[var(--primary)] rounded-lg px-3 py-1.5">
+        <div className="flex items-center flex-1 basis-full min-w-0 bg-black/50 border border-[rgba(var(--primary-rgb),0.35)] focus-within:border-[var(--primary)] rounded-lg px-3 py-1.5">
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
           <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
         </div>
