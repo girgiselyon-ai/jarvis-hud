@@ -8,5 +8,10 @@
       "source": "/oauth/drive",
       "destination": "/api/companion?drive=callback"
     }
-  ]
+  ],
+  "git": {
+    "deploymentEnabled": {
+      "work": false
+    }
+  }
 }
