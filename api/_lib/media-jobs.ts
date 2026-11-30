@@ -149,3 +149,20 @@ function mockProvider(c: Capability): Provider {
     return { providerJobId: `mock-${j.id.slice(0, 8)}`, mime: 'video/mp4', bytes: new Uint8Array([0]), costUsd: 0 }; // rejected by validateBytes on purpose: no fake video
   } };
 }
+
+/* ---------- stateless entry points for the HUD (no DB yet: one request carries the whole approved payload) ---------- */
+export function mediaCatalog() { return CAPABILITIES.map(({ id, kind, label, availability, mock, unitUsd, unit, note, source }) => ({ id, kind, label, availability, mock, unitUsd, unit, note, source })); }
+export function mediaQuote(capabilityId: string, p: Params) {
+  const r = propose(newStore(), 'quote', capabilityId, p);
+  if (!r.ok) return r;
+  return { ok: true as const, payloadHash: r.job.payloadHash, estimateUsd: Number.isNaN(r.job.estimateUsd) ? null : r.job.estimateUsd, mock: !!cap(capabilityId)?.mock };
+}
+/** Runs one job end to end only when the caller sends the exact hash it was shown and a ceiling. Same request twice makes two mock jobs; real dedupe needs the DB step. */
+export async function mediaRun(ownerId: string, capabilityId: string, p: Params, approvedHash: string, ceilingUsd: number) {
+  const st = newStore(0);
+  const pr = propose(st, ownerId, capabilityId, p); if (!pr.ok) return pr;
+  const ap = approve(st, ownerId, pr.job.id, String(approvedHash), Number(ceilingUsd)); if (!ap.ok) return ap;
+  const d = await dispatch(st, ownerId, pr.job.id); if (!d.ok) return d;
+  const { id, state, estimateUsd, spentUsd, error, result, kind, capabilityId: cid } = d.job;
+  return { ok: true as const, job: { id, state, kind, capabilityId: cid, estimateUsd: Number.isNaN(estimateUsd) ? null : estimateUsd, spentUsd, error, result, mock: !!cap(cid)?.mock } };
+}

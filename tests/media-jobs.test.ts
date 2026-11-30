@@ -43,3 +43,14 @@ test('byte validation rejects a mismatched type', () => {
   assert.ok(validateBytes('image', 'image/png', new Uint8Array([1, 2, 3])));
   assert.ok(CAPABILITIES.every((c) => c.mock || c.availability !== 'AVAILABLE'));
 });
+
+import { mediaQuote, mediaRun, mediaCatalog } from '../api/_lib/media-jobs';
+test('stateless run needs the exact quoted hash and a ceiling', async () => {
+  const q = mediaQuote('mock-image', { prompt: 'x', width: 32, height: 32 }); assert.ok(q.ok); if (!q.ok) return;
+  assert.equal((await mediaRun('u', 'mock-image', { prompt: 'x', width: 32, height: 32 }, 'bad', 0)).ok, false);
+  assert.equal((await mediaRun('u', 'mock-image', { prompt: 'changed', width: 32, height: 32 }, q.payloadHash, 0)).ok, false);
+  const r = await mediaRun('u', 'mock-image', { prompt: 'x', width: 32, height: 32 }, q.payloadHash, 0); assert.ok(r.ok && r.job.state === 'SUCCEEDED' && r.job.mock);
+  const g = await mediaRun('u', 'gemini-3.1-flash-lite-image', { prompt: 'x' }, (mediaQuote('gemini-3.1-flash-lite-image', { prompt: 'x' }) as any).payloadHash, 0.25);
+  assert.ok(g.ok && g.job.state === 'FAILED' && g.job.spentUsd === 0);
+  assert.ok(mediaCatalog().length >= 6);
+});

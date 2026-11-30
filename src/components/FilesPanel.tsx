@@ -4,6 +4,7 @@ import { openViewer } from './Viewer';
 import { DriveBrowser } from './DriveBrowser';
 import { SectionBar } from './TabFrame';
 import { FileStudio } from './FileStudio';
+import { MediaMock } from './MediaMock';
 
 interface Art { id: string; name: string; kind: 'image' | 'text'; mime: string; size: number; source: string; createdAt: string }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
@@ -27,7 +28,7 @@ export function FilesPanel() {
   const [dst, setDst] = useState<DStatus | null>(null);
   const [err, setErr] = useState('');
   const [sure, setSure] = useState('');
-  const [sec, setSec] = useState<'studio' | 'drive' | 'vault'>('studio');
+  const [sec, setSec] = useState<'studio' | 'media' | 'drive' | 'vault'>('studio');
 
   const load = useCallback(async () => {
     try {
@@ -80,11 +81,13 @@ export function FilesPanel() {
     <div className="flex flex-col gap-3">
       <SectionBar label="files sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
         { id: 'studio', label: 'FILE STUDIO' },
+        { id: 'media', label: 'MEDIA (MOCK)' },
         { id: 'drive', label: dst?.connected ? 'GOOGLE DRIVE' : 'BIG FILES (MOCK)', badge: dst?.connected ? '' : dfiles.length },
         { id: 'vault', label: 'VAULT (SMALL FILES)', badge: items.length },
       ]} />
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
       {sec === 'studio' && <FileStudio />}
+      {sec === 'media' && <MediaMock />}
       {sec === 'vault' && (
         <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
           <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
