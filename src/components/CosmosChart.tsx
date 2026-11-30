@@ -4,7 +4,7 @@ import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
-import { SCENARIOS, STAGES, mockFrames, pickRun, storyFromRun, type Story } from '../lib/story';
+import { SCENARIOS, STAGES, mockFrames, pickRun, replayFrames, storyFromRun, type Story } from '../lib/story';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
 interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage'; tone: Tone; r: number; speed: number; phase: number; raw: any }
@@ -78,7 +78,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [list, setList] = useState<Node[]>([]);
   const [status, setStatus] = useState('loading');
   const [storyOn, setStoryOn] = useState(false);
-  const [scn, setScn] = useState<'live' | number>('live');
+  const [scn, setScn] = useState<string>('live');
+  const [paused, setPaused] = useState(false);
+  const [speed, setSpeed] = useState(1);
+  const [runList, setRunList] = useState<any[]>([]);
+  const prsRef = useRef<any[]>([]);
+  const runsRef = useRef<any[]>([]);
   const [story, setStory] = useState<Story | null>(null);
   const [tick, setTick] = useState(0);
   const [liveVer, setLiveVer] = useState(0);
@@ -86,6 +91,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const storyRef = useRef<Story | null>(null);
   storyRef.current = story;
   const stageNodes = useRef<Node[]>([]);
+  const framesFor = (): Story[] => {
+    if (scn.startsWith('r:')) { const r = runsRef.current.find((x) => x.id === scn.slice(2)); if (r) return replayFrames(r, prsRef.current); }
+    if (scn.startsWith('m')) return mockFrames(SCENARIOS[Number(scn.slice(1)) || 0]);
+    return mockFrames(SCENARIOS[0]);
+  };
 
   const select = (id: string | null) => {
     selRef.current = id;
@@ -112,16 +122,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   useEffect(() => {
     if (!storyOn) return;
     if (scn === 'live' && liveRef.current) { setStory(liveRef.current); return; }
-    const frames = mockFrames(SCENARIOS[scn === 'live' ? 0 : scn]);
+    const frames = framesFor();
     setStory(frames[Math.min(tick, frames.length - 1)]);
   }, [storyOn, scn, tick, liveVer]);
   useEffect(() => {
-    if (!storyOn || (scn === 'live' && liveRef.current)) return;
-    const len = mockFrames(SCENARIOS[scn === 'live' ? 0 : scn]).length;
-    const iv = (window as any).__storyMs ?? 2200;
-    const t = setInterval(() => setTick((x) => (x + 1 >= len + 3 ? 0 : x + 1)), iv);
+    if (!storyOn || paused || (scn === 'live' && liveRef.current)) return;
+    const len = framesFor().length;
+    const iv = ((window as any).__storyMs ?? 2200) / speed;
+    const isReplay = scn.startsWith('r:');
+    const t = setInterval(() => setTick((x) => (x + 1 >= len + (isReplay ? 0 : 3) ? (isReplay ? len - 1 : 0) : x + 1)), iv);
     return () => clearInterval(t);
-  }, [storyOn, scn, liveVer]);
+  }, [storyOn, scn, liveVer, paused, speed]);
   useEffect(() => {
     if (!story || !storyOn) return;
     select(story.done ? null : 'stage:' + story.active);
@@ -188,6 +199,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));
         }
         if (bigRef.current) {
+          runsRef.current = rnRuns; prsRef.current = ghProps; setRunList(rnRuns.filter((x: any) => (x.steps ?? []).length).slice(0, 15));
           const lr = pickRun(rnRuns);
           liveRef.current = lr ? storyFromRun(lr as any, ghProps as any) : null;
           setLiveVer((v) => v + 1);
@@ -417,7 +429,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   } else if (node?.kind === 'stage') {
     const sg = story?.stages[node.raw.idx];
     title = `STORY . ${sg?.label ?? ''}`; tone = sg?.status === 'waiting' ? 'wait' : sg?.status === 'done' ? 'live' : sg?.status === 'active' ? 'mock' : 'off';
-    rows.push(['status', `${String(sg?.status ?? '').toUpperCase()}${story?.source === 'mock' ? ' . MOCK' : ' . LIVE'}`], ['what', sg?.detail ?? ''], ['step', story ? `${story.step}/${story.maxSteps}` : ''], ['run', story ? `${story.scenario}: ${story.goal.slice(0, 80)}` : '']);
+    rows.push(['status', `${String(sg?.status ?? '').toUpperCase()}${story?.source === 'mock' ? ' . MOCK' : story?.replay ? ' . REPLAY' : ' . LIVE'}`], ['what', sg?.detail ?? ''], ['step', story ? `${story.step}/${story.maxSteps}` : ''], ['run', story ? `${story.scenario}: ${story.goal.slice(0, 80)}` : '']);
     if (sg?.status === 'waiting') rows.push(['gate', story?.source === 'live' ? 'open AGENTS > PULL REQUESTS and APPROVE the hash. Nothing moves until you do.' : 'MOCK: a real run would stop here until you APPROVE.']);
   } else if (node?.kind === 'activity') {
     const x = node.raw;
@@ -429,11 +441,18 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const storyBar = bigRef.current ? (
     <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
-      {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={String(scn)} onChange={(e) => { setScn(e.target.value === 'live' ? 'live' : Number(e.target.value)); setTick(0); }}><option value="live">LIVE: latest run</option>{SCENARIOS.map((x, i) => <option key={x.name} value={i}>MOCK: {x.name}</option>)}</select>}
+      {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
+      {storyOn && !(scn === 'live' && liveRef.current) && (() => { const n = framesFor().length; return <>
+        <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
+        <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setPaused((v) => !v)}>{paused ? 'PLAY' : 'PAUSE'}</button>
+        <button type="button" className="hud-btn px-1.5 py-0.5" title="next step" onClick={() => { setPaused(true); setTick((x) => Math.min(n - 1, x + 1)); }}>▶</button>
+        <input type="range" min={0} max={Math.max(0, n - 1)} value={Math.min(tick, n - 1)} onChange={(e) => { setPaused(true); setTick(Number(e.target.value)); }} className="w-28" aria-label="step" />
+        <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.5, 1, 2, 4].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
+      </>; })()}
       {story && <>
         <span className="text-[var(--text-main)]">STAGE {Math.min(story.active + 1, 6)}/6 {story.stages[story.active]?.label}</span>
         <span className="text-[var(--text-main)]">STEP {story.step}/{story.maxSteps}</span>
-        <span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.source === 'live' ? 'LIVE' : 'MOCK . no real run'}</span>
+        <span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY . real run' : story.source === 'live' ? 'LIVE' : 'MOCK . no real run'}</span>
         {story.waiting && <span style={{ color: COLORS.wait }} className="font-bold">WAITING FOR YOUR APPROVAL</span>}
         {story.done && <span style={{ color: COLORS.live }}>DONE</span>}
         {story.halted && <span className="text-[var(--alert)]">RUN STOPPED</span>}
@@ -458,7 +477,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   ) : null;
   const nowPanel = bigRef.current && storyOn && story ? (
     <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5`}>
-      <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
+      <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY' : story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">agent</span>{story.agent ? chip(story.agent, KIND.agent) : <span className="text-[var(--text-dim)]">none (default JARVIS)</span>}<span style={{ color: working ? COLORS.live : COLORS.wait }}>{working ? '● WORKING' : story.waiting ? '● WAITING FOR YOU' : story.done ? '● DONE' : '● IDLE'}</span></div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">provider</span>{(nowU?.provider || (working && story.active < 4 ? story.provider : '')) ? chip(nowU?.provider || story.provider, provColor(nowU?.provider || (working && story.active < 4 ? story.provider : ''))) : <span className="text-[var(--text-dim)]">none at this stage</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">skills</span>{nowU?.skills.length ? nowU.skills.map((x) => chip(x, KIND.skill)) : <span className="text-[var(--text-dim)]">{story.source === 'live' ? 'none referenced by this agent' : 'none'}</span>}</div>

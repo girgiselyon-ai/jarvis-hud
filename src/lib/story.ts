@@ -3,7 +3,7 @@
 export type StageStatus = 'done' | 'active' | 'waiting' | 'todo' | 'skipped';
 export interface Uses { provider: string; skills: string[]; tools: string[]; plugins: string[] }
 export interface StageState { id: string; label: string; status: StageStatus; detail: string; uses: Uses }
-export interface Story { source: 'live' | 'mock'; scenario: string; goal: string; agent: string; provider: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean }
+export interface Story { source: 'live' | 'mock'; scenario: string; goal: string; agent: string; provider: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean; replay?: boolean }
 
 export const STAGES = ['PROMPT', 'CONTEXT', 'PLAN', 'BUILD', 'APPROVAL', 'PR'] as const;
 const noUse = (): Uses => ({ provider: '', skills: [], tools: [], plugins: [] });
@@ -93,4 +93,20 @@ export function mockFrames(sc: Scenario): Story[] {
   frames.push(mk(n - 1, 5, false, false));
   frames.push(mk(n, 5, false, true));
   return frames;
+}
+
+/** Replay of a real, finished (or running) run: one frame per recorded step, then the final state with the real pull-request outcome. */
+export function replayFrames(run: RunLite, prs: PrLite[] = []): Story[] {
+  const steps = run.steps ?? [];
+  const out: Story[] = [];
+  for (let k = 1; k < steps.length; k++) out.push({ ...storyFromRun({ ...run, status: 'running', steps: steps.slice(0, k) }, []), replay: true });
+  const fin = storyFromRun(run, prs);
+  const mine = prs.filter((p) => p.createdAt && run.createdAt && new Date(p.createdAt).getTime() >= new Date(run.createdAt).getTime());
+  if (run.status === 'done' && mine.length) {
+    out.push({ ...storyFromRun(run, [{ ...mine[0], status: 'pending_approval' }]), replay: true });
+    out.push({ ...storyFromRun(run, [{ ...mine[0], status: 'pending_approval' }]), replay: true });
+  }
+  out.push({ ...fin, replay: true });
+  if (!out.length) out.push({ ...fin, replay: true });
+  return out;
 }

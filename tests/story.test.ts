@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENARIOS, mockFrames, pickRun, storyFromRun } from '../src/lib/story.ts';
+import { SCENARIOS, mockFrames, pickRun, replayFrames, storyFromRun } from '../src/lib/story.ts';
 
 const t0 = '2026-11-30T10:00:00Z';
 test('live story follows the real run steps', () => {
@@ -39,4 +39,14 @@ test('pickRun ignores old runs and prefers a running one; mock frames hold at ap
     assert.equal(f[f.length - 1].done, true);
     assert.equal(f[f.length - 1].step, sc.maxSteps);
   }
+});
+test('replay builds one frame per recorded step from a real run, all marked replay', () => {
+  const run = { goal: 'g', status: 'done', maxSteps: 10, createdAt: t0, steps: [{ kind: 'search', text: 'q' }, { kind: 'write', text: 'a.ts' }, { kind: 'write', text: 'b.ts' }, { kind: 'finish' }] };
+  const f = replayFrames(run);
+  assert.equal(f.length, 4);
+  assert.ok(f.every((x) => x.replay && x.source === 'live'));
+  assert.equal(f[0].step, 1);
+  assert.equal(f[f.length - 1].done, true);
+  const g = replayFrames(run, [{ status: 'done', createdAt: '2026-11-30T11:00:00Z' }]);
+  assert.equal(g[g.length - 1].done, true);
 });
