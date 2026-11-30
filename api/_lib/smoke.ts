@@ -23,6 +23,13 @@ const chat = (url: string, key: string, model: string, content: unknown, name: s
   const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(11_000), body: JSON.stringify({ model, messages: [{ role: 'user', content }], max_tokens: 8, temperature: 0 }) });
   const j: any = await r.json().catch(() => ({}));
   const t = String(j?.choices?.[0]?.message?.content ?? '').trim();
+  if (r.status === 404 && name.startsWith('Gemini')) {
+    // Model names are not secrets: list what this key can use so the right default can be picked.
+    const m: any = await (await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', { headers: { 'x-goog-api-key': key }, signal: AbortSignal.timeout(6000) })).json().catch(() => ({}));
+    const names = (Array.isArray(m?.models) ? m.models : []).filter((x: any) => (x.supportedGenerationMethods ?? []).includes('generateContent')).map((x: any) => String(x.name).replace('models/', '')).filter((x: string) => /flash|pro/.test(x) && !/image|tts|live|audio|embedding|robotics|computer/.test(x));
+    return { ok: false, detail: `model "${model}" not found (404). This key can use: ${names.slice(0, 8).join(', ') || 'unknown'}` };
+  }
+  if (r.status === 402) return { ok: false, detail: `${name} says 402: this account needs billing, so it is not free to use` };
   return r.ok ? { ok: true, detail: `${name} answered (${model})` } : { ok: false, detail: `${name} said ${r.status}${r.status === 429 ? ' (free limit reached)' : ''}: ${String(j?.error?.message ?? t).slice(0, 80)}` };
 };
 
@@ -34,7 +41,7 @@ export async function smokeRun(db: any): Promise<Doc> {
   const need = (k: string | undefined, name: string, f: () => Promise<{ ok: boolean; detail: string }>) => async () => (k ? f() : { ok: false, skip: true, detail: `${name}: no key on the server yet` });
   const checks = await Promise.all([
     timed('mongo', 'Memory database', async () => { await db.command({ ping: 1 }); return { ok: true, detail: 'ping ok' }; }),
-    timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', 'llama-3.1-8b-instant', 'Reply with OK', 'Groq'))),
+    timed('groq', 'Brain: Groq', need(qk, 'Groq', chat('https://api.groq.com/openai/v1/chat/completions', qk ?? '', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'Reply with OK', 'Groq'))),
     timed('gemini', 'Brain: Gemini', need(gk, 'Gemini', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', 'Reply with OK', 'Gemini'))),
     timed('mistral', 'Brain: Mistral', need(mk, 'Mistral', chat('https://api.mistral.ai/v1/chat/completions', mk ?? '', process.env.MISTRAL_MODEL ?? 'mistral-small-latest', 'Reply with OK', 'Mistral'))),
     timed('vision', 'Eyes (vision, synthetic 1x1 image)', need(gk, 'Gemini vision', chat('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', gk ?? '', process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', [{ type: 'text', text: 'Reply with OK' }, { type: 'image_url', image_url: { url: `data:image/png;base64,${PIXEL}` } }], 'Gemini vision'))),

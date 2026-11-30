@@ -61,8 +61,9 @@ export async function limitsView(db: any): Promise<Doc> {
   const providers = Object.entries(FREE_TIER).map(([id, f]) => {
     const r = by[id];
     const s = summarize((r?.headers ?? {}) as Record<string, string>);
+    const bill = !!r && r.lastStatus === 402;
     const hot = !!r && (r.lastStatus === 429 || (s.reqLeft !== null && s.reqLeft <= 0) || (s.tokLeft !== null && s.tokLeft <= 0));
-    return { id, ...f, today: r?.n ?? 0, errors429: r?.n429 ?? 0, otherErrors: r?.nErr ?? 0, lastAt: r?.lastAt ?? null, lastStatus: r?.lastStatus ?? null, ...s, state: !r ? 'unused today' : hot ? 'LIMITED' : 'ok', seenHeaders: !!r?.headers && Object.keys(r.headers).length > 0 };
+    return { id, ...f, today: r?.n ?? 0, errors429: r?.n429 ?? 0, otherErrors: r?.nErr ?? 0, lastAt: r?.lastAt ?? null, lastStatus: r?.lastStatus ?? null, ...s, state: !r ? 'unused today' : bill ? 'NEEDS BILLING' : hot ? 'LIMITED' : 'ok', seenHeaders: !!r?.headers && Object.keys(r.headers).length > 0 };
   });
   const sw: Doc[] = await db.collection('net_audit').find({ type: { $in: ['brain_fallback', 'ladder_skip'] } }).sort({ at: -1 }).limit(12).toArray();
   return { day, providers, switches: sw.map((x) => ({ at: x.at, from: x.target, why: x.detail })) };
