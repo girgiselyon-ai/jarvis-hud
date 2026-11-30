@@ -216,7 +216,7 @@ function Shell() {
               { id: 'runs', label: 'RUNS', hint: 'Start an agent run and read its steps and result.', node: <RunsPanel /> },
               { id: 'tools', label: 'TOOLS', hint: 'MCP servers JARVIS may call. Write tools need your approval.', node: <McpPanel /> },
               { id: 'pr', label: 'PULL REQUESTS', hint: 'Proposals to change a repo. You approve the exact hash.', node: <PullRequestPanel /> },
-              { id: 'files', label: 'AGENT FILES', hint: 'Files the agents keep between runs.', node: <AgentFilesPanel /> },
+              { id: 'files', label: 'AGENT FILES', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
               { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
             ]} />
           </TabFrame>

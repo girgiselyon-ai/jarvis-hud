@@ -1,0 +1,10 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {filterRegistry,guidedAgent,serializeAgent,EMPTY_AGENT} from '../src/lib/creation.ts';
+import {parseAgentMd} from '../api/_lib/agents.ts';
+const items:any[]=[{id:'1',kind:'skill',name:'Web testing',description:'Read pages',status:'approved',license:'MIT'},{id:'2',kind:'skill',name:'Design',description:'Create UI',status:'draft',license:'Apache-2.0',needs:'runner'},{id:'3',kind:'agent',name:'Researcher',description:'Find sources',status:'disabled',provider:'groq'}];
+const f={query:'',status:'',provider:'',readiness:'',license:''};
+test('registry search and filters compose without modifying approval',()=>{assert.equal(filterRegistry(items,'skill',{...f,query:'WEB pages',status:'approved',license:'MIT'}).length,1);assert.equal(filterRegistry(items,'skill',{...f,readiness:'needs'})[0].id,'2');assert.equal(filterRegistry(items,'agent',{...f,provider:'groq',status:'disabled'}).length,1);assert.equal(filterRegistry(items,'skill',{...f,query:'missing'}).length,0);assert.equal(items[1].status,'draft');});
+test('guided form serializes server-compatible markdown and round-trips',()=>{const form={...EMPTY_AGENT,name:'Test agent',description:'A description',instructions:'Read carefully and cite sources.'};const md=serializeAgent(form);assert(parseAgentMd(md).ok);assert.deepEqual(guidedAgent(md),form);});
+test('multiline metadata cannot inject frontmatter',()=>{const p=parseAgentMd(serializeAgent({...EMPTY_AGENT,name:'Safe\nprovider: openai',instructions:'At least ten chars here.'}));assert(!p.ok||p.agent.provider==='gemini');});
+test('custom frontmatter remains advanced to avoid silent field loss',()=>{assert.equal(guidedAgent('---\nname: Test\ncustom: preserve me\n---\nInstructions'),null);});

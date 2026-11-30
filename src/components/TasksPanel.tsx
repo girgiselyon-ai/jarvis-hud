@@ -26,7 +26,7 @@ const post = async (body: Record<string, unknown>) => {
 };
 const LIVE = ['queued', 'running'];
 
-export function TasksPanel() {
+export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [goal, setGoal] = useState('');
   const [note, setNote] = useState<Record<string, string>>({});
@@ -55,6 +55,7 @@ export function TasksPanel() {
 
   // The open page drives the engine: one checkpointed step per call while a task is live.
   useEffect(() => {
+    if (!autoAdvance) return;
     const t = setInterval(async () => {
       if (busy.current) return;
       const live = tasks.find((x) => LIVE.includes(x.status));
@@ -68,7 +69,7 @@ export function TasksPanel() {
       }
     }, 1500);
     return () => clearInterval(t);
-  }, [tasks, load]);
+  }, [tasks, load, autoAdvance]);
 
   const create = async () => {
     if (!goal.trim()) return;

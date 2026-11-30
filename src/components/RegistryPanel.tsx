@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { filterRegistry } from '../lib/creation';
 import {
   draftItem,
   listRegistry,
@@ -20,6 +21,12 @@ const KINDS: { kind: RegistryKind; label: string }[] = [
 export function RegistryPanel() {
   useProjects();
   const [tab, setTab] = useState<RegistryKind>('skill');
+  const [query,setQuery]=useState('');
+  const [status,setStatus]=useState('');
+  const [filterProvider,setFilterProvider]=useState('');
+  const [readiness,setReadiness]=useState('');
+  const [license,setLicense]=useState('');
+  const clearFilters=()=>{setQuery('');setStatus('');setFilterProvider('');setReadiness('');setLicense('');};
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [provider, setProvider] = useState('');
@@ -34,7 +41,10 @@ export function RegistryPanel() {
       void fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'log_settings_save', scope: 'catalog', detail: `import ${a.catalogId} ${a.kind} approved ${a.license ?? ''}`.slice(0, 150) }) });
     }
   };
-  const items = listRegistry().filter((item) => item.kind === tab);
+  const allItems=listRegistry().filter(item=>item.kind===tab);
+  const items = filterRegistry(listRegistry(),tab,{query,status,provider:filterProvider,readiness,license});
+  const providers=[...new Set(allItems.map(x=>x.provider||'none'))].sort();
+  const licenses=[...new Set(allItems.map(x=>x.license||'not listed'))].sort();
   const withConnection = tab !== 'skill';
   const field =
     'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
@@ -50,7 +60,7 @@ export function RegistryPanel() {
             <button
               key={kind}
               type="button"
-              onClick={() => setTab(kind)}
+              onClick={() => {setTab(kind);setFilterProvider('');setLicense('');}}
               className={`px-2.5 py-1 rounded-lg border font-mono-tech text-[10px] tracking-widest ${
                 tab === kind
                   ? 'border-[rgba(var(--primary-rgb),0.6)] text-[var(--primary)] bg-[rgba(var(--primary-rgb),0.1)]'
@@ -68,9 +78,18 @@ export function RegistryPanel() {
         <span className="text-[var(--text-dim)]">Open-licensed skills, role prompts and tool entries with source and license on each card. Skills are plain instruction text and run only when you start them. Items marked NEEDS cannot run yet.</span>
         {imp && <span className="text-[var(--primary)]">{imp}</span>}
       </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2" aria-label="Registry search and filters">
+        <label className="flex flex-col gap-1 sm:col-span-2 font-mono-tech text-[11px] text-[var(--text-dim)]">SEARCH
+          <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, instructions, model or source" /></label>
+        <label className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">STATUS<select className={field} value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option value="draft">Draft</option><option value="approved">Approved</option><option value="disabled">Disabled</option></select></label>
+        <label className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">PROVIDER<select className={field} value={filterProvider} onChange={e=>setFilterProvider(e.target.value)}><option value="">All providers</option>{providers.map(p=><option key={p} value={p}>{p==='none'?'No provider listed':p}</option>)}</select></label>
+        <label className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">DEPENDENCY<select className={field} value={readiness} onChange={e=>setReadiness(e.target.value)}><option value="">All dependencies</option><option value="none">None listed</option><option value="needs">Needs setup</option></select></label>
+        <label className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">LICENSE<select className={field} value={license} onChange={e=>setLicense(e.target.value)}><option value="">All licenses</option>{licenses.map(l=><option key={l} value={l}>{l}</option>)}</select></label>
+      </div>
+      <div className="flex flex-wrap gap-3 items-center font-mono-tech text-[11px] text-[var(--text-dim)]"><span role="status">{items.length} of {allItems.length} {tab}s shown</span><button type="button" className="hud-btn px-3 py-1" onClick={clearFilters}>CLEAR FILTERS</button><span>Filters only change this view. They never approve or activate an item.</span></div>
       {items.length === 0 ? (
         <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">
-          Nothing here yet. JARVIS drafts {tab}s with you; each one stays DRAFT until you approve it.
+          {allItems.length ? 'No matches. Change the search or clear the filters.' : `Nothing here yet. Create a ${tab} draft below; it stays inactive until you approve it.`}
         </p>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">

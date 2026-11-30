@@ -35,7 +35,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   agents: {
     title: 'AGENTS & SKILLS',
     what: 'What JARVIS can run: agent runs, tool servers, pull requests and the registry.',
-    steps: ['RUNS: start an agent run and read its steps and result.', 'TOOLS: MCP servers JARVIS may call; write tools need your approval.', 'PULL REQUESTS: proposals to change a repo; you approve the exact hash.', 'AGENT FILES: files agents keep between runs.', 'REGISTRY: skills, agents and plugins. Drafts stay inactive until you approve.'],
+    steps: ['RUNS: start an agent run and read its steps and result.', 'TOOLS: MCP servers JARVIS may call; write tools need your approval.', 'PULL REQUESTS: proposals to change a repo; you approve the exact hash.', 'AGENT FILES: guided creation for agents, skills, plugins, runners and tasks.', 'REGISTRY: skills, agents and plugins. Drafts stay inactive until you approve.'],
   },
   providers: {
     title: 'PROVIDERS',
