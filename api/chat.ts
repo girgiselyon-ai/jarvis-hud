@@ -685,8 +685,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (notes.length) route.fallback = `${notes.join('; ')}; used ${c.label}`;
         break;
       }
+      let errBody = '';
+      if (r) { try { errBody = (await r.text()).replace(/\s+/g, ' ').slice(0, 120); } catch { /* body unreadable */ } }
       const why = `${c.label} call failed (${r ? r.status : 'network'})`;
-      await brainAudit(dbRef, 'brain_fallback', c.brain, why);
+      await brainAudit(dbRef, 'brain_fallback', c.brain, errBody ? `${why}: ${errBody}` : why);
       notes.push(why);
     }
     if (!response && notes.length) route.fallback = `${notes.join('; ')}; used Groq`;
@@ -718,7 +720,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         (route as any).provider = 'gemini';
         response = gr;
       } else {
-        await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})`);
+        let gErr = '';
+        if (gr) { try { gErr = (await gr.text()).replace(/\s+/g, ' ').slice(0, 120); } catch { /* body unreadable */ } }
+        await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})${gErr ? `: ${gErr}` : ''}`);
       }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
