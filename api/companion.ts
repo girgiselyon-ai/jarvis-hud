@@ -2,6 +2,7 @@ import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
+import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { backupToDrive } from './_lib/backup.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
@@ -52,6 +53,19 @@ export default async function handler(req: any, res: any): Promise<void> {
       const a = String(b.action ?? '');
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
+        return;
+      }
+      if (a.startsWith('core_')) {
+        let r: any;
+        if (a === 'core_list') r = { ok: true, ...(await coreList(db)) };
+        else if (a === 'core_add') r = await coreAdd(db, b);
+        else if (a === 'core_edit') r = await coreEdit(db, String(b.id ?? ''), b);
+        else if (a === 'core_share') r = await coreShare(db, String(b.id ?? ''), b.share === true);
+        else if (a === 'core_delete') r = b.confirm === true ? await coreDelete(db, String(b.id ?? '')) : { ok: false, error: 'delete needs confirm' };
+        else if (a === 'core_propose') r = await corePropose(db, b);
+        else if (a === 'core_decide') r = await coreDecide(db, String(b.id ?? ''), b.approve === true);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
         return;
       }
       if (a.startsWith('gh_')) {

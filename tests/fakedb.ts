@@ -14,6 +14,7 @@ class Col {
   }
   async findOne(q: Doc) { return this.rows.find((d) => match(d, q)) ?? null; }
   async insertOne(d: Doc) { this.rows.push({ ...d }); }
+  async countDocuments(q: Doc = {}) { return this.rows.filter((d) => match(d, q)).length; }
   async updateOne(q: Doc, u: Doc, o: Doc = {}) {
     const d = this.rows.find((x) => match(x, q));
     if (!d) {

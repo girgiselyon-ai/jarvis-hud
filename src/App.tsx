@@ -13,6 +13,7 @@ import { ProvidersCard } from './components/ProvidersCard';
 import { Header } from './components/Header';
 import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
+import { CoreMemoryPanel } from './components/CoreMemoryPanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -156,7 +157,12 @@ function Shell() {
         )}
         {tab === 'chat' && <ConversationsPanel />}
         {tab === 'projects' && <ProjectsPanel />}
-        {tab === 'memory' && <MemoryPanel />}
+        {tab === 'memory' && (
+          <div className="flex flex-col gap-4">
+            <CoreMemoryPanel />
+            <MemoryPanel />
+          </div>
+        )}
         {tab === 'tasks' && (
           <div className="flex flex-col gap-4">
             <TasksPanel />

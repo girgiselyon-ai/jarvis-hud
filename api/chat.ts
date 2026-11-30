@@ -1,4 +1,5 @@
 import { IDENTITY } from './_lib/identity.js';
+import { coreContext } from './_lib/core.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, ladderFor, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
@@ -317,6 +318,12 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: { server: { type: 'STRING' as const, description: 'Server id from the MCP panel.' }, tool: { type: 'STRING' as const, description: 'Allowed tool name.' }, args: { type: 'STRING' as const, description: 'JSON object text with the tool arguments, e.g. {"query":"react 19"}.' } }, required: ['server', 'tool'] },
   },
   {
+    name: 'core_propose',
+    description:
+      'PROPOSE a change to Elyon\'s core memory (personal things and general info that belong to no project). Nothing is saved: Elyon must approve each proposal. Kinds: add, edit, delete. Never include secrets or sensitive data unless he said so.',
+    parameters: { type: 'OBJECT' as const, properties: { kind: { type: 'STRING' as const, enum: ['add', 'edit', 'delete'], description: 'What to propose.' }, text: { type: 'STRING' as const, description: 'Entry text (add/edit), max 500 chars.' }, category: { type: 'STRING' as const, enum: ['personal', 'general'], description: 'personal = about Elyon and his life, general = general info.' }, targetId: { type: 'STRING' as const, description: 'Entry id for edit/delete.' }, importance: { type: 'NUMBER' as const, description: '1-5.' } }, required: ['kind'] },
+  },
+  {
     name: 'gh_propose',
     description:
       'PROPOSE a GitHub pull request to a repository on the allowed list. Nothing is sent: the user sees the full files and a hash and must approve that exact hash. JARVIS never merges. Workflows, .env and .git paths are refused. Never include secrets.',
@@ -558,9 +565,12 @@ export default async function handler(req: any, res: any): Promise<void> {
 
   let plan: BrainPlan = { kind: 'groq', brain: 'groq' };
   let dbRef: any = null;
+  let coreBlock = '';
+  const sysP = (project: any): string => systemPrompt(project) + coreBlock;
   try {
     dbRef = await getDb();
     plan = await planBrain(dbRef);
+    if (dbRef) coreBlock = await coreContext(dbRef);
   } catch {
     plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
   }
@@ -593,7 +603,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)],
+        messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)],
         tools: groqTools,
         tool_choice: 'auto',
         temperature: deep ? 0.5 : 0.6,
@@ -608,7 +618,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${p.secret}` },
       body: JSON.stringify({
         model: p.model,
-        messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)],
+        messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)],
         tools: groqTools,
         tool_choice: 'auto',
         temperature: 0.6,
@@ -618,7 +628,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     });
   const images = cleanImages(req.body?.images);
   const callVision = (): Promise<Response> => {
-    const msgs = withImages([{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], images);
+    const msgs = withImages([{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], images);
     const gk = process.env.GEMINI_API_KEY;
     return gk
       ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-2.5-flash', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }) })
@@ -682,7 +692,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
+        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
       }).catch(() => null);
       if (gr && gr.ok) {
         route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini free tier`;
@@ -698,7 +708,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const cr = await fetch('https://api.mistral.ai/v1/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.MISTRAL_API_KEY}` },
-        body: JSON.stringify({ model: cm, messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
+        body: JSON.stringify({ model: cm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
       }).catch(() => null);
       if (cr && cr.ok) {
         route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}other brains unavailable (${response.status}); used Mistral free tier`;
