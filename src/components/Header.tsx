@@ -32,7 +32,7 @@ export function Header() {
     <header className="relative z-10 hud-panel corner-brackets px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
       {logoutError&&<p role="alert" className="w-full font-mono-tech text-xs text-[var(--alert)]">{logoutError}</p>}
       <div className="flex items-center gap-3">
-        <div className="w-9 h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
+        <button type="button" aria-label="Go to Home" title="Home" onClick={() => { window.location.hash = 'home'; window.scrollTo({ top: 0 }); }} className="w-9 h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
           <svg
             className="w-6 h-6 text-[var(--primary)] animate-spin"
             style={{ animationDuration: '18s' }}
@@ -45,10 +45,10 @@ export function Header() {
             <circle cx="12" cy="12" r="4" />
             <path d="M12 1v3M12 20v3M1 12h3M20 12h3" />
           </svg>
-        </div>
+        </button>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 className="font-orbitron font-bold text-[13px] min-[400px]:text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
+            <h1 onClick={() => { window.location.hash = 'home'; }} className="cursor-pointer font-orbitron font-bold text-[13px] min-[400px]:text-base sm:text-lg tracking-widest text-[var(--primary)] glow-text">
               Jarvis OS V 3.6.9
             </h1>
             <span id="sysAlertBadge" className={`font-mono-tech text-[10px] sm:text-xs px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
