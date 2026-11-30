@@ -702,7 +702,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         /* ladder is optional */
       }
     }
-    for (const c of cands) {
+    for (const c of response ? [] : cands) {
       let r: Response | null = null;
       try {
         r = await callExternal(c);
