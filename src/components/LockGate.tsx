@@ -31,28 +31,35 @@ const CSS = `
 .jv-b { animation: jv-spin-r 14s linear infinite; }
 .jv-c { animation: jv-spin 8s linear infinite; }
 .jv-core { transform-origin: 100px 100px; animation: jv-pulse 2.4s ease-in-out infinite; }
-.jv-def .jv-a { animation-duration: 3s; } .jv-def .jv-b { animation-duration: 2s; } .jv-def .jv-c { animation-duration: 1s; } .jv-def .jv-core { animation-duration: .6s; }
-@media (prefers-reduced-motion: reduce) { .jv-a,.jv-b,.jv-c,.jv-core,.jv-shake,.jv-scanline,.jv-flash { animation: none !important; } }
+.jv-orbit { animation: jv-spin 12s linear infinite; }
+.jv-def .jv-orbit { animation-duration: 1.6s !important; } .jv-def .jv-core { animation-duration: .6s; }
+@media (prefers-reduced-motion: reduce) { .jv-orbit,.jv-core,.jv-shake,.jv-scanline,.jv-flash { animation: none !important; } }
 `;
 
 function Reactor({ red }: { red: boolean }) {
   const c = red ? '#ff2a45' : 'var(--primary)';
+  // Atom orbit: 7 elliptical rings around the same centre, each tilted differently and spinning at its own speed and direction, one electron per ring.
+  const rings = Array.from({ length: 7 }, (_, i) => ({ tilt: (i * 180) / 7, rx: 92 - (i % 3) * 6, ry: 20 + i * 5, dur: 9 + i * 3, dir: i % 2 ? -1 : 1 }));
   return (
-    <svg viewBox="0 0 200 200" className={`w-52 h-52 ${red ? 'jv-def' : ''}`} aria-hidden="true">
+    <svg viewBox="0 0 200 200" className={`w-56 h-56 ${red ? 'jv-def' : ''}`} aria-hidden="true">
       <defs>
         <radialGradient id="jvg" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#fff" stopOpacity=".95" />
-          <stop offset="35%" stopColor={c} stopOpacity=".9" />
+          <stop offset="40%" stopColor={c} stopOpacity=".9" />
           <stop offset="100%" stopColor={c} stopOpacity="0" />
         </radialGradient>
       </defs>
-      <g className="jv-ring jv-a"><circle cx="100" cy="100" r="92" fill="none" stroke={c} strokeWidth="1.5" strokeDasharray="3 7" opacity=".7" /><path d="M100 4 v10 M100 186 v10 M4 100 h10 M186 100 h10" stroke={c} strokeWidth="3" /></g>
-      <g className="jv-ring jv-b"><circle cx="100" cy="100" r="76" fill="none" stroke={c} strokeWidth="5" strokeDasharray="60 22 18 22" opacity=".85" /></g>
-      <g className="jv-ring jv-c"><circle cx="100" cy="100" r="58" fill="none" stroke={c} strokeWidth="2" strokeDasharray="30 14" opacity=".9" /></g>
-      <circle cx="100" cy="100" r="44" fill="none" stroke={c} strokeWidth="1" opacity=".5" />
-      <g className="jv-ring">{[0, 60, 120, 180, 240, 300].map((a) => <path key={a} d="M100 62 L112 82 L88 82 Z" fill={c} opacity=".35" transform={`rotate(${a} 100 100)`} />)}</g>
-      <circle className="jv-core" cx="100" cy="100" r="30" fill="url(#jvg)" />
-      <circle cx="100" cy="100" r="9" fill="#fff" opacity=".9" />
+      {rings.map((r, i) => (
+        <g key={i} transform={`rotate(${r.tilt} 100 100)`}>
+          <g className="jv-ring jv-orbit" style={{ animationDuration: `${r.dur}s`, animationDirection: r.dir > 0 ? 'normal' : 'reverse' }}>
+            <ellipse cx="100" cy="100" rx={r.rx} ry={r.ry} fill="none" stroke={c} strokeWidth="1.3" opacity=".75" />
+            <circle cx={100 + r.rx} cy="100" r="3.2" fill="#fff" />
+            <circle cx={100 + r.rx} cy="100" r="6" fill={c} opacity=".35" />
+          </g>
+        </g>
+      ))}
+      <circle className="jv-core" cx="100" cy="100" r="16" fill="url(#jvg)" />
+      <circle cx="100" cy="100" r="5" fill="#fff" />
     </svg>
   );
 }
