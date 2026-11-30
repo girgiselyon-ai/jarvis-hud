@@ -118,11 +118,11 @@ export function HomeChat() {
         }}
         className="flex items-center gap-2"
       >
-        <div className="flex items-center flex-1 bg-black/50 border border-[rgba(var(--primary-rgb),0.35)] focus-within:border-[var(--primary)] rounded-lg px-3 py-1.5">
+        <div className="flex items-center flex-1 min-w-0 bg-black/50 border border-[rgba(var(--primary-rgb),0.35)] focus-within:border-[var(--primary)] rounded-lg px-3 py-1.5">
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
           <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
         </div>
-        <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
+        <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
         <button type="button" id="homeMic" aria-pressed={micOn} onClick={() => void toggleMicrophone()} title="Tap to talk. Tap again to send what you said. The browser asks for microphone permission the first time." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${micOn ? 'active' : ''}`}>{micOn ? 'MIC: STOP' : 'MIC'}</button>
         <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
       </form>
