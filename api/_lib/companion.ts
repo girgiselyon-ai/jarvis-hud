@@ -159,6 +159,7 @@ export async function authDevice(db: any, token: string): Promise<Doc | null> {
 }
 
 export async function queueCommand(db: any, deviceId: string, type: unknown, args: unknown, source: 'user' | 'model' = 'user'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  if (source === 'model' && String(type) === 'file_delete') return { ok: false, error: 'BLOCKED by risk level: deleting by the model is forbidden. Elyon can do it by hand in the HUD.' };
   const dev: Doc | null = await db.collection('dev_devices').findOne({ _id: deviceId });
   if (!dev || dev.revoked) return { ok: false, error: 'unknown or revoked device' };
   const v = validateCommand(type, args);

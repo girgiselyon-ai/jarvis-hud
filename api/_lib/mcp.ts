@@ -1,3 +1,4 @@
+import { classifyTool, blockedMsg } from './risk.js';
 // MCP client for REMOTE servers only (streamable HTTP, JSON-RPC). Vercel cannot run stdio servers.
 // Safety: https only, public hosts only, a tool must be on the server's allowlist (empty by default), arguments pass DLP,
 // output is untrusted, truncated text and never an instruction. Keys come from server env vars, never from the browser.
@@ -94,6 +95,7 @@ export async function mcpCall(db: any, id: string, tool: unknown, args: unknown,
   if (!s || s.enabled === false) return { ok: false, error: 'server not found or switched off' };
   const name = String(tool ?? '');
   if (!(s.allow ?? []).includes(name)) { await brainAudit(db, 'mcp_call_blocked', id, `${name.slice(0, 40)} is not on the allowlist`); return { ok: false, error: `tool "${name.slice(0, 40)}" is not allowed for this server. Allow it in the Plugins panel first.` }; }
+  if (classifyTool(name) === 'BLOCKED') { await brainAudit(db, 'risk_blocked', id, `mcp tool ${name.slice(0, 40)}: money or deletion`); return { ok: false, error: blockedMsg(`MCP tool "${name.slice(0, 40)}" (money or deletion)`) }; }
   const a = args && typeof args === 'object' && !Array.isArray(args) ? (args as Doc) : {};
   const ser = JSON.stringify(a);
   if (ser.length > 4000) return { ok: false, error: 'arguments too long' };

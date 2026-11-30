@@ -16,6 +16,7 @@ import { MemoryPanel } from './components/MemoryPanel';
 import { CoreMemoryPanel } from './components/CoreMemoryPanel';
 import { KnowledgePanel } from './components/KnowledgePanel';
 import { WikiPanel } from './components/WikiPanel';
+import { HealthPanel } from './components/HealthPanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -185,6 +186,7 @@ function Shell() {
         )}
         {tab === 'providers' && (
           <>
+            <HealthPanel />
             <NetworkPanel />
             <LadderPanel />
           </>

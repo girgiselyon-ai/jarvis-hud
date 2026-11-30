@@ -1,5 +1,6 @@
+import { blockedMsg } from './risk.js';
 import crypto from 'node:crypto';
-import { masterKey } from './brain.js';
+import { masterKey, brainAudit } from './brain.js';
 import { dlp } from './gateway.js';
 import { canon } from './companion.js';
 
@@ -320,6 +321,7 @@ async function nameTaken(c: { token: string }, parentId: string, name: string): 
 }
 
 export async function queueDriveAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string; auto?: boolean; result?: string } | { ok: false; error: string }> {
+  if (source === 'model' && String(type) === 'trash') { await brainAudit(db, 'risk_blocked', 'drive', 'model tried to trash a Drive file'); return { ok: false, error: blockedMsg('Drive delete') }; }
   const raw = { ...((args && typeof args === 'object' ? args : {}) as Doc) };
   if (typeof raw.parentPath === 'string' && raw.parentPath.trim()) {
     const c0 = await ctx(db);

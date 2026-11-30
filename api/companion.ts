@@ -7,6 +7,9 @@ import { driveReadText } from './_lib/drive.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
+import { limitsView } from './_lib/limits.js';
+import { smokeRun, smokeLast } from './_lib/smoke.js';
+import { RISK_TABLE } from './_lib/risk.js';
 import { backupToDrive } from './_lib/backup.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
@@ -59,6 +62,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json(await createPairCode(db));
         return;
       }
+      if (a === 'limits_get') { res.status(200).json({ ok: true, ...(await limitsView(db)), smoke: await smokeLast(db) }); return; }
+      if (a === 'risk_get') { res.status(200).json({ ok: true, table: RISK_TABLE }); return; }
+      if (a === 'smoke_run') { const r = await smokeRun(db); res.status(r.ok ? 200 : 429).json(r); return; }
       if (a.startsWith('wiki_')) {
         let r: any;
         if (a === 'wiki_list') r = { ok: true, ...(await wikiList(db)) };

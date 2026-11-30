@@ -1,6 +1,22 @@
 import { MongoClient, type Db } from 'mongodb';
 
+import { providerOf, limitHeaders, observe } from './limits.js';
+
 let client: MongoClient | null = null;
+
+// Observe provider responses (status and rate-limit headers only) for the limits panel. Never touches request data or keys.
+const realFetch = globalThis.fetch;
+if (!(globalThis as any).__jarvisLimits) {
+  (globalThis as any).__jarvisLimits = true;
+  globalThis.fetch = (async (input: any, init?: any) => {
+    const res = await realFetch(input, init);
+    try {
+      const p = providerOf(typeof input === 'string' ? input : String(input?.url ?? input));
+      if (p && client) await Promise.race([observe(client.db('jarvis'), p, res.status, limitHeaders(res.headers)), new Promise((r) => setTimeout(r, 1500))]);
+    } catch { /* tracking must never break a call */ }
+    return res;
+  }) as typeof fetch;
+}
 
 export async function getDb(): Promise<Db | null> {
   const raw = process.env.MONGODB_URI ?? '';
