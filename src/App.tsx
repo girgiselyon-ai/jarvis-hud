@@ -14,6 +14,7 @@ import { Header } from './components/Header';
 import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
 import { CoreMemoryPanel } from './components/CoreMemoryPanel';
+import { KnowledgePanel } from './components/KnowledgePanel';
 import { LadderPanel } from './components/LadderPanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -160,6 +161,7 @@ function Shell() {
         {tab === 'memory' && (
           <div className="flex flex-col gap-4">
             <CoreMemoryPanel />
+            <KnowledgePanel />
             <MemoryPanel />
           </div>
         )}

@@ -467,3 +467,53 @@ export async function attachForModel(db: any, name: unknown, text: unknown): Pro
 export async function attachStored(db: any, name: unknown, where: string, size: unknown): Promise<void> {
   await audit(db, 'chat_attach_stored', cleanName(name), `${where}, ${Number(size) || 0} B`);
 }
+
+/** Knowledge and wiki storage. Create-only: a folder or text file is added inside JARVIS, nothing is ever overwritten, moved or deleted here.
+ *  It follows the same Settings toggle as other automatic creates, and every write is audited. */
+async function autoOk(db: any): Promise<{ ok: true; c: { token: string; root: string } } | { ok: false; error: string }> {
+  const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
+  if (!conn) return { ok: false, error: 'Drive is not connected (Settings > Drive)' };
+  if (!conn.autoCreate) return { ok: false, error: 'switch on "new files and folders inside JARVIS" in Settings > Drive first' };
+  const c = await ctx(db);
+  return c ? { ok: true, c } : { ok: false, error: 'Drive is not connected' };
+}
+
+export async function driveEnsureFolder(db: any, path: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const a = await autoOk(db);
+  if (!a.ok) return a;
+  let cur = a.c.root;
+  for (const part of path.split('/').filter(Boolean)) {
+    const nm = part.replace(/[^\w .()-]/g, '').slice(0, 60) || 'x';
+    const q = new URLSearchParams({ q: `'${cur}' in parents and trashed=false and mimeType='${FOLDER}' and name='${nm}'`, fields: 'files(id)', pageSize: '1' });
+    const j: any = await (await fetch(`${API}?${q}`, { headers: hdr(a.c.token) })).json().catch(() => ({}));
+    if (j.files?.[0]?.id) { cur = j.files[0].id; continue; }
+    const r: any = await (await fetch(API, { method: 'POST', headers: { ...hdr(a.c.token), 'content-type': 'application/json' }, body: JSON.stringify({ name: nm, mimeType: FOLDER, parents: [cur] }) })).json().catch(() => ({}));
+    if (!r.id) return { ok: false, error: 'Drive refused to create the folder' };
+    cur = r.id;
+    await audit(db, 'drive_auto_mkdir', nm, 'knowledge/wiki folder');
+  }
+  return { ok: true, id: cur };
+}
+
+export async function driveCreateText(db: any, parentId: string, name: string, content: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const a = await autoOk(db);
+  if (!a.ok) return a;
+  if (!(await inTree(a.c.token, a.c.root, parentId))) return { ok: false, error: 'folder is outside the JARVIS folder' };
+  const nm = cleanName(name);
+  const b = '----jv' + crypto.randomBytes(8).toString('hex');
+  const body = `--${b}\r\ncontent-type: application/json\r\n\r\n${JSON.stringify({ name: nm, parents: [parentId], mimeType: 'text/plain' })}\r\n--${b}\r\ncontent-type: text/plain; charset=UTF-8\r\n\r\n${content}\r\n--${b}--`;
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { ...hdr(a.c.token), 'content-type': `multipart/related; boundary=${b}` }, body });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) return { ok: false, error: `Drive said ${r.status}` };
+  await audit(db, 'drive_auto_create', nm, `${content.length} chars`);
+  return { ok: true, id: j.id };
+}
+
+export async function driveReadText(db: any, fileId: string, max = 60_000): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected' };
+  if (!(await inTree(c.token, c.root, fileId))) return { ok: false, error: 'file is outside the JARVIS folder' };
+  const r = await fetch(`${API}/${encodeURIComponent(fileId)}?alt=media`, { headers: hdr(c.token) });
+  if (!r.ok) return { ok: false, error: `Drive said ${r.status}` };
+  return { ok: true, text: (await r.text()).slice(0, max) };
+}

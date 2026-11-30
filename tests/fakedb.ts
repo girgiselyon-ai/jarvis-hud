@@ -32,6 +32,7 @@ class Col {
     return { value: d };
   }
   async deleteOne(q: Doc) { this.rows = this.rows.filter((d) => !match(d, q)); }
+  async deleteMany(q: Doc = {}) { this.rows = this.rows.filter((d) => !match(d, q)); }
 }
 export function fakeDb() {
   const cols: Record<string, Col> = {};
