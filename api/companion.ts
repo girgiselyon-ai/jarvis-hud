@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { wikiList, wikiSave, wikiPropose, wikiDecide, wikiApproveDraft, wikiDelete, wikiSearch } from './_lib/wiki.js';
+import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
@@ -78,6 +79,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'know_edit') r = await knowEdit(db, String(b.id ?? ''), b);
         else if (a === 'know_delete') r = b.confirm === true ? await knowDelete(db, String(b.id ?? '')) : { ok: false, error: 'delete needs confirm' };
         else if (a === 'know_search') r = await knowSearch(db, String(b.query ?? ''), b.docId ? String(b.docId) : undefined);
+        else if (a === 'know_ocr') r = await knowOcr(db, b);
         else if (a === 'know_from_drive') { const x = await driveReadText(db, String(b.fileId ?? ''), 1_500_000); r = x.ok ? { ok: true, text: x.text, truncated: x.text.length >= 1_500_000 } : x; }
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
