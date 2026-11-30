@@ -3,9 +3,10 @@ import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { renderArcCore } from '../lib/renderers';
+import { listRegistry } from '../lib/projects';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft';
-interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity'; tone: Tone; r: number; speed: number; phase: number; raw: any }
+interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
 const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8' };
@@ -111,7 +112,33 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           id: 'task:' + x.id, name: String(x.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 14), kind: 'task' as const, raw: x,
           tone: LIVE.includes(x.status) ? 'live' : 'draft', r: 1.0, speed: 0.00007, phase: (i / Math.max(1, tl.length + 5)) * Math.PI * 2 + 0.2,
         })) : [];
-        nodes.current = [...provs, ...ags, ...tks, ...actNodes.current];
+        let sys: Node[] = [];
+        if (bigRef.current) {
+          const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
+          const [ws, ds, da, dv, rn] = await Promise.all([
+            J('/api/companion?webstatus=1'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'), J('/api/companion'),
+            J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }),
+          ]);
+          const reg = listRegistry();
+          const skills = reg.filter((x) => x.kind === 'skill'), plugins = reg.filter((x) => x.kind === 'plugin');
+          const runs: any[] = rn?.runs ?? [];
+          const devs: any[] = (dv?.devices ?? []).filter((d: any) => !d.revoked);
+          const pendDrive = (Array.isArray(da) ? da : da?.actions ?? []).filter((x: any) => x.status === 'pending_approval').length;
+          const pendDev = (dv?.commands ?? []).filter((x: any) => x.status === 'pending_approval' || x.status === 'pending').length;
+          const mk = (id: string, name: string, tone: Tone, raw: any): Omit<Node, 'phase' | 'r' | 'speed'> => ({ id: 'sys:' + id, name, kind: 'system', tone, raw });
+          const items = [
+            mk('drive', 'Drive', ds?.connected ? 'live' : 'mock', { title: 'GOOGLE DRIVE', rows: [['status', ds?.connected ? `LIVE . ${ds.email}` : 'MOCK, not connected'], ['scope', 'only the JARVIS folder (drive.file)'], ['auto-create', ds?.autoCreate ? 'ON (create only, never overwrite)' : 'OFF, every write asks'], ['waiting', `${pendDrive} Drive action(s) need your approval`]] }),
+            mk('skills', `Skills ${skills.length}`, skills.length ? 'live' : 'off', { title: 'SKILLS LIBRARY', rows: [['total', `${skills.length} (${skills.filter((x) => x.status === 'approved').length} approved, ${skills.filter((x) => x.needs).length} need something)`], ['run', 'only when you start them']] }),
+            mk('plugins', `MCP ${plugins.length}`, plugins.length ? 'draft' : 'off', { title: 'PLUGINS / MCP', rows: [['entries', `${plugins.length} registered`], ['can run', `${plugins.filter((x) => !x.needs).length}`], ['status', 'MCP client not built yet, entries are listed only']] }),
+            mk('web', 'Web', ws?.enabled === false ? 'off' : ws?.mode === 'live' ? 'live' : 'mock', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily free tier' : 'MOCK, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
+            mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
+            mk('device', 'Device', devs.length ? 'live' : 'off', { title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
+            mk('approvals', `Waiting ${pendDrive + pendDev}`, pendDrive + pendDev ? 'live' : 'draft', { title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['note', 'approve or reject them in FILES / COMPANION']] }),
+            mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { title: 'BRAIN AND FALLBACK', rows: [['main', 'Groq (shared free tier, daily token cap)'], ['fallback', 'ladder in PROVIDERS; runner tries other Groq models'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
+          ];
+          sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));
+        }
+        nodes.current = [...provs, ...ags, ...tks, ...sys, ...actNodes.current];
         setList(nodes.current);
         setTasks(t.tasks ?? []);
         setStatus(`${provs.length} providers . ${ags.length} agents`);
@@ -181,7 +208,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       cm.fy += (ty - (cm.fy || cy)) * (fullRef.current ? 0.07 : 0.12) + (cm.fy ? 0 : cy - cm.fy);
       const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z, y: cy + (y - cm.fy) * cm.z });
       g.lineWidth = 1;
-      for (const k of (bigRef.current ? [0.46, 0.72, 1.0] : [0.52, 0.84])) {
+      for (const k of (bigRef.current ? [0.46, 0.72, 1.0, 1.24] : [0.52, 0.84])) {
         g.strokeStyle = isFull ? `rgba(${tc},0.22)` : 'rgba(167,139,250,0.16)';
         const o = P(cx, cy);
         if (isFull) g.setLineDash([2, 7]);
@@ -224,6 +251,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         if (n.kind === 'provider') g.arc(s.x, s.y, 5 * k, 0, Math.PI * 2);
         else if (n.kind === 'task') g.rect(s.x - 5 * k, s.y - 4 * k, 10 * k, 8 * k);
         else if (n.kind === 'activity') g.arc(s.x, s.y, 3 * k, 0, Math.PI * 2);
+        else if (n.kind === 'system') g.roundRect(s.x - 6 * k, s.y - 6 * k, 12 * k, 12 * k, 3 * k);
         else { g.moveTo(s.x, s.y - 6 * k); g.lineTo(s.x + 6 * k, s.y); g.lineTo(s.x, s.y + 6 * k); g.lineTo(s.x - 6 * k, s.y); g.closePath(); }
         g.fill();
         g.shadowBlur = 0;
@@ -269,6 +297,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     rows.push(['status', a.status === 'approved' ? 'APPROVED' : 'DRAFT (not approved, cannot run)'], ['type', 'Markdown agent']);
     if (a.description) rows.push(['about', String(a.description).slice(0, 140)]);
   }
+  if (node?.kind === 'system') {
+    title = String(node.raw.title); tone = node.tone;
+    rows.push(...(node.raw.rows as Array<[string, string]>));
+  }
   if (node?.kind === 'task') {
     const x = node.raw;
     title = 'TASK'; tone = node.tone;
@@ -303,7 +335,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         </div>
       ) : (
         <div className={`${full ? 'glass-card ' : ''}font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3`}>
-          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▭ task</span><span>· activity</span></>}
+          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▢ system</span><span>▭ task</span><span>· activity</span></>}
         </div>
       );
   if (full) {
