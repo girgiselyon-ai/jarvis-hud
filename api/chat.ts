@@ -735,7 +735,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...withGeminiThoughts(toMessages(contents))], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
       }).catch(() => null);
       if (gr && gr.ok) {
-        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini free tier`;
+        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini`;
         route.model = `gemini/${gm}`;
         (route as any).provider = 'gemini';
         response = gr;

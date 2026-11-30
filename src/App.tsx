@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { setHudState, useHud } from './lib/store';
 import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
 import { ConfirmBanner } from './components/ConfirmBanner';
@@ -62,6 +63,23 @@ const readTab = (): TabId => {
 
 // Two views, switched by buttons next to Story Mode (src/lib/view.ts): full screen (default), centered. EXPAND is the browser-fullscreen button.
 
+function BrainNotice() {
+  const notice = useHud().brainNotice;
+  if (!notice) return null;
+  return (
+    <div className="relative z-10 hud-panel px-3 py-1.5 flex items-center gap-3" role="status">
+      <span className="font-mono-tech text-[11px] tracking-widest text-[var(--alert)] flex-1">{notice}</span>
+      <button
+        type="button"
+        className="hud-btn px-2.5 py-0.5 font-mono-tech text-[10px] tracking-widest"
+        onClick={() => setHudState({ brainNotice: '' })}
+      >
+        DISMISS
+      </button>
+    </div>
+  );
+}
+
 function Shell() {
   const view = useView();
   const FULL = view === 'full';
@@ -94,6 +112,7 @@ function Shell() {
       <Background />
       <Header />
       <CommandConsole />
+      <BrainNotice />
       <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Sections">
         {TABS.map((t) => (
           <button

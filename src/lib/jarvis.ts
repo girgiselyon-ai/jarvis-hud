@@ -199,6 +199,82 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void):
   return final ?? { text: soFar.trim(), functionCalls: [] };
 }
 
+interface LocalBrain { id: string; name: string; baseUrl: string; model: string }
+let localBrainCache: { at: number; brain: LocalBrain | null } = { at: 0, brain: null };
+
+/** The selected brain when it is a local (Ollama / LM Studio / LAN) provider the cloud cannot reach. */
+async function selectedLocalBrain(): Promise<LocalBrain | null> {
+  if (Date.now() - localBrainCache.at < 30_000) return localBrainCache.brain;
+  let brain: LocalBrain | null = null;
+  try {
+    const r = await fetch('/api/network', { headers: authHeaders() });
+    if (r.ok) {
+      const j = await r.json();
+      const p = (j.providers ?? []).find((x: { id: string; local?: boolean }) => x.id === j.brain && x.local === true);
+      const netOff = j.global?.networkEnabled === false || j.global?.killSwitch?.active === true;
+      if (p && !netOff && p.policy?.enabled && p.policy?.mode !== 'mock') {
+        brain = { id: p.id, name: p.name, baseUrl: String(p.baseUrl).replace(/\/+$/, ''), model: String(p.policy?.allowedModels?.[0] ?? p.model) };
+      }
+    }
+  } catch {
+    /* overview unavailable: behave as no local brain */
+  }
+  localBrainCache = { at: Date.now(), brain };
+  return brain;
+}
+
+/** Flatten Gemini-shaped turns into plain chat messages for a local OpenAI-compatible server (no tools). */
+function toLocalMessages(contents: unknown[]): Array<{ role: string; content: string }> {
+  const msgs: Array<{ role: string; content: string }> = [];
+  for (const item of contents) {
+    const it = item as { role?: string; parts?: Array<{ text?: string; functionCall?: { name?: string }; functionResponse?: { response?: unknown } }> };
+    const parts = Array.isArray(it?.parts) ? it.parts : [];
+    const text = parts.map((p) => (typeof p?.text === 'string' ? p.text : '')).filter(Boolean).join('\n').trim();
+    const calls = parts.filter((p) => p?.functionCall);
+    const responses = parts.filter((p) => p?.functionResponse);
+    if (calls.length > 0) {
+      msgs.push({ role: 'assistant', content: text || `Called tool ${calls.map((c) => c.functionCall?.name ?? '?').join(', ')}` });
+      continue;
+    }
+    if (responses.length > 0) {
+      msgs.push({ role: 'user', content: `Tool result: ${responses.map((r) => JSON.stringify(r.functionResponse?.response ?? {})).join('\n').slice(0, 2000)}` });
+      continue;
+    }
+    if (text) msgs.push({ role: it.role === 'model' ? 'assistant' : 'user', content: text });
+  }
+  return msgs;
+}
+
+async function callLocalBrain(lb: LocalBrain, contents: unknown[]): Promise<string> {
+  const messages = [
+    { role: 'system', content: 'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir.' },
+    ...toLocalMessages(contents),
+  ];
+  const r = await fetch(`${lb.baseUrl}/chat/completions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ model: lb.model, messages, temperature: 0.6, max_tokens: 1500, stream: false }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!r.ok) throw new Error(`local brain answered HTTP ${r.status}`);
+  const j = await r.json();
+  const text = String(j?.choices?.[0]?.message?.content ?? '').trim();
+  if (!text) throw new Error('local brain returned no text');
+  return text;
+}
+
+async function auditLocal(detail: string): Promise<void> {
+  try {
+    await fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'log_settings_save', scope: 'local_brain', detail: detail.slice(0, 140) }) });
+  } catch {
+    /* audit is best effort */
+  }
+}
+
+function setBrainNotice(text: string): void {
+  setHudState({ brainNotice: text });
+}
+
 async function runTextCommand(raw: string): Promise<void> {
   if (!serverConfigured) {
     const status = await fetchServerStatus();
@@ -220,6 +296,28 @@ async function runTextCommand(raw: string): Promise<void> {
       if (!liveId) liveId = logTerminal(line, 'jarvis');
       else patchTerminal(liveId, line);
     };
+    const lb = await selectedLocalBrain();
+    if (lb) {
+      addStep('Local brain', `${lb.name} @ ${lb.baseUrl} (browser-direct, no cloud)`, 'done');
+      try {
+        const localText = await callLocalBrain(lb, [...past, { role: 'user', parts: [{ text: raw }] }]);
+        const routeLabel = `SET > STANDARD (${lb.id}/${lb.model}): local provider, browser-direct; tools need a cloud brain`;
+        appendMessage('jarvis', localText, routeLabel);
+        logTerminal(`ROUTE // ${routeLabel}`, 'info');
+        logTerminal(`J.A.R.V.I.S.: "${localText}"`, 'jarvis');
+        addStep('Reply composed', `${localText.length} chars`, 'done');
+        setBrainNotice('');
+        speakText(localText);
+        void auditLocal(`reply via ${lb.name}`);
+        return;
+      } catch (err) {
+        const why = errorMessage(err);
+        logTerminal(`LOCAL BRAIN ${lb.name.toUpperCase()} UNREACHABLE (${why}) - FALLING BACK TO THE CLOUD CHAIN.`, 'warn');
+        addStep('Local brain unreachable', why, 'warn');
+        setBrainNotice(`LOCAL BRAIN ${lb.name} UNREACHABLE - USING THE CLOUD CHAIN`);
+        void auditLocal(`unreachable: ${why}`);
+      }
+    }
     const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live);
     let text = first.text;
     let route = first.route;
@@ -255,6 +353,8 @@ async function runTextCommand(raw: string): Promise<void> {
       const routeLabel = route?.mock ? `MOCK > ${route.model}: ${route.reason}` : route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
       appendMessage('jarvis', text, routeLabel);
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
+      if (route?.fallback) setBrainNotice(`BRAIN SWITCHED: ${route.fallback}`);
+      else if (route && !route.mock) setBrainNotice('');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       addStep('Reply composed', `${text.length} chars`, 'done');

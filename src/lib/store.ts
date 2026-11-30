@@ -49,6 +49,7 @@ export interface HudState {
   dbReadout: string;
   scanToken: number;
   nodeLocation: string;
+  brainNotice: string;
 }
 
 const initialSubsystems: Subsystem[] = [
@@ -63,6 +64,7 @@ const initialState: HudState = {
   theme: 'astral',
   alertLevel: 'nominal',
   alertReason: '',
+  brainNotice: '',
   subsystems: initialSubsystems,
   terminal: [],
   fps: 60,

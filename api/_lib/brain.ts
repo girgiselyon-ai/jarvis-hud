@@ -69,11 +69,33 @@ export function badRegistryUrl(raw: string): string | null {
   return null;
 }
 
-type Def = { url: string; model: string; label: string };
+type Def = { url: string; model: string; label: string; local?: boolean };
 async function defOf(db: any, id: string): Promise<Def | null> {
   if (EXTERNAL[id]) return EXTERNAL[id];
   const r: Doc | null = await db.collection('net_registry').findOne({ _id: id });
-  return r ? { url: String(r.baseUrl).replace(/\/+$/, '') + '/chat/completions', model: String(r.model), label: String(r.name) } : null;
+  return r ? { url: String(r.baseUrl).replace(/\/+$/, '') + '/chat/completions', model: String(r.model), label: String(r.name), local: r.local === true } : null;
+}
+
+/** Hostnames that mean "on the user's own machine or LAN" (Ollama, LM Studio, ...). */
+export function isLocalHostName(host: string): boolean {
+  const h = host.replace(/^\[|\]$/g, '').toLowerCase();
+  if (h === 'localhost' || h === '127.0.0.1' || h === '::1' || h.endsWith('.local') || h.endsWith('.internal')) return true;
+  if (/^10\.\d+\.\d+\.\d+$/.test(h) || /^192\.168\.\d+\.\d+$/.test(h) || /^172\.(1[6-9]|2\d|3[01])\.\d+\.\d+$/.test(h)) return true;
+  return false;
+}
+
+/** Validation for a LOCAL provider URL: http or https, any port, no credentials, no query. */
+export function localUrlError(raw: string): string | null {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return 'not a valid URL';
+  }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return 'http or https only';
+  if (u.username || u.password) return 'URL carries credentials';
+  if (u.search || u.hash) return 'no query or fragment';
+  return null;
 }
 
 export async function ladderFor(db: any, primary: string): Promise<string[]> {
@@ -89,6 +111,10 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
   if (brain === 'groq') return { kind: 'groq', brain };
   const ext = await defOf(db, brain);
   if (!ext) return { kind: 'groq', brain, fallback: 'provider not found; used Groq' };
+  if (ext.local) {
+    await brainAudit(db, asLadder ? 'ladder_skip' : 'brain_fallback', brain, 'local provider: reachable from the user browser only, not from the cloud');
+    return { kind: 'groq', brain, fallback: `${ext.label} is a local provider (reachable from your browser only); used Groq` };
+  }
   const [gl, pol, cred] = await Promise.all([
     db.collection('net_policy').findOne({ _id: 'global' }),
     db.collection('net_policy').findOne({ _id: brain }),

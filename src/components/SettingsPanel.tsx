@@ -176,7 +176,7 @@ export function SettingsPanel() {
           </div>
         )}
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-          <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily free tier</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
+          <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
           <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
         </label>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS can search and read public pages as plain text. Queries and links are checked for secrets first. Page text is untrusted and never runs. Limits: 30 searches and 60 page reads a day. Every use is in the audit log. Pages on private or local addresses are refused.</span>

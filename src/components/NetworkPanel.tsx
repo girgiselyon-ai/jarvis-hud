@@ -11,6 +11,7 @@ interface Policy {
   privacyPolicyAccepted: boolean;
   pricingKnown: boolean;
   mode: string;
+  localCheck?: { ok: boolean; at: string; detail: string };
 }
 interface Provider {
   id: string;
@@ -20,6 +21,8 @@ interface Provider {
   credential: { last4: string; status: string; updatedAt: string; verifiedAt: string | null } | null;
   policy: Policy;
   state: string;
+  local?: boolean;
+  baseUrl?: string;
 }
 interface Overview {
   masterKey: { configured: boolean };
@@ -55,6 +58,21 @@ export function NetworkPanel() {
   const [tPrompt, setTPrompt] = useState('');
   const [tRes, setTRes] = useState<Record<string, any> | null>(null);
   const [tBusy, setTBusy] = useState(false);
+  const [localMsg, setLocalMsg] = useState<Record<string, string>>({});
+  const testLocal = async (id: string, baseUrl: string) => {
+    setLocalMsg((m) => ({ ...m, [id]: 'testing from this browser...' }));
+    let ok = false;
+    let detail = '';
+    try {
+      const r = await fetch(`${baseUrl.replace(/\/+$/, '')}/models`, { signal: AbortSignal.timeout(8000) });
+      ok = r.ok;
+      detail = r.ok ? 'endpoint answered' : `HTTP ${r.status}`;
+    } catch (e) {
+      detail = (e instanceof Error ? e.message : 'unreachable').slice(0, 80);
+    }
+    setLocalMsg((m) => ({ ...m, [id]: ok ? `REACHABLE (${detail})` : `UNREACHABLE (${detail}). Ollama: OLLAMA_ORIGINS="${location.origin}" ollama serve - LM Studio: enable CORS.` }));
+    await call({ action: 'local_check', provider: id, ok, detail });
+  };
   const runDispatch = async (approvalId?: string) => {
     setTBusy(true);
     try {
@@ -172,18 +190,31 @@ export function NetworkPanel() {
               <span className="text-[var(--text-main)] tracking-wider">{p.name}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
                 {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
-                <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : 'NO KEY'}</span>
+                {p.local && <span className="text-[var(--accent)]">LOCAL</span>}
+                <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : p.local ? 'NO KEY NEEDED' : 'NO KEY'}</span>
                 <span className={chip(p.credential?.status === 'verified')}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
                 <span className={chip(pol(p).enabled)}>{pol(p).enabled ? 'ON' : 'OFF'}</span>
               </span>
             </button>
             {open === p.id && (
               <div className="px-2.5 pb-2.5 flex flex-col gap-2 border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
+                {p.local && (
+                  <div className="flex flex-col gap-1 text-[10px] tracking-widest">
+                    <div className="flex items-center gap-3">
+                      <button type="button" className="text-[var(--primary)]" onClick={() => void testLocal(p.id, p.baseUrl ?? '')}>TEST</button>
+                      <span className="text-[var(--text-dim)]">browser-direct from this machine, no key needed; the cloud cannot reach it, so routines and the runner skip it (logged).</span>
+                    </div>
+                    {localMsg[p.id] && <span className="text-[var(--accent)]">{localMsg[p.id]}</span>}
+                    {pol(p).localCheck && <span className="text-[var(--text-dim)]">last check: {pol(p).localCheck!.ok ? 'reachable' : 'UNREACHABLE'} {pol(p).localCheck!.at.slice(0, 16).replace('T', ' ')} {pol(p).localCheck!.detail}</span>}
+                  </div>
+                )}
+                {!p.local && (
                 <div className="flex gap-1.5">
                   <input className={`${input} flex-1 min-w-0`} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={p.credential ? 'replace API key' : 'paste API key (stored encrypted, never shown again)'} />
                   <button type="button" className={btn} disabled={!secret || !ov.masterKey.configured} onClick={async () => { await call({ action: 'set_credential', provider: p.id, secret }); setSecret(''); }}>SAVE KEY</button>
                 </div>
-                {p.credential && (
+                )}
+                {p.credential && !p.local && (
                   <div className="flex gap-3 text-[10px] tracking-widest">
                     <button type="button" className="text-[var(--primary)]" onClick={() => call({ action: 'verify_credential', provider: p.id })}>VERIFY</button>
                     <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => { if (window.confirm(`Remove the ${p.name} key?`)) void call({ action: 'remove_credential', provider: p.id }); }}>REMOVE KEY</button>

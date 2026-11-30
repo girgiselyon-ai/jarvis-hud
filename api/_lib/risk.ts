@@ -21,7 +21,7 @@ export const RISK_TABLE: Array<{ what: string; risk: Risk; how: string }> = [
   { what: 'Create a Drive file or folder inside JARVIS', risk: 'READ', how: 'Create-only and auto (Settings toggle). Cannot replace anything.' },
   { what: 'Drive overwrite or move', risk: 'WRITE', how: 'Proposal. Elyon approves the exact hashed payload.' },
   { what: 'Pull request, core memory edit, wiki edit, device command, MCP write-style tool', risk: 'WRITE', how: 'Proposal. Elyon approves the exact payload.' },
-  { what: 'Anything with money (pay, buy, charge, transfer, order...)', risk: 'WRITE', how: 'Only with your approval of the exact payload. Free tiers only, nothing is paid by default.' },
+  { what: 'Anything with money (pay, buy, charge, transfer, order...)', risk: 'WRITE', how: 'Only with your approval of the exact payload. Nothing is paid without your explicit OK.' },
   { what: 'Deleting (Drive trash, device file delete, delete-style MCP tools)', risk: 'WRITE', how: 'Proposal. You approve the exact hashed payload first.' },
 ];
 

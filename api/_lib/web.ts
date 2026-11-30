@@ -13,7 +13,7 @@ const OUT_CHARS = 4000;
 
 export async function webStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
-  return { enabled: c?.enabled !== false, keyed: !!process.env.TAVILY_API_KEY, provider: 'Tavily (free tier)', mode: process.env.TAVILY_API_KEY ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+  return { enabled: c?.enabled !== false, keyed: !!process.env.TAVILY_API_KEY, provider: 'Tavily', mode: process.env.TAVILY_API_KEY ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
 }
 export async function setWebEnabled(db: any, on: boolean): Promise<void> {
   await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
@@ -26,7 +26,7 @@ async function gate(db: any, kind: 'search' | 'fetch'): Promise<string | null> {
   const day = new Date().toISOString().slice(0, 10);
   const r = await db.collection('web_conf').findOneAndUpdate({ _id: `count-${kind}-${day}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: 'after' });
   const n = (r?.value ?? r)?.n ?? 1;
-  if (n > (kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP)) return `daily ${kind} limit reached (${kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP}), keeps the free tier safe`;
+  if (n > (kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP)) return `daily ${kind} limit reached (${kind === 'search' ? DAILY_SEARCH_CAP : DAILY_FETCH_CAP})`;
   return null;
 }
 

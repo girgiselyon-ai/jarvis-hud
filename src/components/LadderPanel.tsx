@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 
-interface Prov { id: string; name: string; category: string; registry?: boolean; baseUrl?: string; model?: string; state: string }
+interface Prov { id: string; name: string; category: string; registry?: boolean; baseUrl?: string; model?: string; state: string; local?: boolean }
 
 const input = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
@@ -14,6 +14,21 @@ export function LadderPanel() {
   const [brain, setBrain] = useState('groq');
   const [err, setErr] = useState('');
   const [f, setF] = useState({ name: '', baseUrl: '', model: '' });
+  const [testMsg, setTestMsg] = useState<Record<string, string>>({});
+  const testLocal = async (p: Prov) => {
+    setTestMsg((m) => ({ ...m, [p.id]: 'testing from this browser...' }));
+    let ok = false;
+    let detail = '';
+    try {
+      const r = await fetch(`${String(p.baseUrl).replace(/\/+$/, '')}/models`, { signal: AbortSignal.timeout(8000) });
+      ok = r.ok;
+      detail = r.ok ? 'endpoint answered' : `HTTP ${r.status}`;
+    } catch (e) {
+      detail = (e instanceof Error ? e.message : 'unreachable').slice(0, 80);
+    }
+    setTestMsg((m) => ({ ...m, [p.id]: ok ? `REACHABLE (${detail})` : `UNREACHABLE (${detail}). Ollama: OLLAMA_ORIGINS="${location.origin}" ollama serve - LM Studio: enable CORS.` }));
+    await post({ action: 'local_check', provider: p.id, ok, detail });
+  };
 
   const post = async (body: Record<string, unknown>) => {
     const r = await fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
@@ -99,12 +114,16 @@ export function LadderPanel() {
       <div className="panel-header pb-1 font-orbitron text-[11px] tracking-widest text-[var(--primary)]">OPENAI-COMPATIBLE REGISTRY</div>
       <div className="font-mono-tech text-[11px] flex flex-col gap-1.5">
         {provs.filter((p) => p.registry).map((p) => (
-          <div key={p.id} className="flex items-center gap-2 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
-            <span className="flex-1 min-w-0 truncate">{p.name} . {p.model} . {p.baseUrl}</span>
-            <button type="button" className={btn} onClick={() => { if (window.confirm(`Remove ${p.name} and its saved key?`)) void post({ action: 'registry_remove', provider: p.id }); }}>REMOVE</button>
+          <div key={p.id} className="flex flex-col gap-1 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
+            <div className="flex items-center gap-2">
+              <span className="flex-1 min-w-0 truncate">{p.name} . {p.model} . {p.baseUrl}{p.local ? ' . LOCAL (browser-direct)' : ''}</span>
+              {p.local && <button type="button" className={btn} onClick={() => void testLocal(p)}>TEST</button>}
+              <button type="button" className={btn} onClick={() => { if (window.confirm(`Remove ${p.name} and its saved key?`)) void post({ action: 'registry_remove', provider: p.id }); }}>REMOVE</button>
+            </div>
+            {testMsg[p.id] && <span className="text-[10px] text-[var(--accent)]">{testMsg[p.id]}</span>}
           </div>
         ))}
-        {!provs.some((p) => p.registry) && <div className="text-[var(--text-dim)]">No custom providers yet. Any service with an OpenAI-style /chat/completions endpoint works (https only). Add its key in the table above, then verify it.</div>}
+        {!provs.some((p) => p.registry) && <div className="text-[var(--text-dim)]">No custom providers yet. Any service with an OpenAI-style /chat/completions endpoint works: https for cloud services (add its key in the table above, then verify it); http allowed for local ones like Ollama (http://localhost:11434/v1) or LM Studio (http://localhost:1234/v1) - no key needed, calls go browser-direct from your machine, and the cloud skips them (logged) because it cannot reach them.</div>}
         <form
           className="flex flex-wrap gap-2 items-center"
           onSubmit={(e) => {

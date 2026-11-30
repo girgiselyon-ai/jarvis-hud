@@ -2,8 +2,23 @@ import { dlp } from './_lib/gateway.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { BRAINS, badRegistryUrl, normalizeLadder, slug } from './_lib/brain.js';
-import { checkUrl } from './_lib/research.js';
+import { BRAINS, badRegistryUrl, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
+import { checkUrl, isPrivateIp } from './_lib/research.js';
+import dns from 'node:dns/promises';
+import net from 'node:net';
+
+/** A provider URL is "local" when its host is on the user's own machine or LAN; the cloud can never reach it. */
+async function detectLocal(raw: string): Promise<boolean> {
+  try {
+    const host = new URL(raw).hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (isLocalHostName(host)) return true;
+    if (net.isIP(host)) return isPrivateIp(host);
+    const ips = await dns.lookup(host, { all: true }).catch(() => [] as Array<{ address: string }>);
+    return ips.length > 0 && ips.every((r) => isPrivateIp(r.address));
+  } catch {
+    return false;
+  }
+}
 
 type Doc = Record<string, any>;
 
@@ -116,6 +131,7 @@ async function overview(db: any): Promise<Doc> {
     };
   };
   const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
+  const regLocal = new Set(regs.filter((r) => r.local === true).map((r) => String(r._id)));
   const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
   const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
   const providers = all.map((p) => {
@@ -123,11 +139,11 @@ async function overview(db: any): Promise<Doc> {
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
     delete (pol as Doc)._id;
     return {
-      id: p.id, name: p.name, category: p.category, docs: p.docs, registry: p.registry, baseUrl: p.baseUrl, model: p.model,
+      id: p.id, name: p.name, category: p.category, docs: p.docs, registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
       policy: pol,
       health: healthOf(p.id),
-      state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+      state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : regLocal.has(p.id) ? (pol.enabled ? 'ready' : 'disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
   const day = new Date().toISOString().slice(0, 10);
@@ -224,14 +240,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       const model = String(b.model ?? '').trim().slice(0, 80);
       const id = 'x-' + slug(name);
       const count = await db.collection('net_registry').countDocuments({});
-      const bad = name.length < 2 || !slug(name) ? 'name too short' : !model ? 'model required' : badRegistryUrl(baseUrl) ?? (await checkUrl(baseUrl)) ?? (count >= 5 ? 'registry full (5)' : IDS.includes(id) || (await db.collection('net_registry').findOne({ _id: id })) ? 'name already used' : null);
+      const local = await detectLocal(baseUrl);
+      const bad = name.length < 2 || !slug(name) ? 'name too short' : !model ? 'model required' : local ? localUrlError(baseUrl) : badRegistryUrl(baseUrl) ?? (await checkUrl(baseUrl)) ?? (count >= 5 ? 'registry full (5)' : IDS.includes(id) || (await db.collection('net_registry').findOne({ _id: id })) ? 'name already used' : null);
       if (bad) {
         res.status(400).json({ error: `Cannot add provider: ${bad}` });
         return;
       }
-      await db.collection('net_registry').insertOne({ _id: id, name, baseUrl, model, createdAt: new Date().toISOString() });
+      await db.collection('net_registry').insertOne({ _id: id, name, baseUrl, model, local, createdAt: new Date().toISOString() });
       await policies.updateOne({ _id: id }, { $set: { ...PROVIDER_DEFAULT, allowedModels: [model] } }, { upsert: true });
-      await audit(db, 'registry_added', id, `${name} ${new URL(baseUrl).host}`);
+      await audit(db, 'registry_added', id, `${name} ${new URL(baseUrl).host}${local ? ' LOCAL' : ''}`);
     } else if (action === 'registry_remove') {
       const id = String(b.provider ?? '');
       if (!(await db.collection('net_registry').findOne({ _id: id }))) {
@@ -262,7 +279,8 @@ export default async function handler(req: any, res: any): Promise<void> {
           pricingKnown: b.pricingKnown === true,
           mode: b.mode === 'mock' ? 'mock' : 'real',
         };
-        if (patch.enabled && patch.mode !== 'mock' && !(await creds.findOne({ _id: provider }))) {
+        const localReg = await db.collection('net_registry').findOne({ _id: provider, local: true });
+        if (patch.enabled && patch.mode !== 'mock' && !localReg && !(await creds.findOne({ _id: provider }))) {
           res.status(400).json({ error: 'Add a credential before enabling this provider' });
           return;
         }
@@ -292,10 +310,24 @@ export default async function handler(req: any, res: any): Promise<void> {
         await creds.deleteOne({ _id: provider });
         await policies.updateOne({ _id: provider }, { $set: { enabled: false } }, { upsert: true });
         await audit(db, 'credential_removed', provider);
+      } else if (action === 'local_check') {
+        const reg = await db.collection('net_registry').findOne({ _id: provider, local: true });
+        if (!reg) {
+          res.status(400).json({ error: 'not a local provider' });
+          return;
+        }
+        const ok = b.ok === true;
+        const detail = String(b.detail ?? '').slice(0, 120);
+        await policies.updateOne({ _id: provider }, { $set: { localCheck: { ok, at: new Date().toISOString(), detail } } }, { upsert: true });
+        await audit(db, 'local_check', provider, `${ok ? 'reachable' : 'UNREACHABLE'}${detail ? ` ${detail}` : ''}`);
       } else if (action === 'verify_credential') {
         const gl: any = await policies.findOne({ _id: 'global' });
         if (gl?.killSwitch?.active) {
           res.status(423).json({ error: 'Kill switch is active' });
+          return;
+        }
+        if (await db.collection('net_registry').findOne({ _id: provider, local: true })) {
+          res.status(400).json({ error: 'Local providers are tested from your browser (TEST in PROVIDERS), the cloud cannot reach them' });
           return;
         }
         const key = masterKey();
