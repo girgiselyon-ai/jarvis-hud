@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { deleteAgent, listAgents, saveAgent, setAgentStatus } from './_lib/agents.js';
+import { listDigests, saveDigest } from './_lib/digest.js';
 import { listRoutines, runDue, saveQuiet, saveRoutine, setRoutine } from './_lib/routines.js';
 import { advanceTasks, control, createTask, listTasks, tick } from './_lib/tasks.js';
 
@@ -45,7 +46,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
     if (req.method === 'GET') {
-      res.status(200).json({ tasks: await listTasks(db), agents: await listAgents(db), ...(await listRoutines(db)) });
+      res.status(200).json({ tasks: await listTasks(db), agents: await listAgents(db), ...(await listRoutines(db)), ...(await listDigests(db)) });
       return;
     }
     if (req.method !== 'POST') {
@@ -61,6 +62,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     else if (b.action === 'agent_delete') res.status(200).json(await deleteAgent(db, id));
     else if (b.action === 'routine_save') res.status(200).json(await saveRoutine(db, b));
     else if (['routine_enable', 'routine_disable', 'routine_delete'].includes(b.action)) res.status(200).json(await setRoutine(db, id, b.action.slice(8)));
+    else if (b.action === 'digest_save') res.status(200).json(await saveDigest(db, b));
     else if (b.action === 'quiet_save') res.status(200).json(await saveQuiet(db, b));
     else if (b.action === 'routines_due') res.status(200).json(await runDue(db));
     else if (b.action === 'tick') res.status(200).json(await tick(db, id));

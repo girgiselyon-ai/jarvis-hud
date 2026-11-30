@@ -21,13 +21,19 @@ export function RoutinesPanel() {
   const [at, setAt] = useState('08:30');
   const [day, setDay] = useState('fri');
   const [msg, setMsg] = useState('');
+  const [dgSaved, setDgSaved] = useState({ enabled: false, at: '07:30' });
+  const [dg, setDg] = useState(dgSaved);
+  const [digests, setDigests] = useState<Array<{ day: string; text: string }>>([]);
+  const dgDirty = dg.enabled !== dgSaved.enabled || dg.at !== dgSaved.at;
   const dirty = q.enabled !== saved.enabled || q.start !== saved.start || q.end !== saved.end;
 
   const load = useCallback(async (resetQ = true) => {
     try {
       const r = await fetch('/api/tasks', { headers: authHeaders() });
       if (!r.ok) return;
-      const j = (await r.json()) as { routines: Routine[]; quiet: Quiet; tz: string };
+      const j = (await r.json()) as { routines: Routine[]; quiet: Quiet; tz: string; digest?: { enabled: boolean; at: string }; digests?: Array<{ day: string; text: string }> };
+      if (j.digest) { setDgSaved(j.digest); if (resetQ) setDg(j.digest); }
+      setDigests(j.digests ?? []);
       setRoutines(j.routines ?? []);
       setTz(j.tz);
       setSaved(j.quiet);
@@ -71,6 +77,11 @@ export function RoutinesPanel() {
     setMsg(j.ok ? 'Quiet hours saved.' : String(j.error ?? 'failed'));
     await load();
   };
+  const saveDg = async () => {
+    const j = await post({ action: 'digest_save', ...dg });
+    setMsg(j.ok ? 'Morning summary saved.' : String(j.error ?? 'failed'));
+    await load();
+  };
   const field = 'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
   const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 
@@ -92,6 +103,21 @@ export function RoutinesPanel() {
         {dirty && <span className="text-[var(--warn,#fbbf24)]">unsaved changes</span>}
         <span className="text-[var(--text-dim)]">repeating routines wait until quiet hours end; a routine set for an exact time still runs</span>
       </div>
+      <div className="flex gap-2 items-center flex-wrap font-mono-tech text-xs">
+        <label className="flex items-center gap-1.5">
+          <input type="checkbox" checked={dg.enabled} onChange={(e) => setDg({ ...dg, enabled: e.target.checked })} /> MORNING SUMMARY
+        </label>
+        <input className={field} type="time" value={dg.at} onChange={(e) => setDg({ ...dg, at: e.target.value })} />
+        <button className={btn} disabled={!dgDirty} onClick={() => void saveDg()}>SAVE</button>
+        <button className={btn} disabled={!dgDirty} onClick={() => setDg(dgSaved)}>DISCARD</button>
+        {dgDirty && <span className="text-[var(--warn,#fbbf24)]">unsaved changes</span>}
+        <span className="text-[var(--text-dim)]">one plain-text summary a day of what ran in the last 24 hours (tasks, jobs, routines, problems). No model call, nothing leaves the store.</span>
+      </div>
+      {digests[0] && (
+        <div className="font-mono-tech text-[11px] text-[var(--text-main)] whitespace-pre-wrap border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5">
+          <b className="text-[var(--primary)]">SUMMARY {digests[0].day}</b>{'\n'}{digests[0].text}
+        </div>
+      )}
       <div className="flex gap-2 flex-wrap items-center">
         <input className={`${field} w-40`} placeholder="Name" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         <input className={`${field} flex-1 min-w-[180px]`} placeholder="What should JARVIS do?" value={goal} maxLength={500} onChange={(e) => setGoal(e.target.value)} />

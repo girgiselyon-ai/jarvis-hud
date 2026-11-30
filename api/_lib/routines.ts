@@ -2,6 +2,7 @@
 import crypto from 'node:crypto';
 import { brainAudit } from './brain.js';
 import { createTask } from './tasks.js';
+import { maybeDigest } from './digest.js';
 
 type Doc = Record<string, any>;
 export const TZ = 'Africa/Cairo';
@@ -118,7 +119,9 @@ export async function runDue(db: any, now = new Date()): Promise<Doc> {
     runsToday++;
     started.push(r.name);
   }
-  return { ok: true, started, deferred };
+  let digest = false;
+  try { digest = await maybeDigest(db, now); } catch { /* digest is optional */ }
+  return { ok: true, started, deferred, digest };
 }
 
 export async function listRoutines(db: any): Promise<Doc> {
