@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { SaveToDestination } from './SaveToDestination';
 
 type Kind = 'txt' | 'md' | 'json' | 'csv' | 'pdf' | 'docx' | 'xlsx' | 'pptx';
 const KINDS: { id: Kind; label: string; hint: string; sample: string }[] = [
@@ -79,6 +80,7 @@ export function FileStudio() {
           {isText && <pre dir="auto" className="max-h-[220px] overflow-auto whitespace-pre-wrap font-mono-tech text-[11px] text-[var(--text-main)] bg-black/40 rounded p-2">{txtPrev}</pre>}
           {!out.mime.includes('pdf') && !isText && <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">Office files have no in-app preview yet. Download to open it.</p>}
           <div className="flex flex-wrap gap-2"><a className={btn + ' inline-block'} href={out.url} download={out.name}>DOWNLOAD</a></div>
+          <SaveToDestination name={out.name} base64={out.base64} />
         </div>
       )}
     </div>

@@ -10,6 +10,7 @@ import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreS
 import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { mediaCatalog, mediaQuote, mediaRun } from './_lib/media-jobs.js';
+import { saveDestinations, savePlanAction, saveRunAction } from './_lib/save-plan.js';
 import { inbox } from './_lib/inbox.js';
 import { smokeRun, smokeLast } from './_lib/smoke.js';
 import { RISK_TABLE } from './_lib/risk.js';
@@ -70,6 +71,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a === 'media_quote') { const r = mediaQuote(String(b.capabilityId ?? ''), b.params ?? {}); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'media_run') { const r = await mediaRun('session', String(b.capabilityId ?? ''), b.params ?? {}, String(b.approvedHash ?? ''), Number(b.ceilingUsd)); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'studio_build') { const r = await studioBuild(b); res.status(r.ok ? 200 : 400).json(r); return; }
+      // Step 3 save step. Owner key is the existing HUD session, same as media_run; the identity layer will supply a real owner id.
+      if (a === 'save_destinations') { res.status(200).json(saveDestinations()); return; }
+      if (a === 'save_plan') { const r = await savePlanAction('session', b); res.status(r.ok ? 200 : 400).json(r); return; }
+      if (a === 'save_run') { const r = await saveRunAction('session', b); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'limits_get') { res.status(200).json({ ok: true, ...(await limitsView(db)), smoke: await smokeLast(db) }); return; }
       if (a === 'risk_get') { res.status(200).json({ ok: true, table: RISK_TABLE }); return; }
       if (a === 'smoke_run') { const r = await smokeRun(db); res.status(r.ok ? 200 : 429).json(r); return; }
