@@ -473,7 +473,7 @@ export async function attachStored(db: any, name: unknown, where: string, size: 
 async function autoOk(db: any): Promise<{ ok: true; c: { token: string; root: string } } | { ok: false; error: string }> {
   const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
   if (!conn) return { ok: false, error: 'Drive is not connected (Settings > Drive)' };
-  if (!conn.autoCreate) return { ok: false, error: 'switch on "new files and folders inside JARVIS" in Settings > Drive first' };
+  if (conn.autoCreate === false) return { ok: false, error: 'switch on "new files and folders inside JARVIS" in Settings > Drive first' };
   const c = await ctx(db);
   return c ? { ok: true, c } : { ok: false, error: 'Drive is not connected' };
 }
