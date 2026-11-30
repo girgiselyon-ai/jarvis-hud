@@ -1,16 +1,16 @@
 // Step 2: deterministic serializers for text, Markdown, JSON and CSV. No model, no network, no provider cost.
 // A model proposes structured data; these functions turn it into bytes and validate them. Nothing here saves or sends.
 
-export type ExportKind = 'txt' | 'md' | 'json' | 'csv';
+export type ExportKind = 'txt' | 'md' | 'json' | 'csv' | 'pdf';
 export interface ExportOk { ok: true; name: string; mime: string; bytes: Uint8Array; size: number; sha256: string; note?: string }
 export interface ExportErr { ok: false; error: string }
-const MIME: Record<ExportKind, string> = { txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json; charset=utf-8', csv: 'text/csv; charset=utf-8' };
+const MIME: Record<ExportKind, string> = { txt: 'text/plain; charset=utf-8', md: 'text/markdown; charset=utf-8', json: 'application/json; charset=utf-8', csv: 'text/csv; charset=utf-8', pdf: 'application/pdf' };
 export const MAX_EXPORT_BYTES = 2_000_000;
 export const MAX_CSV_CELLS = 50_000;
 
 /** Flat, safe file name: no path parts, no control characters, no double extension tricks. */
 export function safeName(raw: string, kind: ExportKind): string | null {
-  const base = String(raw ?? '').trim().replace(/\.(txt|md|json|csv)$/i, '');
+  const base = String(raw ?? '').trim().replace(/\.(txt|md|json|csv|pdf)$/i, '');
   if (!base || base.length > 80) return null;
   if (/[\\/\x00-\x1f:*?"<>|]/.test(base) || base.startsWith('.') || base.includes('..')) return null;
   return `${base}.${kind}`;
