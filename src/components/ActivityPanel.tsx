@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useActivity } from '../lib/activity';
 import { authHeaders } from '../lib/projects';
+import { AuditLog } from './AuditLog';
 
 interface Health {
   lastSeen: string | null;
@@ -79,6 +80,7 @@ export function ActivityPanel() {
           </div>
         ))}
       </div>
+      <AuditLog />
     </div>
   );
 }

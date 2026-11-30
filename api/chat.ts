@@ -604,6 +604,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       response = await callGroq(DEEP_MODEL, false);
     }
     }
+    if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');

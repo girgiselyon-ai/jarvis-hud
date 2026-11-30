@@ -1,3 +1,4 @@
+import { dlp } from './_lib/gateway.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
@@ -68,7 +69,7 @@ const num = (v: unknown, lo: number, hi: number, d: number): number => {
 async function audit(db: any, type: string, target: string, detail = ''): Promise<void> {
   const col = db.collection('net_audit');
   await col.insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });
-  const old = await col.find({}, { projection: { _id: 1 } }).sort({ at: -1 }).skip(200).toArray();
+  const old = await col.find({}, { projection: { _id: 1 } }).sort({ at: -1 }).skip(5000).toArray();
   if (old.length) await col.deleteMany({ _id: { $in: old.map((d: any) => d._id) } });
 }
 
@@ -153,6 +154,19 @@ export default async function handler(req: any, res: any): Promise<void> {
     const db = await getDb();
     if (!db) {
       res.status(503).json({ error: 'Store not configured' });
+      return;
+    }
+    if (req.method === 'GET' && req.query?.audit) {
+      const q = String(req.query.q ?? '').toLowerCase().slice(0, 80);
+      const prefixes = String(req.query.types ?? '').split(',').map((x) => x.trim()).filter(Boolean).slice(0, 30);
+      const from = String(req.query.from ?? '');
+      const to = String(req.query.to ?? '');
+      const lim = Math.min(5000, Math.max(1, Number(req.query.limit) || 300));
+      const rows = (await db.collection('net_audit').find({}).sort({ at: -1 }).limit(5000).toArray()) as Doc[];
+      const hit = rows.filter((a) => (!from || a.at >= from) && (!to || a.at <= to + 'T23:59:59.999Z') && (!prefixes.length || prefixes.some((p) => String(a.type).startsWith(p))) && (!q || `${a.type} ${a.target} ${a.detail}`.toLowerCase().includes(q)));
+      // Entries are written by the server and hold no secrets by design. DLP runs again on the way out as a second lock.
+      const out = hit.slice(0, lim).map((a) => ({ at: a.at, type: a.type, target: a.target, detail: dlp(String(a.detail ?? '')).clean ? String(a.detail ?? '') : '[withheld by DLP]' }));
+      res.status(200).json({ total: hit.length, kept: rows.length, entries: out });
       return;
     }
     if (req.method === 'GET') {
