@@ -104,3 +104,11 @@ test('knowledge base has no tool names or exploit recipes', () => {
   const text = JSON.stringify(CHAIN).toLowerCase();
   for (const bad of ['metasploit', 'artex', 'sqlmap', 'payload:', 'exploit code']) assert.ok(!text.includes(bad), bad);
 });
+
+test('vercel.json sets the security headers the scan asks for', async () => {
+  const fs = await import('node:fs');
+  const h = Object.fromEntries(JSON.parse(fs.readFileSync('vercel.json', 'utf8')).headers[0].headers.map((x: any) => [x.key.toLowerCase(), x.value]));
+  for (const k of ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'permissions-policy']) assert.ok(h[k], k);
+  assert.match(h['content-security-policy'], /frame-ancestors 'none'/);
+  assert.doesNotMatch(h['content-security-policy'], /script-src[^;]*unsafe-(inline|eval)/);
+});
