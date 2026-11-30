@@ -14,6 +14,10 @@ const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#
 const STATE_LABEL: Record<string, string> = {
   mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
 };
+export const KIND = { agent: '#f472b6', skill: '#facc15', mcp: '#22d3ee' };
+export const PROV_PALETTE = ['#fb923c', '#a3e635', '#60a5fa', '#f87171', '#d4d4d8', '#fdba74'];
+const provSeen = new Map<string, string>();
+export const provColor = (id: string): string => { const k = String(id).toLowerCase(); if (!provSeen.has(k)) provSeen.set(k, PROV_PALETTE[provSeen.size % PROV_PALETTE.length]); return provSeen.get(k) as string; };
 const ago = (iso?: string | null) => {
   if (!iso) return 'never';
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -247,6 +251,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       const sty = storyRef.current;
       const stTone = (i: number): Tone => { const x = sty?.stages[i]?.status; return x === 'done' ? 'live' : x === 'active' ? 'mock' : x === 'waiting' ? 'wait' : x === 'skipped' ? 'draft' : 'off'; };
       const tOf = (n: Node): Tone => (n.kind === 'stage' ? stTone(n.raw.idx) : n.tone);
+      const fillOf = (n: Node): string => {
+        if (n.kind === 'provider') return provColor(n.raw.id ?? n.name);
+        if (n.kind === 'agent') return KIND.agent;
+        if (n.id === 'sys:skills') return KIND.skill;
+        if (n.id === 'sys:plugins') return KIND.mcp;
+        return COLORS[tOf(n)];
+      };
       const waitNow = !!sty?.waiting, doneNow = !!sty?.done;
       const pos = nodes.current.map((n) => {
         const a = n.phase + now * n.speed;
@@ -255,7 +266,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       // camera: ease toward the selected node (or back to full view)
       const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
       const cm = cam.current;
-      const tz = target ? (fullRef.current ? 2.8 : 2.3) : 1;
+      const tz = target ? (selRef.current?.startsWith('stage:') ? 1.5 : fullRef.current ? 2.8 : 2.3) : 1;
       const tx = target ? target.x : cx, ty = target ? target.y : cy;
       cm.z += (tz - cm.z) * (fullRef.current ? 0.07 : 0.12);
       cm.fx += (tx - (cm.fx || cx)) * (fullRef.current ? 0.07 : 0.12) + (cm.fx ? 0 : cx - cm.fx);
@@ -281,10 +292,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         sp.push({ id: n.id, x: s.x, y: s.y });
         if (n.kind === 'stage') return;
         if (n.tone === 'off') return;
-        g.strokeStyle = `${COLORS[n.tone]}33`;
+        g.strokeStyle = `${fillOf(n)}33`;
         g.beginPath(); g.moveTo(core.x, core.y); g.lineTo(s.x, s.y); g.stroke();
         const f = waitNow ? ((i * 0.23) % 1) : busy.current && !doneNow ? ((now / 900 + i * 0.23) % 1) : ((now / (doneNow ? 5200 : 2600) + i * 0.37) % 1);
-        g.fillStyle = COLORS[n.tone];
+        g.fillStyle = fillOf(n);
         g.globalAlpha = waitNow ? 0.35 : 1;
         g.beginPath(); g.arc(core.x + (s.x - core.x) * f, core.y + (s.y - core.y) * f, busy.current ? 2.6 : 1.6, 0, Math.PI * 2); g.fill();
         g.globalAlpha = 1;
@@ -298,6 +309,28 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           if (done && sty.stages[i + 1].status === 'active' && !waitNow) { const q = (now / 700) % 1; g.fillStyle = COLORS.mock; g.beginPath(); g.arc(sp2[i].x + (sp2[i + 1].x - sp2[i].x) * q, sp2[i].y + (sp2[i + 1].y - sp2[i].y) * q, 3, 0, Math.PI * 2); g.fill(); }
         }
         g.setLineDash([]); g.lineWidth = 1;
+        const at = (id: string) => sp.find((q) => q.id === id);
+        const nowU = sty.stages[sty.active]?.uses;
+        const agN = nodes.current.find((n) => n.kind === 'agent' && n.name === sty.agent) ?? (sty.source === 'mock' ? nodes.current.find((n) => n.kind === 'agent') : undefined);
+        const pv = (nowU?.provider || sty.provider || '').toLowerCase();
+        const pvN = pv ? nodes.current.find((n) => n.kind === 'provider' && (String(n.raw.id).toLowerCase() === pv || n.name.toLowerCase().includes(pv))) : undefined;
+        const working = !waitNow && !doneNow && !sty.halted;
+        const a1 = agN ? at(agN.id) : undefined, p1 = pvN ? at(pvN.id) : undefined;
+        if (a1 && p1 && working) {
+          const gr = g.createLinearGradient(a1.x, a1.y, p1.x, p1.y);
+          gr.addColorStop(0, KIND.agent); gr.addColorStop(1, provColor(pvN!.raw.id ?? pvN!.name));
+          g.strokeStyle = gr; g.lineWidth = 3; g.shadowColor = KIND.agent; g.shadowBlur = 12;
+          g.beginPath(); g.moveTo(a1.x, a1.y); g.lineTo(p1.x, p1.y); g.stroke(); g.shadowBlur = 0; g.lineWidth = 1;
+          for (let d = 0; d < 3; d++) { const q = ((now / 900) + d / 3) % 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(a1.x + (p1.x - a1.x) * q, a1.y + (p1.y - a1.y) * q, 3, 0, Math.PI * 2); g.fill(); }
+          g.font = '11px monospace'; g.fillStyle = '#fff'; g.textAlign = 'center';
+          g.fillText(`${sty.agent} > ${pvN!.name}`, (a1.x + p1.x) / 2, (a1.y + p1.y) / 2 - 8);
+          g.textAlign = 'start';
+        }
+        const act = sp2[sty.active];
+        const link = (id: string, col: string) => { const t = at(id); if (!t || !act) return; g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(act.x, act.y); g.lineTo(t.x, t.y); g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
+        if (nowU?.skills.length) link('sys:skills', KIND.skill);
+        if (nowU?.plugins.length) link('sys:plugins', KIND.mcp);
+        (sty as any).__hl = { agent: agN?.id && working ? agN.id : '', prov: pvN?.id && working ? pvN.id : '', skills: nowU?.skills.length ? 'sys:skills' : '', mcp: nowU?.plugins.length ? 'sys:plugins' : '' };
       }
       screen.current = sp;
       const arc = arcRef.current;
@@ -311,7 +344,9 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const s = sp[i + 1];
         const isSel = selRef.current === n.id;
         const tn = tOf(n);
-        const col = COLORS[tn];
+        const col = fillOf(n);
+        const hl: any = (sty as any)?.__hl;
+        const lit = !!hl && (hl.agent === n.id || hl.prov === n.id || hl.skills === n.id || hl.mcp === n.id);
         const pulse = tn === 'wait' ? 1 + 0.25 * Math.sin(now / 260) : 1;
         const k = (isSel ? 1.8 : Math.min(cm.z, 1.3)) * pulse;
         g.shadowColor = col; g.shadowBlur = tn === 'off' ? 0 : tn === 'wait' ? 30 : isSel ? 22 : 10;
@@ -325,8 +360,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         else { g.moveTo(s.x, s.y - 6 * k); g.lineTo(s.x + 6 * k, s.y); g.lineTo(s.x, s.y + 6 * k); g.lineTo(s.x - 6 * k, s.y); g.closePath(); }
         g.fill();
         g.shadowBlur = 0;
+        if (n.kind === 'provider' || n.kind === 'agent' || n.kind === 'system') {
+          g.strokeStyle = col; g.lineWidth = lit ? 2.5 : 1.2; g.setLineDash(tn === 'mock' || tn === 'draft' ? [2, 3] : []);
+          g.beginPath(); g.arc(s.x, s.y, (lit ? 12 + 2 * Math.sin(now / 200) : 9) * k, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+        }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
-        g.fillText(n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name, s.x, s.y + 16 * k);
+        g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
       });
     });
     return () => {
@@ -402,6 +441,32 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       </>}
     </div>
   ) : null;
+  const nowU = story?.stages[story.active]?.uses;
+  const working = !!story && !story.waiting && !story.done && !story.halted;
+  const chip = (t: string, c: string) => <span key={t} className="px-1.5 py-0.5 rounded border" style={{ borderColor: c, color: c }}>{t}</span>;
+  const provList = list.filter((n) => n.kind === 'provider');
+  const legend = bigRef.current && storyOn ? (
+    <div className="font-mono-tech text-[10px] flex flex-wrap gap-x-3 gap-y-1 items-center">
+      <span className="text-[var(--text-dim)]">LEGEND</span>
+      <span style={{ color: KIND.agent }}>◆ AGENT</span>
+      {provList.map((p) => <span key={p.id} style={{ color: provColor(p.raw.id ?? p.name) }}>● {p.name}</span>)}
+      <span style={{ color: KIND.skill }}>▢ SKILLS</span>
+      <span style={{ color: KIND.mcp }}>▢ PLUGINS/MCP</span>
+      <span style={{ color: COLORS.live }}>● stage done</span><span style={{ color: COLORS.mock }}>● stage active</span><span style={{ color: COLORS.wait }}>● waiting approval</span>
+      <span className="text-[var(--text-dim)]">solid ring = LIVE . dashed ring = MOCK</span>
+    </div>
+  ) : null;
+  const nowPanel = bigRef.current && storyOn && story ? (
+    <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5`}>
+      <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
+      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">agent</span>{story.agent ? chip(story.agent, KIND.agent) : <span className="text-[var(--text-dim)]">none (default JARVIS)</span>}<span style={{ color: working ? COLORS.live : COLORS.wait }}>{working ? '● WORKING' : story.waiting ? '● WAITING FOR YOU' : story.done ? '● DONE' : '● IDLE'}</span></div>
+      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">provider</span>{(nowU?.provider || (working && story.active < 4 ? story.provider : '')) ? chip(nowU?.provider || story.provider, provColor(nowU?.provider || (working && story.active < 4 ? story.provider : ''))) : <span className="text-[var(--text-dim)]">none at this stage</span>}</div>
+      <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">skills</span>{nowU?.skills.length ? nowU.skills.map((x) => chip(x, KIND.skill)) : <span className="text-[var(--text-dim)]">{story.source === 'live' ? 'none referenced by this agent' : 'none'}</span>}</div>
+      <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">tools</span>{nowU?.tools.length ? nowU.tools.map((x) => chip(x, '#e7e2ff')) : <span className="text-[var(--text-dim)]">none</span>}</div>
+      <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">plugins</span>{nowU?.plugins.length ? nowU.plugins.map((x) => chip(x, KIND.mcp)) : <span className="text-[var(--text-dim)]">none</span>}</div>
+      {legend}
+    </div>
+  ) : null;
   const onMove = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     mouse.current.x = ((e.clientX - r.left) / r.width - 0.5) * 2;
@@ -432,9 +497,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
         <canvas ref={cv} onClick={onClick} className="w-full h-full block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
-        <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
+        <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className="absolute left-3 top-8 pointer-events-auto glass-card p-1.5">{storyBar}</div>
+        {nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
       </div>
     );
   }
@@ -445,6 +511,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{status} . click a node{big && <> . <a href="?" className="underline text-[var(--primary)]">FULL PAGE</a></>}</span>
       </div>
       {storyBar}
+      {nowPanel}
       <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
       {detail}
     </div>

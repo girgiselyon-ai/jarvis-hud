@@ -1,13 +1,15 @@
 /** Story Mode: the stages of a build (prompt, context, plan, build, approval, PR) as one sequence.
  *  LIVE stories come from the real runner run and the real pull-request proposals. MOCK stories are labelled scripts used only when there is no run. */
 export type StageStatus = 'done' | 'active' | 'waiting' | 'todo' | 'skipped';
-export interface StageState { id: string; label: string; status: StageStatus; detail: string }
-export interface Story { source: 'live' | 'mock'; scenario: string; goal: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean }
+export interface Uses { provider: string; skills: string[]; tools: string[]; plugins: string[] }
+export interface StageState { id: string; label: string; status: StageStatus; detail: string; uses: Uses }
+export interface Story { source: 'live' | 'mock'; scenario: string; goal: string; agent: string; provider: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean }
 
 export const STAGES = ['PROMPT', 'CONTEXT', 'PLAN', 'BUILD', 'APPROVAL', 'PR'] as const;
-const blank = (): StageState[] => STAGES.map((l) => ({ id: l.toLowerCase(), label: l, status: 'todo' as StageStatus, detail: '' }));
+const noUse = (): Uses => ({ provider: '', skills: [], tools: [], plugins: [] });
+const blank = (): StageState[] => STAGES.map((l) => ({ id: l.toLowerCase(), label: l, status: 'todo' as StageStatus, detail: '', uses: noUse() }));
 
-interface RunLite { id?: string; goal?: string; status?: string; steps?: Array<{ kind?: string; text?: string }>; maxSteps?: number; createdAt?: string; mode?: string; error?: string }
+interface RunLite { agent?: string; skills?: string[]; agentTools?: string[]; id?: string; goal?: string; status?: string; steps?: Array<{ kind?: string; text?: string; model?: string }>; maxSteps?: number; createdAt?: string; mode?: string; error?: string }
 interface PrLite { status?: string; createdAt?: string; title?: string; repo?: string }
 
 /** Build the story of one real run. `prs` are the real pull-request proposals; only ones created after the run started count. */
@@ -37,13 +39,23 @@ export function storyFromRun(run: RunLite, prs: PrLite[] = []): Story {
   st[3].detail = `${writes.length} file(s) written${reviewed ? ', self-review done' : ''}`;
   st[4].detail = pend.length ? `${pend.length} proposal(s) waiting for your APPROVE` : mine.length ? 'decided' : 'no approval needed for this run';
   st[5].detail = made.length ? `${made.length} pull request(s) opened` : 'none';
+  const provOf = (xs: Array<{ model?: string }>) => { const m = [...xs].reverse().find((x) => x.model)?.model ?? ''; return m.includes('/') ? m.split('/')[0] : ''; };
+  const uniq = (a: string[]) => [...new Set(a.filter(Boolean))];
+  const sk = (run.skills ?? []).slice(0, 8);
+  const lastProv = provOf(steps);
+  const planSteps = steps.filter((s) => s.kind === 'write' && /^PLAN\.md/i.test(s.text ?? ''));
+  st[1].uses = { provider: provOf(ctx) || lastProv, skills: sk, tools: uniq(ctx.map((s) => (s.kind === 'search' ? 'web search' : s.kind === 'fetch' ? 'web fetch' : 'mcp call'))), plugins: uniq(ctx.filter((s) => s.kind === 'mcp').map((s) => String(s.text ?? '').split('.')[0])) };
+  st[2].uses = { provider: provOf(planSteps) || lastProv, skills: sk, tools: planned ? ['write file'] : [], plugins: [] };
+  st[3].uses = { provider: provOf([...writes, ...k('review')]) || lastProv, skills: sk, tools: uniq([writes.length ? 'write file' : '', reviewed ? 'self-review' : '']), plugins: [] };
+  st[4].uses = { provider: '', skills: [], tools: mine.length ? ['gh_propose'] : [], plugins: [] };
+  st[5].uses = { provider: '', skills: [], tools: made.length ? ['GitHub pull request'] : [], plugins: [] };
   const waiting = pend.length > 0;
   const allDone = finished && (!mine.length || (!pend.length && (made.length > 0 || mine.every((p) => p.status !== 'pending_approval'))));
   st.forEach((s, i) => { if (i === 0) return; s.status = i < active ? 'done' : i === active ? (waiting && i === 4 ? 'waiting' : allDone || (finished && i === 3 && !mine.length) ? 'done' : 'active') : 'todo'; });
   if (finished && !mine.length) { st[4].status = 'skipped'; st[5].status = 'skipped'; }
   if (allDone && mine.length) { st[4].status = 'done'; st[5].status = made.length ? 'done' : 'skipped'; }
   if (halted) st[Math.min(active, 5)].status = 'todo';
-  return { source: 'live', scenario: 'latest run', goal: String(run.goal ?? ''), stages: st, active: finished && !mine.length ? 3 : active, step: steps.length, maxSteps: Number(run.maxSteps) || Math.max(steps.length, 1), waiting, done: allDone, halted };
+  return { source: 'live', scenario: 'latest run', goal: String(run.goal ?? ''), agent: String(run.agent ?? ''), provider: lastProv, stages: st, active: finished && !mine.length ? 3 : active, step: steps.length, maxSteps: Number(run.maxSteps) || Math.max(steps.length, 1), waiting, done: allDone, halted };
 }
 
 /** The most recent run from the last 48 hours, or null. A running one wins. */
@@ -53,11 +65,18 @@ export function pickRun(runs: RunLite[], now = Date.now()): RunLite | null {
   return [...fresh].sort((a, b) => (b.status === 'running' ? 1 : 0) - (a.status === 'running' ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)))[0];
 }
 
-export interface Scenario { name: string; goal: string; maxSteps: number; detail: [string, string, string, string, string, string] }
+export interface Scenario { name: string; goal: string; maxSteps: number; agent: string; detail: [string, string, string, string, string, string]; uses: [Uses, Uses, Uses, Uses, Uses, Uses] }
+const U = (provider: string, skills: string[], tools: string[], plugins: string[] = []): Uses => ({ provider, skills, tools, plugins });
 export const SCENARIOS: Scenario[] = [
-  { name: 'Invoicing SaaS', goal: 'Build a small invoicing SaaS: login, client list, invoice editor, PDF export', maxSteps: 14, detail: ['prompt received and scoped', 'read the brief, looked up invoice numbering rules and a PDF library', 'PLAN.md: 5 pages, 9 files, data model for clients and invoices', 'writing auth, clients, invoice editor, PDF export, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'] },
-  { name: 'Dental clinic booking SaaS', goal: 'Build a booking SaaS for a dental clinic: calendar slots, SMS reminders, deposits', maxSteps: 16, detail: ['prompt received and scoped', 'looked up slot-conflict handling, reminder timing and deposit rules', 'PLAN.md: calendar, patients, reminders, deposits, admin view', 'writing slot engine, booking form, reminder queue, deposit page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'] },
-  { name: 'Support triage SaaS', goal: 'Build a support-ticket triage SaaS: inbox, auto-labels, SLA timers, weekly report', maxSteps: 12, detail: ['prompt received and scoped', 'read sample tickets and SLA conventions', 'PLAN.md: inbox, labels, SLA timers, report', 'writing inbox, labeler, timers, report page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'] },
+  { name: 'Invoicing SaaS', goal: 'Build a small invoicing SaaS: login, client list, invoice editor, PDF export', maxSteps: 14, agent: 'Builder',
+    detail: ['prompt received and scoped', 'read the brief, looked up invoice numbering rules and a PDF library', 'PLAN.md: 5 pages, 9 files, data model for clients and invoices', 'writing auth, clients, invoice editor, PDF export, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
+    uses: [U('', [], []), U('gemini', ['research-brief'], ['web search', 'web fetch'], ['docs-mcp']), U('groq', ['planning', 'data-model'], ['write file']), U('mistral', ['react-ui', 'pdf-export'], ['write file', 'self-review']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
+  { name: 'Dental clinic booking SaaS', goal: 'Build a booking SaaS for a dental clinic: calendar slots, SMS reminders, deposits', maxSteps: 16, agent: 'Builder',
+    detail: ['prompt received and scoped', 'looked up slot-conflict handling, reminder timing and deposit rules', 'PLAN.md: calendar, patients, reminders, deposits, admin view', 'writing slot engine, booking form, reminder queue, deposit page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
+    uses: [U('', [], []), U('groq', ['research-brief'], ['web search', 'web fetch']), U('gemini', ['planning', 'scheduling'], ['write file']), U('mistral', ['react-ui', 'sms-reminders'], ['write file', 'self-review'], ['calendar-mcp']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
+  { name: 'Support triage SaaS', goal: 'Build a support-ticket triage SaaS: inbox, auto-labels, SLA timers, weekly report', maxSteps: 12, agent: 'Builder',
+    detail: ['prompt received and scoped', 'read sample tickets and SLA conventions', 'PLAN.md: inbox, labels, SLA timers, report', 'writing inbox, labeler, timers, report page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
+    uses: [U('', [], []), U('gemini', ['ticket-triage'], ['web search', 'mcp call'], ['helpdesk-mcp']), U('groq', ['planning', 'sla-rules'], ['write file']), U('mistral', ['react-ui', 'report-charts'], ['write file', 'self-review']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
 ];
 
 /** The timeline of one MOCK scenario, one frame per step. The approval gate holds for a few frames, then the story completes. */
@@ -66,8 +85,8 @@ export function mockFrames(sc: Scenario): Story[] {
   const cut = [1, 1 + Math.ceil(n * 0.2), 1 + Math.ceil(n * 0.35), n - 3];
   const frames: Story[] = [];
   const mk = (step: number, active: number, waiting: boolean, done: boolean): Story => {
-    const stages = blank().map((s, i) => ({ ...s, detail: sc.detail[i], status: (done ? 'done' : i < active ? 'done' : i === active ? (waiting ? 'waiting' : 'active') : 'todo') as StageStatus }));
-    return { source: 'mock', scenario: sc.name, goal: sc.goal, stages, active: done ? 5 : active, step, maxSteps: n, waiting, done, halted: false };
+    const stages = blank().map((s, i) => ({ ...s, detail: sc.detail[i], uses: sc.uses[i], status: (done ? 'done' : i < active ? 'done' : i === active ? (waiting ? 'waiting' : 'active') : 'todo') as StageStatus }));
+    return { source: 'mock', scenario: sc.name, goal: sc.goal, agent: sc.agent, provider: sc.uses[Math.min(active, 5)].provider || sc.uses[3].provider, stages, active: done ? 5 : active, step, maxSteps: n, waiting, done, halted: false };
   };
   for (let s = 1; s <= n - 2; s++) frames.push(mk(s, s <= cut[0] ? 0 : s <= cut[1] ? 1 : s <= cut[2] ? 2 : 3, false, false));
   for (let i = 0; i < 4; i++) frames.push(mk(n - 2, 4, true, false));
