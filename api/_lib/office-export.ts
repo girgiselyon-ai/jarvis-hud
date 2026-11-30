@@ -6,7 +6,7 @@ import ExcelJS from 'exceljs';
 import PptxGenJS from 'pptxgenjs';
 import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
-import { safeName } from './exporters';
+import { safeName } from './exporters.js';
 
 export type OfficeKind = 'docx' | 'xlsx' | 'pptx';
 const MIME: Record<OfficeKind, string> = {

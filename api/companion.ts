@@ -8,6 +8,7 @@ import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveIn
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { limitsView } from './_lib/limits.js';
+import { studioBuild } from './_lib/studio.js';
 import { inbox } from './_lib/inbox.js';
 import { smokeRun, smokeLast } from './_lib/smoke.js';
 import { RISK_TABLE } from './_lib/risk.js';
@@ -64,6 +65,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json(await createPairCode(db));
         return;
       }
+      if (a === 'studio_build') { const r = await studioBuild(b); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'limits_get') { res.status(200).json({ ok: true, ...(await limitsView(db)), smoke: await smokeLast(db) }); return; }
       if (a === 'risk_get') { res.status(200).json({ ok: true, table: RISK_TABLE }); return; }
       if (a === 'smoke_run') { const r = await smokeRun(db); res.status(r.ok ? 200 : 429).json(r); return; }

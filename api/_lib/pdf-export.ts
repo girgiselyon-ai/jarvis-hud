@@ -6,7 +6,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
 import fontkit from '@pdf-lib/fontkit';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-import { safeName } from './exporters';
+import { safeName } from './exporters.js';
 
 export type Block = ({ type: 'h1' | 'h2' | 'p' } & { text: string }) | { type: 'ul'; items: string[] };
 export interface PdfDoc { title: string; blocks: Block[]; footer?: string }
