@@ -1,4 +1,5 @@
 import { requireSession } from './_lib/session.js';
+import { geminiModels } from './_lib/brain.js';
 /**
  * Speech to text on Groq Whisper. The browser posts a short recorded clip as
  * base64; the key never leaves the server.
@@ -24,25 +25,26 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
-  // Gemini first (audio understanding on the main brain); Whisper is the automatic fallback.
+  // Gemini audio understanding first, model by model in the brain's order; Whisper after all of them.
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
-    try {
-      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
-      const mimeType: string = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the audio exactly as spoken. Output only the transcript, no commentary, no timestamps.' }, { inline_data: { mime_type: mimeType, data: audio } }] }], generationConfig: { temperature: 0 } }),
-        signal: AbortSignal.timeout(25_000),
-      });
-      const j: any = await r.json().catch(() => ({}));
-      const text = r.ok ? (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => String(p.text ?? '')).join('').trim() : '';
-      if (text) {
-        res.status(200).json({ text, engine: 'gemini' });
-        return;
-      }
-    } catch { /* fall through to Whisper */ }
+    const mimeType: string = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
+    for (const gm of geminiModels().slice(0, 4)) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the audio exactly as spoken. Output only the transcript, no commentary, no timestamps.' }, { inline_data: { mime_type: mimeType, data: audio } }] }], generationConfig: { temperature: 0 } }),
+          signal: AbortSignal.timeout(20_000),
+        });
+        const j: any = await r.json().catch(() => ({}));
+        const text = r.ok ? (j.candidates?.[0]?.content?.parts ?? []).map((p: any) => String(p.text ?? '')).join('').trim() : '';
+        if (text) {
+          res.status(200).json({ text, engine: 'gemini', model: gm });
+          return;
+        }
+      } catch { /* next model */ }
+    }
   }
 
   try {

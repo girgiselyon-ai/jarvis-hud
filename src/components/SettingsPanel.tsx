@@ -195,7 +195,7 @@ export function SettingsPanel() {
       </div>
 
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brainSel !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> FALLS BACK TO GROQ</b>}</span>
+        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brainSel !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> RUNS FROM THE LADDER</b>}</span>
         <select
           value={brainSel}
           onChange={(e) => setDBrain(e.target.value === brain ? null : e.target.value)}

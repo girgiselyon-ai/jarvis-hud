@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
-import { badRegistryUrl, ladderFor, normalizeLadder, planBrain, planFor, slug } from '../api/_lib/brain.ts';
+import { badRegistryUrl, brainChain, geminiModels, ladderFor, normalizeLadder, planBrain, planFor, slug } from '../api/_lib/brain.ts';
 
 process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
 const seal = (provider: string, secret: string) => {
@@ -14,8 +14,8 @@ const seal = (provider: string, secret: string) => {
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
 };
 
-test('ladder is normalized: known ids only, no groq, no duplicates, max 10', () => {
-  assert.deepEqual(normalizeLadder(['openai', 'groq', 'evil', 'openai', 'gemini'], ['openai', 'gemini']), ['openai', 'gemini']);
+test('ladder is normalized: known ids only, groq is a normal slot, no duplicates, max 10', () => {
+  assert.deepEqual(normalizeLadder(['openai', 'groq', 'evil', 'openai', 'gemini'], ['openai', 'gemini', 'groq']), ['openai', 'groq', 'gemini']);
   assert.deepEqual(normalizeLadder('nope', ['openai']), []);
   const many = Array.from({ length: 12 }, (_, i) => 'p' + i);
   assert.equal(normalizeLadder(many, many).length, 10);
@@ -51,16 +51,23 @@ test('a registry provider plans real with its own URL, and every miss is explici
   assert.ok((await db.collection('net_audit').find({ type: 'ladder_skip' }).toArray()).length >= 1);
 });
 
-test('ladder excludes the primary and groq; planBrain accepts registry ids', async () => {
+test('ladder keeps the user order (groq included) and leaves out the primary; planBrain accepts registry ids', async () => {
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openai', 'x-acme', 'groq'] });
-  assert.deepEqual(await ladderFor(db, 'openai'), ['x-acme']);
+  assert.deepEqual(await ladderFor(db, 'openai'), ['x-acme', 'groq']);
+  assert.deepEqual(await brainChain(db, 'gemini'), ['gemini', 'openai', 'x-acme', 'groq']);
   await db.collection('net_registry').insertOne({ _id: 'x-acme', name: 'Acme', baseUrl: 'https://api.acme.test/v1', model: 'm' });
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'x-acme' });
   await db.collection('net_policy').insertOne({ _id: 'x-acme', mode: 'mock', enabled: true });
   const p = await planBrain(db);
   assert.equal(p.kind, 'mock');
   assert.equal(p.brain, 'x-acme');
+});
+
+test('the Gemini chain lists every model in order and never repeats one', () => {
+  const m = geminiModels();
+  assert.ok(m.length >= 3);
+  assert.equal(new Set(m).size, m.length);
 });
 
 test('every provider except groq can be a brain; manus is mock-only', async () => {

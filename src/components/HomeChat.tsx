@@ -156,13 +156,13 @@ export function HomeChat() {
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
           <input id="commandInput" type="text" autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Ask or give a directive..." className="w-full bg-transparent border-none outline-none font-mono-tech text-xs text-[var(--text-main)] placeholder-[var(--text-dim)]" />
         </div>
-        <label className="hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider cursor-pointer" title="Attach a file (image, txt, md, json, csv, PDF). It is saved first. JARVIS only sees a text file if you tick SHOW TO JARVIS.">
+        <label className="hud-btn whitespace-nowrap px-1.5 py-1.5 font-orbitron text-[10px] font-bold tracking-wider cursor-pointer" title="Attach a file (image, txt, md, json, csv, PDF). It is saved first. JARVIS only sees a text file if you tick SHOW TO JARVIS.">
           ATTACH
           <input type="file" multiple className="hidden" accept={ATTACH_ACCEPT} onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
         </label>
-        <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-2 py-1.5 font-orbitron text-xs font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
-        <button type="button" id="voiceLoop" aria-pressed={state.voiceLoop} onClick={() => (state.voiceLoop ? stopVoiceLoop() : void startVoiceLoop())} title="Continuous voice chat: speak, JARVIS answers aloud, then listens again. The mic stays closed while JARVIS speaks. Stop ends the link. Risky actions still need a click on CONFIRM, never a spoken yes." className={`hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider ${state.voiceLoop ? 'active' : ''}`}>{state.voiceLoop ? 'VOICE: STOP' : 'VOICE CHAT'}</button>
-        <button type="submit" className="hud-btn px-3 py-1.5 font-orbitron text-xs font-bold tracking-wider">EXEC</button>
+        <button type="button" aria-expanded={menu} onClick={() => setMenu((m) => !m)} className={`hud-btn whitespace-nowrap px-1.5 py-1.5 font-orbitron text-[10px] font-bold tracking-wider ${menu ? 'active' : ''}`} title="Run an approved skill or agent. You can also type /">RUN ▾</button>
+        <button type="button" id="voiceLoop" aria-pressed={state.voiceLoop} onClick={() => (state.voiceLoop ? stopVoiceLoop() : void startVoiceLoop())} title="Continuous voice chat: speak, JARVIS answers aloud, then listens again. The mic stays closed while JARVIS speaks. Stop ends the link. Risky actions still need a click on CONFIRM, never a spoken yes." className={`hud-btn whitespace-nowrap px-1.5 py-1.5 font-orbitron text-[10px] font-bold tracking-wider ${state.voiceLoop ? 'active' : ''}`}>{state.voiceLoop ? 'VOICE: STOP' : 'VOICE CHAT'}</button>
+        <button type="submit" className="hud-btn px-2 py-1.5 font-orbitron text-[10px] font-bold tracking-wider">EXEC</button>
       </form>
       <div className="flex flex-wrap items-center gap-1 font-mono-tech text-[9px] tracking-widest" aria-label="quick run">
         <span className="text-[var(--text-dim)]">QUICK RUN</span>

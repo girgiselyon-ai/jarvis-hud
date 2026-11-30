@@ -2,8 +2,9 @@ import { dlp } from './_lib/gateway.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { BRAINS, badRegistryUrl, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
+import { BRAINS, badRegistryUrl, geminiModels, geminiSearchModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
+import { searchLadder } from './_lib/web.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
@@ -156,6 +157,8 @@ async function overview(db: any): Promise<Doc> {
     masterKey: { configured: !!masterKey() },
     brain: (BRAINS as readonly string[]).includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
     ladder: normalizeLadder(ladderDoc?.order, all.map((x) => x.id)),
+    gemini: { models: geminiModels(), search: geminiSearchModels() },
+    searchLadder: await searchLadder(db),
     global,
     spend,
     providers,
@@ -263,9 +266,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       await audit(db, 'registry_removed', id);
     } else if (action === 'ladder_save') {
       const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
-      const order = normalizeLadder(b.order, [...IDS.filter((x) => x !== 'groq'), ...regIds]);
+      const order = normalizeLadder(b.order, [...IDS, ...regIds]);
       await policies.updateOne({ _id: 'ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
       await audit(db, 'ladder_saved', 'ladder', order.join(' > ') || 'empty');
+    } else if (action === 'search_ladder_save') {
+      const known = ['gemini', 'tavily'];
+      const raw = (Array.isArray(b.order) ? b.order : []).map((x: unknown) => String(x)).filter((x: string) => known.includes(x));
+      const order = raw.filter((x: string, i: number) => raw.indexOf(x) === i);
+      await policies.updateOne({ _id: 'search_ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
+      await audit(db, 'search_ladder_saved', 'search', order.join(' > ') || 'empty');
     } else if (IDS.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
       if (action === 'set_provider') {
         const patch: Doc = {

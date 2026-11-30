@@ -1,6 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { dlp } from './gateway.js';
+import { geminiSearchModels } from './brain.js';
 
 type Doc = Record<string, any>;
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -13,7 +14,7 @@ const OUT_CHARS = 4000;
 
 export async function webStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
-  return { enabled: c?.enabled !== false, keyed: !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY), provider: process.env.GEMINI_API_KEY ? 'Gemini (Tavily fallback)' : 'Tavily', mode: (process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY) ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+  return { enabled: c?.enabled !== false, keyed: !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY), provider: process.env.GEMINI_API_KEY ? 'Gemini grounding, then Tavily' : 'Tavily', mode: (process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY) ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
 }
 export async function setWebEnabled(db: any, on: boolean): Promise<void> {
   await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
@@ -30,47 +31,70 @@ async function gate(db: any, kind: 'search' | 'fetch'): Promise<string | null> {
   return null;
 }
 
-export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; mock?: boolean; results?: Array<{ title: string; url: string; snippet: string }>; error?: string }> {
+/** Search providers, in the order they are tried. Editable in Settings (net_policy _id "search_ladder"). */
+const SEARCH_PROVIDERS = ['gemini', 'tavily'];
+export async function searchLadder(db: any): Promise<string[]> {
+  const d: Doc | null = await db.collection('net_policy').findOne({ _id: 'search_ladder' });
+  const order = (Array.isArray(d?.order) ? d!.order : []).map((x: unknown) => String(x)).filter((x: string) => SEARCH_PROVIDERS.includes(x));
+  const uniq = order.filter((x: string, i: number) => order.indexOf(x) === i);
+  return [...uniq, ...SEARCH_PROVIDERS.filter((p) => !uniq.includes(p))];
+}
+
+export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; mock?: boolean; results?: Array<{ title: string; url: string; snippet: string }>; engine?: string; error?: string }> {
   const q = typeof query === 'string' ? query.trim().slice(0, 300) : '';
   if (!q) return { ok: false, error: 'empty query' };
   const f = dlp(q);
   if (!f.clean) { await audit(db, 'web_search_blocked', 'dlp', `query withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `query blocked by DLP (${f.findings.join(', ')})` }; }
   const g = await gate(db, 'search');
   if (g) return { ok: false, error: g };
-  const gk = process.env.GEMINI_API_KEY;
-  if (gk) {
-    try {
-      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ parts: [{ text: `Answer this query with current web facts, briefly: ${q}` }] }], tools: [{ google_search: {} }] }), signal: AbortSignal.timeout(15_000) });
-      const j: any = await r.json().catch(() => ({}));
-      if (r.ok) {
-        const cand = j.candidates?.[0];
-        const summary = (cand?.content?.parts ?? []).map((p: Doc) => String(p.text ?? '')).join(' ').trim();
-        const chunks = Array.isArray(cand?.groundingMetadata?.groundingChunks) ? cand.groundingMetadata.groundingChunks : [];
-        const results = chunks.filter((c: Doc) => c.web?.uri).slice(0, 6).map((c: Doc) => ({ title: String(c.web.title ?? c.web.uri).slice(0, 160), url: String(c.web.uri).slice(0, 300), snippet: summary.slice(0, 500) }));
-        if (results.length || summary) {
-          await audit(db, 'web_search', q, `Gemini grounding, ${results.length} source(s)`);
-          return { ok: true, results: results.length ? results : [{ title: 'Gemini search summary', url: 'https://ai.google.dev', snippet: summary.slice(0, 500) }] };
-        }
-        await audit(db, 'web_search_failed', q, 'Gemini grounding returned nothing, trying Tavily');
-      } else {
-        await audit(db, 'web_search_failed', q, `Gemini grounding said ${r.status}, trying Tavily`);
+  const notes: string[] = [];
+  for (const prov of await searchLadder(db)) {
+    if (prov === 'gemini') {
+      const gk = process.env.GEMINI_API_KEY;
+      if (!gk) { notes.push('Gemini: no key'); continue; }
+      // Every Gemini search model in order; a 429 or an empty answer moves to the next model.
+      for (const gm of geminiSearchModels()) {
+        try {
+          const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': gk }, body: JSON.stringify({ contents: [{ parts: [{ text: `Answer this query with current web facts, briefly: ${q}` }] }], tools: [{ google_search: {} }] }), signal: AbortSignal.timeout(15_000) });
+          const j: any = await r.json().catch(() => ({}));
+          if (r.ok) {
+            const cand = j.candidates?.[0];
+            const summary = (cand?.content?.parts ?? []).map((p: Doc) => String(p.text ?? '')).join(' ').trim();
+            const chunks = Array.isArray(cand?.groundingMetadata?.groundingChunks) ? cand.groundingMetadata.groundingChunks : [];
+            const results = chunks.filter((c: Doc) => c.web?.uri).slice(0, 6).map((c: Doc) => ({ title: String(c.web.title ?? c.web.uri).slice(0, 160), url: String(c.web.uri).slice(0, 300), snippet: summary.slice(0, 500) }));
+            if (results.length || summary) {
+              await audit(db, 'web_search', q, `Gemini grounding on ${gm}, ${results.length} source(s)${notes.length ? ` (after ${notes.join('; ')})` : ''}`);
+              return { ok: true, engine: `gemini/${gm}`, results: results.length ? results : [{ title: 'Gemini search summary', url: 'https://ai.google.dev', snippet: summary.slice(0, 500) }] };
+            }
+            notes.push(`${gm}: empty answer`);
+            await audit(db, 'web_search_failed', q, `Gemini grounding on ${gm} returned nothing, next model`);
+          } else {
+            notes.push(`${gm}: ${r.status}`);
+            await audit(db, 'web_search_failed', q, `Gemini grounding on ${gm} said ${r.status}, next model`);
+          }
+        } catch { notes.push(`${gm}: unreachable`); await audit(db, 'web_search_failed', q, `Gemini grounding on ${gm} unreachable, next model`); }
       }
-    } catch { await audit(db, 'web_search_failed', q, 'Gemini grounding unreachable, trying Tavily'); }
+      continue;
+    }
+    if (prov === 'tavily') {
+      const key = process.env.TAVILY_API_KEY;
+      if (!key) { notes.push('Tavily: no key'); continue; }
+      try {
+        const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ query: q, max_results: 6, search_depth: 'basic' }), signal: AbortSignal.timeout(12_000) });
+        const j: any = await r.json().catch(() => ({}));
+        if (!r.ok) { notes.push(`Tavily: ${r.status}`); await audit(db, 'web_search_failed', q, `Tavily said ${r.status}`); continue; }
+        const results = (Array.isArray(j.results) ? j.results : []).slice(0, 6).map((x: Doc) => ({ title: String(x.title ?? '').slice(0, 160), url: String(x.url ?? '').slice(0, 300), snippet: String(x.content ?? '').slice(0, 500) }));
+        await audit(db, 'web_search', q, `${results.length} results via Tavily${notes.length ? ` (after ${notes.join('; ')})` : ''}`);
+        return { ok: true, engine: 'tavily', results };
+      } catch { notes.push('Tavily: unreachable'); await audit(db, 'web_search_failed', q, 'Tavily unreachable or timed out'); }
+    }
   }
-  const key = process.env.TAVILY_API_KEY;
-  if (!key) {
+  if (!process.env.GEMINI_API_KEY && !process.env.TAVILY_API_KEY) {
     await audit(db, 'web_search', q, 'MOCK, no search key set');
-    return { ok: true, mock: true, results: [{ title: 'MOCK result: no search key is set yet', url: 'https://example.com/mock', snippet: 'MOCK. Real web results appear once a search key is added on the server. Nothing was searched.' }] };
+    return { ok: true, mock: true, engine: 'mock', results: [{ title: 'MOCK result: no search key is set yet', url: 'https://example.com/mock', snippet: 'MOCK. Real web results appear once a search key is added on the server. Nothing was searched.' }] };
   }
-  try {
-    const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ query: q, max_results: 6, search_depth: 'basic' }), signal: AbortSignal.timeout(12_000) });
-    const j: any = await r.json().catch(() => ({}));
-    if (!r.ok) { await audit(db, 'web_search_failed', q, `provider said ${r.status}`); return { ok: false, error: `search provider said ${r.status}` }; }
-    const results = (Array.isArray(j.results) ? j.results : []).slice(0, 6).map((x: Doc) => ({ title: String(x.title ?? '').slice(0, 160), url: String(x.url ?? '').slice(0, 300), snippet: String(x.content ?? '').slice(0, 500) }));
-    await audit(db, 'web_search', q, `${results.length} results via Tavily`);
-    return { ok: true, results };
-  } catch { await audit(db, 'web_search_failed', q, 'network error or timeout'); return { ok: false, error: 'search unreachable' }; }
+  await audit(db, 'web_search_failed', q, `every search provider missed: ${notes.join('; ').slice(0, 140)}`);
+  return { ok: false, error: `no search provider answered (${notes.join('; ')})` };
 }
 
 const privateIp = (ip: string): boolean => {

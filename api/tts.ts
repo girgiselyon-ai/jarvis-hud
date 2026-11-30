@@ -44,29 +44,33 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
-  // Gemini TTS first (the main brain's own voice); Orpheus on Groq is the automatic fallback.
+  // Gemini TTS first, model by model; Orpheus on Groq only after every Gemini voice model missed.
   const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
-    try {
-      const tm = process.env.GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts';
-      const voice = process.env.GEMINI_TTS_VOICE ?? 'Charon';
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${tm}:generateContent`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
-        body: JSON.stringify({ contents: [{ parts: [{ text: text.slice(0, 900) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
-        signal: AbortSignal.timeout(25_000),
-      });
-      const j: any = await r.json().catch(() => ({}));
-      const data: unknown = j.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data ?? j.candidates?.[0]?.content?.parts?.[0]?.inline_data?.data;
-      if (r.ok && typeof data === 'string' && data.length > 100) {
-        const pcm = Buffer.from(data, 'base64');
-        res.setHeader('Content-Type', 'audio/wav');
-        res.setHeader('Cache-Control', 'no-store');
-        res.setHeader('X-Voice-Engine', 'gemini');
-        res.status(200).send(pcmToWav(pcm, 24_000));
-        return;
-      }
-    } catch { /* fall through to Orpheus */ }
+    const envModels = (process.env.GEMINI_TTS_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+    const models = envModels.length ? envModels : [process.env.GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
+    const voice = process.env.GEMINI_TTS_VOICE ?? 'Charon';
+    for (const tm of models) {
+      try {
+        const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${tm}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
+          body: JSON.stringify({ contents: [{ parts: [{ text: text.slice(0, 900) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
+          signal: AbortSignal.timeout(25_000),
+        });
+        const j: any = await r.json().catch(() => ({}));
+        const data: unknown = j.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data ?? j.candidates?.[0]?.content?.parts?.[0]?.inline_data?.data;
+        if (r.ok && typeof data === 'string' && data.length > 100) {
+          const pcm = Buffer.from(data, 'base64');
+          res.setHeader('Content-Type', 'audio/wav');
+          res.setHeader('Cache-Control', 'no-store');
+          res.setHeader('X-Voice-Engine', 'gemini');
+          res.setHeader('X-Voice-Model', tm);
+          res.status(200).send(pcmToWav(pcm, 24_000));
+          return;
+        }
+      } catch { /* next voice model */ }
+    }
   }
 
   try {

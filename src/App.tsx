@@ -195,7 +195,12 @@ function Shell() {
         {tab === 'companion' && <CompanionPanel />}
         {tab === 'files' && <FilesPanel />}
         {tab === 'activity' && <ActivityPanel />}
-        {tab === 'settings' && <SettingsPanel />}
+        {tab === 'settings' && (
+          <>
+            <SettingsPanel />
+            <LadderPanel />
+          </>
+        )}
       </main>
       <Viewer />
       <ConfirmBanner />

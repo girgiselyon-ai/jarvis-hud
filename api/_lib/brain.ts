@@ -18,7 +18,7 @@ const EXTERNAL: Record<string, { url: string; model: string; label: string }> = 
 export type BrainPlan =
   | { kind: 'groq'; brain: BrainId; fallback?: string }
   | { kind: 'mock'; brain: BrainId; label: string }
-  | { kind: 'real'; brain: BrainId; label: string; url: string; model: string; secret: string };
+  | { kind: 'real'; brain: BrainId; label: string; url: string; model: string; models: string[]; secret: string };
 
 export function masterKey(): Buffer | null {
   const raw = process.env.JARVIS_MASTER_KEY;
@@ -41,14 +41,50 @@ export async function brainAudit(db: any, type: string, target: string, detail =
   }
 }
 
+/** Ordered Gemini models: the base of the brain chain. GEMINI_MODELS wins, else GEMINI_MODEL first, then the rest. */
+export function geminiModels(): string[] {
+  const env = (process.env.GEMINI_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const first = (process.env.GEMINI_MODEL ?? '').trim();
+  const def = ['gemini-flash-lite-latest', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.5-pro', 'gemini-2.0-flash'];
+  const list = env.length ? env : [...(first ? [first] : []), ...def];
+  return list.filter((m, i) => list.indexOf(m) === i);
+}
+
+/** Ordered Gemini models for Google Search grounding. flash-lite has no free grounding quota, so the 2.x flash models lead. */
+export function geminiSearchModels(): string[] {
+  const env = (process.env.GEMINI_SEARCH_MODELS ?? process.env.GEMINI_SEARCH_MODEL ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const def = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash', 'gemini-2.5-flash-lite', 'gemini-flash-lite-latest'];
+  const list = env.length ? env : def;
+  return list.filter((m, i) => list.indexOf(m) === i);
+}
+
+/** Default models per provider, tried in order inside that provider's slot. */
+export function providerModels(brain: string): string[] {
+  switch (brain) {
+    case 'gemini': return geminiModels();
+    case 'groq': return [process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b', process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'].filter((m, i, a) => a.indexOf(m) === i);
+    case 'openai': return ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'];
+    case 'anthropic': return ['claude-3-5-haiku-latest', 'claude-3-5-sonnet-latest'];
+    case 'openrouter': return ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet'];
+    default: return [];
+  }
+}
+
+/** The models to try for one provider: the models the user allowed if he set any, else the defaults. */
+export function modelsFor(brain: string, allowed?: unknown): string[] {
+  const list = Array.isArray(allowed) ? allowed.map((m) => String(m).trim()).filter(Boolean) : [];
+  const out = list.length ? list : providerModels(brain);
+  return out.filter((m, i) => out.indexOf(m) === i);
+}
+
 export const slug = (s: string): string => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 24);
 
-/** Pure: keep only known, non-groq, unique ids, in order, at most 10. */
+/** Pure: keep only known, unique ids in order, at most 10. Groq is an ordinary slot the user can place. */
 export function normalizeLadder(order: unknown, known: string[]): string[] {
   const out: string[] = [];
   for (const x of Array.isArray(order) ? order : []) {
     const id = String(x);
-    if (id !== 'groq' && known.includes(id) && !out.includes(id)) out.push(id);
+    if (known.includes(id) && !out.includes(id)) out.push(id);
     if (out.length >= 10) break;
   }
   return out;
@@ -100,7 +136,17 @@ export function localUrlError(raw: string): string | null {
 
 export async function ladderFor(db: any, primary: string): Promise<string[]> {
   const doc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
-  return (Array.isArray(doc?.order) ? doc!.order : []).filter((x: string) => x !== primary && x !== 'groq');
+  return (Array.isArray(doc?.order) ? doc!.order : []).filter((x: string) => x !== primary);
+}
+
+/**
+ * The full chain: the selected brain, then the ladder in the order the user saved, and Groq wherever
+ * he placed it (last, if he never placed it). Nothing jumps to Groq by default any more.
+ */
+export async function brainChain(db: any, primary: string): Promise<string[]> {
+  const chain = [primary, ...(await ladderFor(db, primary))];
+  if (primary !== 'groq' && !chain.includes('groq')) chain.push('groq');
+  return chain;
 }
 
 /**
@@ -139,8 +185,9 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
   } catch {
     return fb('key unreadable');
   }
-  const model = Array.isArray(pol.allowedModels) && pol.allowedModels[0] ? String(pol.allowedModels[0]) : ext.model;
-  return { kind: 'real', brain, label: ext.label, url: ext.url, model, secret };
+  const models = modelsFor(brain, pol.allowedModels);
+  const model = models[0] ?? ext.model;
+  return { kind: 'real', brain, label: ext.label, url: ext.url, model, models: models.length ? models : [model], secret };
 }
 
 /** The server decides the brain for every chat from the stored selection. */

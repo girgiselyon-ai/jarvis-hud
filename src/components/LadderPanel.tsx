@@ -5,13 +5,16 @@ interface Prov { id: string; name: string; category: string; registry?: boolean;
 
 const input = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
-const ELIGIBLE = (p: Prov) => p.id !== 'groq';
+const ELIGIBLE = (_p: Prov) => true;
 
 export function LadderPanel() {
   const [provs, setProvs] = useState<Prov[]>([]);
   const [saved, setSaved] = useState<string[]>([]);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [brain, setBrain] = useState('groq');
+  const [gem, setGem] = useState<{ models: string[]; search: string[] }>({ models: [], search: [] });
+  const [search, setSearch] = useState<string[]>([]);
+  const [searchDraft, setSearchDraft] = useState<string[] | null>(null);
   const [err, setErr] = useState('');
   const [f, setF] = useState({ name: '', baseUrl: '', model: '' });
   const [testMsg, setTestMsg] = useState<Record<string, string>>({});
@@ -45,6 +48,8 @@ export function LadderPanel() {
     setProvs(j.providers ?? []);
     setSaved(j.ladder ?? []);
     setBrain(j.brain ?? 'groq');
+    if (j.gemini) setGem(j.gemini);
+    if (Array.isArray(j.searchLadder)) setSearch(j.searchLadder);
   };
   const load = useCallback(async () => {
     try {
@@ -85,7 +90,7 @@ export function LadderPanel() {
       </div>
 
       <div className="font-mono-tech text-[11px] flex flex-col gap-1.5">
-        <div className="text-[var(--text-dim)]">When the selected brain fails, JARVIS tries these in order, then Groq. Every miss is logged and shown, never silent.</div>
+        <div className="text-[var(--text-dim)]">When the selected brain fails, JARVIS walks this chain in your order: every Gemini model first (inside the Gemini slot), then the providers below, with Groq wherever you put it. Every miss is logged and shown, never silent.</div>
         <div className="flex items-center gap-2 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
           <span className="text-[var(--primary)]">1</span><span>{name(brain)} (selected brain)</span>
         </div>
@@ -97,9 +102,17 @@ export function LadderPanel() {
             <button type="button" className={btn} onClick={() => setDraft(order.filter((x) => x !== id))}>REMOVE</button>
           </div>
         ))}
-        <div className="flex items-center gap-2 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)] text-[var(--text-dim)]">
-          <span>{order.length + 2}</span><span>Groq (always the last step)</span>
-        </div>
+        {!order.includes('groq') && (
+          <div className="flex items-center gap-2 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)] text-[var(--text-dim)]">
+            <span>{order.length + 2}</span><span>Groq (last resort, not in the ladder: add it to give it a real place)</span>
+          </div>
+        )}
+        {gem.models.length > 0 && (
+          <div className="bg-black/20 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.12)] text-[10px] text-[var(--text-dim)]">
+            <b className="text-[var(--primary)]">GEMINI MODELS (in order, inside the Gemini slot):</b> {gem.models.join(' > ')}
+            {gem.search.length > 0 && <div className="mt-0.5"><b className="text-[var(--primary)]">SEARCH:</b> {gem.search.join(' > ')} (then Tavily)</div>}
+          </div>
+        )}
         <div className="flex items-center gap-2 flex-wrap">
           {candidates.map((p) => (
             <button key={p.id} type="button" className={btn} onClick={() => setDraft([...order, p.id])}>+ {p.name}</button>
@@ -108,6 +121,24 @@ export function LadderPanel() {
           {dirty && <span className="text-[var(--accent)] text-[10px]">unsaved changes</span>}
           <button type="button" className={btn} disabled={!dirty} onClick={() => setDraft(null)}>DISCARD</button>
           <button type="button" className={btn} disabled={!dirty} onClick={() => void saveLadder()}>SAVE</button>
+        </div>
+      </div>
+
+      <div className="panel-header pb-1 font-orbitron text-[11px] tracking-widest text-[var(--primary)]">SEARCH ORDER</div>
+      <div className="font-mono-tech text-[11px] flex flex-col gap-1.5">
+        <div className="text-[var(--text-dim)]">Web search tries these providers in this order. Inside Gemini every search model is tried first (see the list above), then the next provider.</div>
+        {(searchDraft ?? search).map((id, i) => (
+          <div key={id} className="flex items-center gap-2 bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)]">
+            <span className="text-[var(--primary)]">{i + 1}</span><span className="flex-1">{id === 'gemini' ? 'Google Gemini grounding' : 'Tavily'}</span>
+            <button type="button" className={btn} onClick={() => { const o = [...(searchDraft ?? search)]; const j = i - 1; if (j < 0) return; [o[i], o[j]] = [o[j], o[i]]; setSearchDraft(o); }}>UP</button>
+            <button type="button" className={btn} onClick={() => { const o = [...(searchDraft ?? search)]; const j = i + 1; if (j >= o.length) return; [o[i], o[j]] = [o[j], o[i]]; setSearchDraft(o); }}>DOWN</button>
+          </div>
+        ))}
+        <div className="flex items-center gap-2 flex-wrap">
+          {searchDraft !== null && <span className="text-[var(--accent)] text-[10px]">unsaved changes</span>}
+          <span className="ml-auto" />
+          <button type="button" className={btn} disabled={searchDraft === null} onClick={() => setSearchDraft(null)}>DISCARD</button>
+          <button type="button" className={btn} disabled={searchDraft === null} onClick={() => { void post({ action: 'search_ladder_save', order: searchDraft ?? search }).then((ok) => ok && setSearchDraft(null)); }}>SAVE</button>
         </div>
       </div>
 

@@ -1,7 +1,7 @@
 // Agent runner: a multi-step job where every step is one short server call (Vercel Hobby limit), state lives in Mongo.
 // Tools: web_search, web_fetch (existing guarded tools) and a final report. Nothing here can touch devices or spend money.
 import { IDENTITY } from './identity.js';
-import { brainAudit } from './brain.js';
+import { brainAudit, geminiModels } from './brain.js';
 import { dlp } from './gateway.js';
 import { webFetch, webSearch } from './web.js';
 import { queueDriveAction } from './drive.js';
@@ -104,9 +104,22 @@ const MODELS = () => [process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', p
 
 async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
-  if (!key) return { ok: false, error: 'no brain key on the server' };
   let last = 'brain unreachable or too slow';
   let wait: number | undefined;
+  // Gemini first, model by model; the Groq models are the tail of the chain.
+  const gk = process.env.GEMINI_API_KEY;
+  if (gk) {
+    for (const gm of geminiModels().slice(0, 3)) {
+      try {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
+        const j: any = await r.json().catch(() => ({}));
+        const text = String(j?.choices?.[0]?.message?.content ?? '');
+        if (r.ok && text.trim()) return { ok: true, text, model: `gemini/${gm}` };
+        last = `gemini ${gm} said ${r.status}`;
+      } catch { last = `gemini ${gm} unreachable`; }
+    }
+  }
+  if (!key) return { ok: false, error: last };
   for (const model of MODELS()) {
     try {
       const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25_000), body: JSON.stringify({ model, messages: msgs, temperature: 0.3, max_tokens: 1100, ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}) }) });
@@ -124,17 +137,6 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
       if (text.trim()) return { ok: true, text, model };
       last = `empty reply from ${model}`;
     } catch { last = `brain unreachable or too slow (${model})`; }
-  }
-  const gk = process.env.GEMINI_API_KEY;
-  if (gk) {
-    const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
-    try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
-      const j: any = await r.json().catch(() => ({}));
-      const text = String(j?.choices?.[0]?.message?.content ?? '');
-      if (r.ok && text.trim()) return { ok: true, text, model: `gemini/${gm}` };
-      last = `${last}; gemini said ${r.status}`;
-    } catch { last = `${last}; gemini unreachable`; }
   }
   return { ok: false, error: last, retryAfter: wait ?? 30 };
 }

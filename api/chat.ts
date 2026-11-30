@@ -2,7 +2,7 @@ import { IDENTITY } from './_lib/identity.js';
 import { coreContext } from './_lib/core.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
-import { brainAudit, ladderFor, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
+import { brainAudit, brainChain, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
  * /api/chat serverless function, so it must not pull the browser SDK in.
@@ -689,23 +689,38 @@ export default async function handler(req: any, res: any): Promise<void> {
         await brainAudit(dbRef, 'brain_fallback', 'vision', `vision brain failed (${vr ? vr.status : 'network'}); continuing without the image`);
       }
     }
-    // Model ladder: the selected provider first, then the saved ladder in order, then Groq. Every miss is logged and shown.
-    const cands: Array<Extract<BrainPlan, { kind: 'real' }>> = plan.kind === 'real' ? [plan] : [];
+    // The chain: the selected brain first (every Gemini model in order when it is Gemini), then the
+    // user's ladder in his saved order, with Groq wherever he put it (last if he never did).
+    type Cand = { brain: string; label: string; model: string; call: () => Promise<Response> };
+    const cands: Cand[] = [];
+    // Provider first, models inside it: every model of this provider is tried before the next provider.
+    const addReal = (p: Extract<BrainPlan, { kind: 'real' }>): void => {
+      for (const m of p.models?.length ? p.models : [p.model]) {
+        cands.push({ brain: p.brain, label: p.label, model: m, call: () => callExternal({ ...p, model: m }) });
+      }
+    };
     const notes: string[] = plan.kind === 'groq' && plan.fallback ? [plan.fallback.replace(/; used Groq$/, '')] : [];
-    if (plan.brain !== 'groq' && plan.kind !== 'mock' && dbRef) {
+    if (plan.kind === 'real') addReal(plan);
+    if (dbRef) {
       try {
-        for (const id of await ladderFor(dbRef, plan.brain)) {
+        for (const id of await brainChain(dbRef, plan.brain)) {
+          if (id === plan.brain) continue;
+          if (id === 'groq') {
+            const gm = route.resolved === 'deep_thinking' ? DEEP_MODEL : route.model;
+            cands.push({ brain: 'groq', label: 'Groq', model: gm, call: () => callGroq(gm, route.resolved === 'deep_thinking') });
+            continue;
+          }
           const lp = await planFor(dbRef, id, true);
-          if (lp.kind === 'real') cands.push(lp);
+          if (lp.kind === 'real') addReal(lp);
         }
       } catch {
-        /* ladder is optional */
+        /* the ladder is optional */
       }
     }
     for (const c of response ? [] : cands) {
       let r: Response | null = null;
       try {
-        r = await callExternal(c);
+        r = await c.call();
       } catch {
         r = null;
       }
@@ -722,11 +737,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       let errBody = '';
       if (r) { try { errBody = (await r.text()).replace(/\s+/g, ' ').slice(0, 120); } catch { /* body unreadable */ } }
-      const why = `${c.label} call failed (${r ? r.status : 'network'})`;
+      const why = `${c.label} ${c.model} failed (${r ? r.status : 'network'})`;
       await brainAudit(dbRef, 'brain_fallback', c.brain, errBody ? `${why}: ${errBody}` : why);
       notes.push(why);
     }
-    if (!response && notes.length) route.fallback = `${notes.join('; ')}; used Groq`;
+    if (!response && notes.length) route.fallback = `${notes.join('; ')}; nothing in the chain answered`;
     if (!response) response = await callGroq(route.model, route.resolved === 'deep_thinking');
     if (plan.kind !== 'real' || route.fallback) {
     if (!response.ok && !images.length && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
@@ -735,24 +750,6 @@ export default async function handler(req: any, res: any): Promise<void> {
       route.model = DEEP_MODEL;
       response = await callGroq(DEEP_MODEL, false);
     }
-    }
-    if (!response.ok && !images.length && process.env.GEMINI_API_KEY) {
-      const gm = process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest';
-      const gr = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.GEMINI_API_KEY}` },
-        body: JSON.stringify({ model: gm, messages: [{ role: 'system', content: sysP(req.body?.project) }, ...withGeminiThoughts(toMessages(contents))], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
-      }).catch(() => null);
-      if (gr && gr.ok) {
-        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}Groq unavailable (${response.status}); used Gemini`;
-        route.model = `gemini/${gm}`;
-        (route as any).provider = 'gemini';
-        response = gr;
-      } else {
-        let gErr = '';
-        if (gr) { try { gErr = (await gr.text()).replace(/\s+/g, ' ').slice(0, 120); } catch { /* body unreadable */ } }
-        await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})${gErr ? `: ${gErr}` : ''}`);
-      }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
