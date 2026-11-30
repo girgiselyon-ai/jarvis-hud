@@ -129,6 +129,17 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
       last = `${last}; gemini said ${r.status}`;
     } catch { last = `${last}; gemini unreachable`; }
   }
+  const ck = process.env.CEREBRAS_API_KEY;
+  if (ck) {
+    const cm = process.env.CEREBRAS_MODEL ?? 'gpt-oss-120b';
+    try {
+      const r = await fetch('https://api.cerebras.ai/v1/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${ck}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: cm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
+      const j: any = await r.json().catch(() => ({}));
+      const text = String(j?.choices?.[0]?.message?.content ?? '');
+      if (r.ok && text.trim()) return { ok: true, text, model: `cerebras/${cm}` };
+      last = `${last}; cerebras said ${r.status}`;
+    } catch { last = `${last}; cerebras unreachable`; }
+  }
   return { ok: false, error: last, retryAfter: wait ?? 30 };
 }
 

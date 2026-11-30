@@ -686,6 +686,22 @@ export default async function handler(req: any, res: any): Promise<void> {
         await brainAudit(dbRef, 'brain_fallback', 'gemini', `Gemini fallback failed (${gr ? gr.status : 'network'})`);
       }
     }
+    if (!response.ok && !images.length && process.env.CEREBRAS_API_KEY) {
+      const cm = process.env.CEREBRAS_MODEL ?? 'gpt-oss-120b';
+      const cr = await fetch('https://api.cerebras.ai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.CEREBRAS_API_KEY}` },
+        body: JSON.stringify({ model: cm, messages: [{ role: 'system', content: systemPrompt(req.body?.project) }, ...toMessages(contents)], tools: groqTools, tool_choice: 'auto', temperature: 0.6, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }),
+      }).catch(() => null);
+      if (cr && cr.ok) {
+        route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}other brains unavailable (${response.status}); used Cerebras free tier`;
+        route.model = `cerebras/${cm}`;
+        (route as any).provider = 'cerebras';
+        response = cr;
+      } else {
+        await brainAudit(dbRef, 'brain_fallback', 'cerebras', `Cerebras fallback failed (${cr ? cr.status : 'network'})`);
+      }
+    }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
       res.status(200);
