@@ -77,11 +77,11 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string } | { ok
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   if (!key) return { ok: false, error: 'no brain key on the server' };
   try {
-    const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: msgs, temperature: 0.3, max_tokens: 1800, reasoning_effort: 'low' }) });
+    const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(30_000), body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: msgs, temperature: 0.3, max_tokens: 1100, reasoning_effort: 'low' }) });
     const j: any = await r.json().catch(() => ({}));
     if (r.status === 429) {
       const m = /try again in ([\d.]+)s/i.exec(String(j?.error?.message ?? ''));
-      return { ok: false, error: 'brain rate limit (shared free tier)', retryAfter: Math.min(60, Math.ceil(Number(m?.[1] ?? 20)) + 1) };
+      return { ok: false, error: 'brain rate limit (shared free tier): ' + String(j?.error?.message ?? '').slice(0, 140), retryAfter: Math.min(60, Math.ceil(Number(m?.[1] ?? 20)) + 1) };
     }
     if (!r.ok) return { ok: false, error: `brain said ${r.status}` };
     return { ok: true, text: String(j?.choices?.[0]?.message?.content ?? '') };
