@@ -70,6 +70,11 @@ export interface RegistryItem {
   model?: string;
   endpoint?: string;
   authRef?: string;
+  /** Base-library items: where the text came from, its license, and what it still needs before it can run. */
+  catalogId?: string;
+  source?: string;
+  license?: string;
+  needs?: 'mcp' | 'runner';
   createdAt: string;
   approvedAt?: string;
 }
@@ -733,6 +738,16 @@ export function draftItem(input: Omit<RegistryItem, 'id' | 'status' | 'createdAt
   persist();
   emit();
   return item;
+}
+
+export interface CatalogEntry { catalogId: string; kind: RegistryKind; name: string; description: string; source: string; license: string; needs?: 'mcp' | 'runner' }
+/** Adds base-library items. Elyon decided they start APPROVED. Items already imported (same catalogId) are skipped. Returns the new ones. */
+export function importCatalog(entries: CatalogEntry[]): RegistryItem[] {
+  const have = new Set(registry.map((i) => i.catalogId).filter(Boolean));
+  const now = new Date().toISOString();
+  const added = entries.filter((e) => !have.has(e.catalogId)).map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now }));
+  if (added.length) { registry = [...registry, ...added]; persist(); emit(); }
+  return added;
 }
 
 export function setItemStatus(id: string, status: RegistryStatus): void {

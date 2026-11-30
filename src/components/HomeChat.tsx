@@ -52,13 +52,13 @@ export function HomeChat() {
     }
   };
   const all = listRegistry().filter((i) => i.kind === 'skill' || i.kind === 'agent');
-  const ready = all.filter((i) => i.status === 'approved');
+  const ready = all.filter((i) => i.status === 'approved' && !i.needs);
   const slash = value.startsWith('/');
   const term = slash ? value.slice(1).split(/\s/)[0].toLowerCase() : '';
   const typingName = slash && !/\s/.test(value);
   const matches = (menu && !slash ? all : typingName ? all.filter((i) => slug(i.name).includes(slug(term)) || i.name.toLowerCase().includes(term)) : []).sort((a, b) => Number(b.status === 'approved') - Number(a.status === 'approved'));
   const showMenu = menu || typingName;
-  const pick = (i: RegistryItem) => { if (i.status !== 'approved') return; setValue(`/${slug(i.name)} `); setMenu(false); document.getElementById('commandInput')?.focus(); };
+  const pick = (i: RegistryItem) => { if (i.status !== 'approved' || i.needs) return; setValue(`/${slug(i.name)} `); setMenu(false); document.getElementById('commandInput')?.focus(); };
   const micOn = state.micState !== 'DISCONNECTED';
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -101,11 +101,11 @@ export function HomeChat() {
             <div key={k}>
               <div className="text-[9px] tracking-widest text-[var(--text-dim)] mt-1">{k === 'agent' ? 'AGENTS' : 'SKILLS'}</div>
               {matches.filter((i) => i.kind === k).map((i) => {
-                const ok = i.status === 'approved';
+                const ok = i.status === 'approved' && !i.needs;
                 return (
                   <button key={i.id} type="button" role="option" aria-selected={false} disabled={!ok} onClick={() => pick(i)} className={`w-full flex justify-between px-2 py-1 rounded text-left ${ok ? 'hover:bg-[rgba(var(--primary-rgb),0.15)]' : 'opacity-45'}`}>
                     <span>/{slug(i.name)} <span className="text-[var(--text-dim)]">{i.description.slice(0, 50)}</span></span>
-                    <span className={ok ? 'text-[var(--text-dim)]' : 'text-[var(--accent)]'}>{ok ? 'APPROVED' : 'DRAFT, approve first'}</span>
+                    <span className={ok ? 'text-[var(--text-dim)]' : 'text-[var(--accent)]'}>{ok ? 'APPROVED' : i.needs ? (i.needs === 'mcp' ? 'NEEDS MCP CLIENT' : 'NEEDS AGENT RUNNER') : 'DRAFT, approve first'}</span>
                   </button>
                 );
               })}

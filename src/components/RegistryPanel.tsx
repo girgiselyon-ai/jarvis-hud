@@ -8,6 +8,8 @@ import {
   type RegistryKind,
 } from '../lib/projects';
 import { logTerminal } from '../lib/store';
+import { importCatalog, authHeaders, type CatalogEntry } from '../lib/projects';
+import catalog from '../data/catalog.json';
 
 const KINDS: { kind: RegistryKind; label: string }[] = [
   { kind: 'skill', label: 'SKILLS' },
@@ -24,6 +26,14 @@ export function RegistryPanel() {
   const [model, setModel] = useState('');
   const [endpoint, setEndpoint] = useState('');
   const [authRef, setAuthRef] = useState('');
+  const [imp, setImp] = useState('');
+  const importAll = () => {
+    const added = importCatalog(catalog as CatalogEntry[]);
+    setImp(added.length ? `Added ${added.length} items as APPROVED (your decision). ${added.filter((a) => a.needs).length} of them need an MCP client or agent runner and cannot run yet.` : 'Base library already imported.');
+    for (const a of added) {
+      void fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'log_settings_save', scope: 'catalog', detail: `import ${a.catalogId} ${a.kind} approved ${a.license ?? ''}`.slice(0, 150) }) });
+    }
+  };
   const items = listRegistry().filter((item) => item.kind === tab);
   const withConnection = tab !== 'skill';
   const field =
@@ -53,6 +63,11 @@ export function RegistryPanel() {
         </div>
       </div>
 
+      <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
+        <button type="button" className="hud-btn px-2.5 py-1 tracking-widest" onClick={importAll}>IMPORT BASE LIBRARY ({(catalog as unknown[]).length})</button>
+        <span className="text-[var(--text-dim)]">Open-licensed skills, role prompts and tool entries with source and license on each card. Skills are plain instruction text and run only when you start them. Items marked NEEDS cannot run yet.</span>
+        {imp && <span className="text-[var(--primary)]">{imp}</span>}
+      </div>
       {items.length === 0 ? (
         <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">
           Nothing here yet. JARVIS drafts {tab}s with you; each one stays DRAFT until you approve it.
@@ -73,7 +88,11 @@ export function RegistryPanel() {
                   {item.status.toUpperCase()}
                 </span>
               </div>
-              {item.description && <p className="text-[11px] text-[var(--text-dim)] leading-snug">{item.description}</p>}
+              {item.description && (item.description.length > 200 ? (
+                <details className="text-[11px] text-[var(--text-dim)] leading-snug"><summary className="cursor-pointer">{item.description.slice(0, 160)}...</summary><p className="whitespace-pre-wrap mt-1">{item.description}</p></details>
+              ) : <p className="text-[11px] text-[var(--text-dim)] leading-snug">{item.description}</p>)}
+              {item.needs && <p className="font-mono-tech text-[10px] text-[var(--accent)]">NEEDS {item.needs === 'mcp' ? 'MCP CLIENT' : 'AGENT RUNNER'}: approved, but cannot run yet</p>}
+              {item.source && <p className="font-mono-tech text-[9px] text-[var(--text-dim)] break-all"><a href={item.source} target="_blank" rel="noopener noreferrer" className="underline">source</a> . {item.license}</p>}
               {(item.provider || item.model) && (
                 <p className="font-mono-tech text-[10px] text-[var(--text-dim)]">
                   {[item.provider, item.model].filter(Boolean).join(' / ')}

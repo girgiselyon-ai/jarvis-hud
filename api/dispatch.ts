@@ -30,6 +30,10 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(200).json({ status: 'denied', reason: 'agent is still a DRAFT, approve it first' });
         return;
       }
+      if (agent.needs) {
+        res.status(200).json({ status: 'denied', reason: `this agent needs ${agent.needs === 'mcp' ? 'an MCP client' : 'an agent runner'}, which JARVIS does not have yet` });
+        return;
+      }
       const ref = String(agent.authRef ?? '');
       const pid = ref.startsWith('net:') ? ref.slice(4) : String(agent.provider ?? '');
       if (!ADAPTERS[pid]) {

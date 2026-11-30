@@ -41,6 +41,7 @@ async function agentCall(item: RegistryItem, text: string, approvalId?: string):
 
 export async function runItem(item: RegistryItem, text: string): Promise<void> {
   if (item.status !== 'approved') { logTerminal(`"${item.name}" is still a DRAFT. Approve it in AGENTS & SKILLS first.`, 'warn'); return; }
+  if (item.needs) { logTerminal(`"${item.name}" needs ${item.needs === 'mcp' ? 'an MCP client' : 'an agent runner'} in the gateway. That piece does not exist yet, so it cannot run. Nothing was sent.`, 'warn'); return; }
   const t = text.trim();
   bump(item.id);
   if (item.kind === 'skill') {
