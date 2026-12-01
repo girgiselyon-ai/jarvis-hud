@@ -3,7 +3,7 @@ import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, tr
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
-import { deleteProject, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
+import { deleteProject, draftPlan, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -49,6 +49,13 @@ const SUBSYSTEM_ALIASES: Record<string, string> = {
 };
 
 /** Executes a HUD or project tool call requested by the brain. */
+function briefArgs(args: Record<string, unknown>): { brief?: Record<string, string>; statusNote?: string } {
+  const brief: Record<string, string> = {};
+  if (args.goal !== undefined) brief.goal = String(args.goal);
+  for (const k of ['audience', 'constraints', 'deadline']) if (args[k] !== undefined) brief[k] = String(args[k]);
+  return { ...(Object.keys(brief).length ? { brief } : {}), ...(args.status_note !== undefined ? { statusNote: String(args.status_note) } : {}) };
+}
+
 async function coreRemember(args: Record<string, unknown>): Promise<ToolResult> {
   if (getCaptureMode() === 'manual_only') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to add it in the Memory panel' };
   const cat = args.category === 'preferences' ? 'preference' : args.category === 'personal_context' ? 'personal' : 'general';
@@ -104,6 +111,7 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         contextSummary: args.context ? String(args.context) : undefined,
         techStack: Array.isArray(args.tech_stack) ? (args.tech_stack as string[]) : undefined,
         goals: Array.isArray(args.goals) ? (args.goals as string[]) : undefined,
+        ...briefArgs(args),
       });
       logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
       const seen = findProject(project.id) !== null;
@@ -117,12 +125,19 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         contextSummary: args.context !== undefined ? String(args.context) : undefined,
         techStack: Array.isArray(args.tech_stack) ? (args.tech_stack as string[]) : undefined,
         goals: Array.isArray(args.goals) ? (args.goals as string[]) : undefined,
+        ...briefArgs(args),
       }, 'jarvis') : null;
       if (!project) return { status: 'failed', detail: 'no matching project' };
       logTerminal(`PROJECT UPDATED: ${project.name.toUpperCase()}`, 'info');
       const after = findProject(project.id);
       const wrote = after !== null && (args.note === undefined || after.note === String(args.note).trim());
       return { status: 'executed', outcome: wrote ? 'done' : 'unverified', project: project.name, detail: 'undoable' };
+    }
+    case 'draft_plan': {
+      const p = draftPlan(args.steps, args.note !== undefined ? String(args.note) : undefined, args.name ? String(args.name) : undefined);
+      if (!p) return { status: 'failed', detail: 'no project for this chat, or no steps given' };
+      logTerminal(`PLAN DRAFTED FOR ${p.name.toUpperCase()} (AWAITING YOUR ADOPTION)`, 'info');
+      return { status: 'executed', project: p.name, detail: 'draft only; the user adopts or discards it on the project PLAN tab' };
     }
     case 'switch_project': {
       const bound = activeConversation()?.projectId;

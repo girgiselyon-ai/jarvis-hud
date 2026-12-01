@@ -126,6 +126,11 @@ const functionDeclarations: ToolDeclaration[] = [
         context: { type: 'STRING' as const, description: 'Short context summary: what it is and where it stands.' },
         tech_stack: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Technologies used.' },
         goals: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Goals of the project.' },
+        goal: { type: 'STRING' as const, description: 'The main goal in one line.' },
+        audience: { type: 'STRING' as const, description: 'Who it is for.' },
+        constraints: { type: 'STRING' as const, description: 'Limits: budget, tools, rules.' },
+        deadline: { type: 'STRING' as const, description: 'Target date or timeframe.' },
+        status_note: { type: 'STRING' as const, description: 'Where things stand right now.' },
       },
       required: ['name'],
     },
@@ -142,8 +147,26 @@ const functionDeclarations: ToolDeclaration[] = [
         context: { type: 'STRING' as const },
         tech_stack: { type: 'ARRAY' as const, items: { type: 'STRING' as const } },
         goals: { type: 'ARRAY' as const, items: { type: 'STRING' as const } },
+        goal: { type: 'STRING' as const, description: 'The main goal in one line.' },
+        audience: { type: 'STRING' as const },
+        constraints: { type: 'STRING' as const },
+        deadline: { type: 'STRING' as const },
+        status_note: { type: 'STRING' as const, description: 'Where things stand right now.' },
       },
       required: [],
+    },
+  },
+  {
+    name: 'draft_plan',
+    description: 'Draft a step-by-step plan for a project. It is only a DRAFT: nothing changes until the user adopts it on the project PLAN tab. Use when the user asks to plan a project or says what comes next. Never claim the plan is active.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        steps: { type: 'ARRAY' as const, items: { type: 'STRING' as const }, description: 'Ordered steps, short titles.' },
+        note: { type: 'STRING' as const, description: 'One or two lines: where the project stands now.' },
+        name: { type: 'STRING' as const, description: 'Project name; defaults to the project of this chat.' },
+      },
+      required: ['steps'],
     },
   },
   {
@@ -632,6 +655,9 @@ function systemPrompt(project: any): string {
     project.contextSummary ? ` Context: ${project.contextSummary}.` : '',
     Array.isArray(project.techStack) && project.techStack.length ? ` Tech stack: ${project.techStack.join(', ')}.` : '',
     Array.isArray(project.goals) && project.goals.length ? ` Goals: ${project.goals.join('; ')}.` : '',
+    project.brief && typeof project.brief === 'object' ? ` Brief: ${['goal', 'audience', 'constraints', 'deadline'].filter((k) => typeof project.brief[k] === 'string' && project.brief[k]).map((k) => `${k}: ${String(project.brief[k]).slice(0, 300)}`).join('; ')}.` : '',
+    typeof project.statusNote === 'string' && project.statusNote ? ` Where it stands: ${project.statusNote.slice(0, 500)}.` : '',
+    Array.isArray(project.plan) && project.plan.length ? ` Open plan steps: ${project.plan.slice(0, 8).map((x: any) => `${String(x?.title ?? '').slice(0, 120)} [${String(x?.status ?? 'todo')}]${x?.due ? ` due ${String(x.due).slice(0, 20)}` : ''}`).join(' | ')}.` : '',
   ].join('');
   const memory = facts.length > 0 ? ` Known facts: ${facts.join(' | ')}.` : ' Its memory is empty.';
   return `${SYSTEM_INSTRUCTION} Active project: ${project.name}.${note}${extra}${memory} Keep answers scoped to this project.`;

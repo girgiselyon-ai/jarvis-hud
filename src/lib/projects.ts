@@ -40,8 +40,20 @@ export interface FactMeta {
   tags?: string[];
 }
 
+export interface ProjectBrief { goal?: string; audience?: string; constraints?: string; deadline?: string }
+export type StepStatus = 'todo' | 'doing' | 'done';
+export interface PlanStep { id: string; title: string; status: StepStatus; due?: string }
+export interface PlanDraft { steps: PlanStep[]; note?: string; at: string }
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export interface ProjectDetails {
+  /** What the project is for: goal, audience, constraints, deadline. */
+  brief?: ProjectBrief;
+  /** Where things stand, in the user's or JARVIS's words. */
+  statusNote?: string;
+  /** The steps the user adopted. */
+  plan?: PlanStep[];
+  /** A plan JARVIS drafted. It does nothing until the user adopts it. */
+  planDraft?: PlanDraft | null;
   status?: ProjectStatus;
   contextSummary?: string;
   techStack?: string[];
@@ -438,8 +450,29 @@ export function createProject(name: string, note = '', details: ProjectDetails =
 function cleanList(v: unknown, max: number): string[] {
   return Array.isArray(v) ? v.map((x) => String(x).trim()).filter(Boolean).slice(0, max) : [];
 }
+const STEP_STATES: StepStatus[] = ['todo', 'doing', 'done'];
+function cleanSteps(v: unknown): PlanStep[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, 40).map((x) => {
+    const o = (typeof x === 'string' ? { title: x } : x) as Record<string, unknown>;
+    const title = String(o?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const status = STEP_STATES.includes(o?.status as StepStatus) ? (o.status as StepStatus) : 'todo';
+    const due = typeof o?.due === 'string' && o.due.trim() ? o.due.trim().slice(0, 20) : undefined;
+    return title ? { id: typeof o?.id === 'string' && o.id ? o.id.slice(0, 40) : newId('step'), title, status, ...(due ? { due } : {}) } : null;
+  }).filter((x): x is PlanStep => x !== null);
+}
+function cleanBrief(b: ProjectBrief): ProjectBrief {
+  const out: ProjectBrief = {};
+  for (const k of ['goal', 'audience', 'constraints', 'deadline'] as const) if (typeof b[k] === 'string' && b[k]!.trim()) out[k] = b[k]!.trim().slice(0, 400);
+  return out;
+}
 function cleanDetails(d: ProjectDetails): ProjectDetails {
   const out: ProjectDetails = {};
+  if (d.brief) out.brief = cleanBrief(d.brief);
+  if (typeof d.statusNote === 'string') out.statusNote = d.statusNote.trim().slice(0, 600);
+  if (d.plan) out.plan = cleanSteps(d.plan);
+  if (d.planDraft === null) out.planDraft = null;
+  else if (d.planDraft) out.planDraft = { steps: cleanSteps(d.planDraft.steps), note: d.planDraft.note?.trim().slice(0, 600), at: d.planDraft.at || new Date().toISOString() };
   if (d.status === 'active' || d.status === 'paused' || d.status === 'archived') out.status = d.status;
   if (typeof d.contextSummary === 'string') out.contextSummary = d.contextSummary.trim().slice(0, 600);
   if (d.techStack) out.techStack = cleanList(d.techStack, 12);
@@ -451,9 +484,11 @@ function cleanDetails(d: ProjectDetails): ProjectDetails {
 export function updateProject(reference: string, patch: ProjectDetails & { name?: string; note?: string }, actor: 'user' | 'jarvis' = 'user'): Project | null {
   const target = findProject(reference);
   if (!target) return null;
+  const cd = cleanDetails(patch);
   const next: Project = {
     ...target,
-    ...cleanDetails(patch),
+    ...cd,
+    ...(cd.brief ? { brief: { ...(target.brief ?? {}), ...cd.brief } } : {}),
     ...(patch.name?.trim() ? { name: patch.name.trim() } : {}),
     ...(typeof patch.note === 'string' ? { note: patch.note.trim() } : {}),
   };
@@ -466,6 +501,29 @@ export function updateProject(reference: string, patch: ProjectDetails & { name?
 }
 
 /** Finds a project by id or by name (case-insensitive). */
+/** JARVIS drafts a plan. It only becomes the project's plan when the user adopts it. */
+export function draftPlan(steps: unknown, note: string | undefined, reference?: string): Project | null {
+  const target = reference ? findProject(reference) : chatProject();
+  const clean = cleanSteps(steps);
+  if (!target || clean.length === 0) return null;
+  return updateProject(target.id, { planDraft: { steps: clean, note, at: new Date().toISOString() } }, 'jarvis');
+}
+export function adoptPlanDraft(id: string): boolean {
+  const t = projects.find((p) => p.id === id);
+  if (!t?.planDraft) return false;
+  updateProject(id, { plan: t.planDraft.steps, planDraft: null, ...(t.planDraft.note ? { statusNote: t.planDraft.note } : {}) }, 'user');
+  return true;
+}
+export function discardPlanDraft(id: string): void {
+  if (projects.find((p) => p.id === id)?.planDraft) updateProject(id, { planDraft: null }, 'user');
+}
+
+/** Where a project stands and what comes next, from the adopted plan only. */
+export function projectOverview(p: Project): { where: string; next: PlanStep[]; done: number; total: number } {
+  const steps = p.plan ?? [];
+  return { where: p.statusNote ?? '', next: steps.filter((x) => x.status !== 'done').slice(0, 3), done: steps.filter((x) => x.status === 'done').length, total: steps.length };
+}
+
 export function findProject(reference: string): Project | null {
   const needle = reference.trim().toLowerCase();
   if (!needle) return null;
@@ -548,14 +606,14 @@ function score(fact: ProjectFact, words: string[]): number {
 const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
-export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[] } | null {
+export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }> } | null {
   const project = chatProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
   const top = ranked.slice(0, 12);
   for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
-  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals };
+  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })) };
 }
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {

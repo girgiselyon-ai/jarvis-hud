@@ -15,6 +15,7 @@ import {
   switchProject,
   useProjects,
 } from '../lib/projects';
+import { ProjectPlan } from './ProjectPlan';
 import { ProjectDetails } from './ProjectDetails';
 import { SectionBar } from './TabFrame';
 import { logTerminal } from '../lib/store';
@@ -26,7 +27,8 @@ export function ProjectsPanel() {
   const [code, setCode] = useState('');
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
-  const [sec, setSec] = useState<'details' | 'memory'>('memory');
+  const [sec, setSec] = useState<'plan' | 'details' | 'memory'>('plan')
+  const [wiz, setWiz] = useState<{ name: string; goal: string; audience: string; constraints: string; deadline: string } | null>(null);
   const pending = listProposals();
   const undoLabel = canUndo();
 
@@ -84,6 +86,23 @@ export function ProjectsPanel() {
             <input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="new project name" aria-label="new project name" className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1.5 font-mono-tech text-[11px] text-[var(--text-main)] outline-none focus:border-[rgba(var(--primary-rgb),0.5)]" />
             <button type="submit" className="hud-btn px-2.5 font-orbitron text-[10px] tracking-widest">+ ADD</button>
           </form>
+          <button type="button" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" onClick={() => setWiz(wiz ? null : { name: newName, goal: '', audience: '', constraints: '', deadline: '' })}>{wiz ? 'CLOSE WIZARD' : 'NEW PROJECT WIZARD'}</button>
+          {wiz && (
+            <form className="flex flex-col gap-1.5 font-mono-tech text-[11px]" onSubmit={(e) => {
+              e.preventDefault();
+              if (!wiz.name.trim()) return;
+              const project = createProject(wiz.name, '', { brief: { goal: wiz.goal, audience: wiz.audience, constraints: wiz.constraints, deadline: wiz.deadline } });
+              switchProject(project.id, true);
+              logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
+              setWiz(null); setNewName(''); setSec('plan');
+            }}>
+              {([['name', 'project name (required)'], ['goal', 'what is it for?'], ['audience', 'who is it for?'], ['constraints', 'constraints: budget, tools, rules'], ['deadline', 'deadline or timeframe']] as const).map(([k, ph]) => (
+                <input key={k} value={wiz[k]} onChange={(e) => setWiz({ ...wiz, [k]: e.target.value })} placeholder={ph} aria-label={ph} maxLength={k === 'name' ? 80 : 400} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 text-[var(--text-main)] outline-none" />
+              ))}
+              <span className="text-[10px] text-[var(--text-dim)]">Skip what you do not know yet. In the chat, ask JARVIS to plan it or to ask you the rest. Its folder on Drive or your device comes in a later stage.</span>
+              <button type="submit" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest">CREATE PROJECT</button>
+            </form>
+          )}
           {projects.length === 0 ? (
             <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">No projects yet. Name one above and JARVIS keeps its own folder and memory for it.</p>
           ) : (
@@ -108,9 +127,11 @@ export function ProjectsPanel() {
             <>
               <div className="panel-header pb-2 font-orbitron text-xs font-bold tracking-widest text-[var(--primary)] truncate">{active.name.toUpperCase()}</div>
               <SectionBar label="project sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
+                { id: 'plan', label: 'PLAN', badge: (active.plan ?? []).filter((x) => x.status !== 'done').length },
                 { id: 'memory', label: 'MEMORY', badge: active.facts.length },
                 { id: 'details', label: 'DETAILS' },
               ]} />
+              {sec === 'plan' && <ProjectPlan project={active} />}
               {sec === 'details' && <ProjectDetails project={active} always />}
               {sec === 'memory' && (
                 <div className="flex flex-col gap-2">
