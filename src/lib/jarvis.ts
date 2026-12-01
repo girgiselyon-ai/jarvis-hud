@@ -8,7 +8,7 @@ import { refreshRadarContacts, setHudTheme, tintAccentForRoute, triggerScanEffec
 import { beginRun, addStep, endRun } from './activity';
 import { cancelServerSpeech, isRecording, recordUtterance, speakWithServerEnd, startRecording, stopRecordingAndTranscribe } from './voice';
 import { HONESTY } from '../../api/_lib/identity';
-import { getActiveProject, getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { getActiveProject, getAutoTitle, getCaptureMode, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -190,6 +190,14 @@ function lastUserText(contents: unknown[]): string {
     if (t) return t;
   }
   return '';
+}
+
+/** Quiet learning pass: the server may queue proposals for the user to approve. Never saves anything itself. */
+function maybeLearn(text: string): void {
+  if (getCaptureMode() === 'manual_only') return;
+  const t = text.trim();
+  if (t.length < 20 || t.startsWith('[') || t.includes('<<<PAGE TEXT') || /https?:\/\//i.test(t)) return;
+  void fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ mode: 'learn', text: t }) }).catch(() => undefined);
 }
 
 async function fetchTitle(contents: unknown[]): Promise<string> {
@@ -415,6 +423,7 @@ async function runTextCommand(raw: string): Promise<void> {
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       addStep('Reply composed', `${text.length} chars`, 'done');
       speakText(text);
+      maybeLearn(raw);
       const convo = activeConversation();
       if (getAutoTitle() && convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
         const cid = convo.id;

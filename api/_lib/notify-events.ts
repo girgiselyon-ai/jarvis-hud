@@ -61,14 +61,14 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'mcp_call', 'web_search', 'web_fetch', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick',
   // user-initiated confirmations (the click itself is the feedback)
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
-  'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
+  'learning_switch', 'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
   'drive_connect_started', 'gw_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
   // reminder management clicks are their own feedback
   'reminder_added', 'reminder_dismissed',
   // bulk chatter
   'knowledge_part', 'chat_attach_shared', 'chat_attach_stored', 'chat_attach_withheld',
   // already covered by an inbox approval item (would double-notify)
-  'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'core_proposed', 'wiki_edit_proposed',
+  'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'core_proposed', 'core_learned', 'wiki_edit_proposed',
   'restore_proposed', 'approval_requested', 'device_command_queued',
 ]);
 

@@ -140,7 +140,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'memory', title: 'Memory, knowledge and the audit trail', tags: 'memory core knowledge upload sources audit log activity undo',
     lines: [
-      'Core memory holds the facts you approve; each fact shows where it came from. Knowledge holds files and pasted text you choose to keep.',
+      'Core memory holds the facts you approve; each fact shows where it came from and when. JARVIS also LEARNS: it notices lasting things you say about yourself (your words only, never pages, mail or files) and proposes them as cards in CORE and NOTIFY. You can edit the text before approving, reject it, or pause learning with the LEARNING button. It never saves on its own, never proposes secrets or sensitive details, and is off when capture mode is MANUAL. Knowledge holds files and pasted text you choose to keep.',
       'JARVIS proposes memory writes; they land only after you approve them.',
       'Every action writes an audit entry with a time, a type, a target and a short detail. ACTIVITY shows it, and NOTIFY shows the newest notices.',
     ],

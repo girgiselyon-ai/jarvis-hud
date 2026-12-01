@@ -1,0 +1,51 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeDb } from './fakedb.ts';
+import { coreAdd, coreDecide, coreList } from '../api/_lib/core.ts';
+import { learnFromTurn, learnable, parseCandidates, setLearning, DAILY_CAP } from '../api/_lib/learn.ts';
+
+const ask = (reply: string) => async () => reply;
+const MSG = 'I always prefer short answers and I work in construction in Suez';
+
+test('learning only proposes; nothing is saved until approved; source is kept', async () => {
+  const db = fakeDb();
+  const r: any = await learnFromTurn(db, MSG, ask('[{"text":"Prefers short answers","category":"preference","importance":4}]'));
+  assert.equal(r.proposed, 1);
+  const l: any = await coreList(db);
+  assert.equal(l.entries.length, 0);
+  assert.equal(l.proposals.length, 1);
+  assert.equal(l.proposals[0].source, 'learned');
+  assert.match(l.proposals[0].evidence, /short answers/);
+  await coreDecide(db, l.proposals[0].id, true, 'Prefers very short answers');
+  const l2: any = await coreList(db);
+  assert.equal(l2.entries[0].text, 'Prefers very short answers');
+  assert.equal(l2.entries[0].source, 'learned');
+  assert.equal(l2.entries[0].category, 'preference');
+});
+test('rejected proposals save nothing; duplicates and sensitive items are never proposed', async () => {
+  const db = fakeDb();
+  await coreAdd(db, { text: 'Prefers short answers' });
+  const a: any = await learnFromTurn(db, MSG, ask('[{"text":"Prefers short answers","category":"preference"},{"text":"Takes medication daily","category":"personal"},{"text":"Works in construction","category":"personal"}]'));
+  assert.equal(a.proposed, 1);
+  const l: any = await coreList(db);
+  assert.equal(l.proposals[0].text, 'Works in construction');
+  await coreDecide(db, l.proposals[0].id, false);
+  assert.equal(((await coreList(db)) as any).entries.length, 1);
+});
+test('pause, daily cap, junk input, bad model output', async () => {
+  const db = fakeDb();
+  await setLearning(db, false);
+  assert.equal(((await learnFromTurn(db, MSG, ask('[{"text":"Likes tea a lot"}]'))) as any).skipped, 'paused');
+  await setLearning(db, true);
+  assert.equal(((await learnFromTurn(db, MSG, ask('not json'))) as any).proposed, 0);
+  assert.equal(learnable('[AUTO-CONTINUE: he approved reading x <<<PAGE TEXT'), false);
+  assert.equal(learnable('check https://example.com for a phone number please'), false);
+  assert.equal(learnable('ok'), false);
+  assert.deepEqual(parseCandidates('[{"text":"x"}]'), []);
+  const db2 = fakeDb();
+  for (let i = 0; i < DAILY_CAP; i++) await learnFromTurn(db2, MSG + ' ' + i, ask('[]'));
+  assert.equal(((await learnFromTurn(db2, MSG, ask('[{"text":"Likes tea a lot"}]'))) as any).skipped, 'daily cap');
+  const db3 = fakeDb();
+  for (let i = 0; i < 10; i++) await learnFromTurn(db3, MSG + i, ask(`[{"text":"Unique fact number ${i} about him"}]`));
+  assert.equal(((await learnFromTurn(db3, MSG, ask('[{"text":"Another fact entirely"}]'))) as any).skipped, 'proposals waiting');
+});

@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { dlp } from './gateway.js';
 import { brainAudit } from './brain.js';
+import { learnState } from './learn.js';
 
 type Doc = Record<string, any>;
 
@@ -11,7 +12,7 @@ export const MAX_ENTRIES = 100;
 export const MAX_TEXT = 500;
 export const CONTEXT_CHARS = 1800;
 const PENDING_MIN = 60 * 24;
-export const CATEGORIES = ['personal', 'general'] as const;
+export const CATEGORIES = ['personal', 'preference', 'general'] as const;
 
 const SENSITIVE: Array<[RegExp, string]> = [
   [/\b\d{14}\b/, 'a long ID number'],
@@ -46,13 +47,14 @@ export async function coreList(db: any): Promise<Doc> {
   const byId = new Map(rows.map((r) => [r._id, r]));
   return {
     entries: rows.map(view),
-    proposals: props.map((p) => ({ id: p._id, kind: p.kind, text: p.text ?? '', category: p.category, importance: p.importance, targetId: p.targetId ?? null, targetText: p.targetId ? byId.get(p.targetId)?.text ?? '(gone)' : null, sensitive: sensitiveWhy(p.text ?? '').length > 0, createdAt: p.createdAt })),
+    proposals: props.map((p) => ({ id: p._id, kind: p.kind, text: p.text ?? '', category: p.category, importance: p.importance, targetId: p.targetId ?? null, targetText: p.targetId ? byId.get(p.targetId)?.text ?? '(gone)' : null, sensitive: sensitiveWhy(p.text ?? '').length > 0, createdAt: p.createdAt, source: p.source ?? 'model', evidence: p.evidence ?? '' })),
+    learning: await learnState(db),
     max: MAX_ENTRIES,
     contextChars: CONTEXT_CHARS,
   };
 }
 
-export async function coreAdd(db: any, b: Doc): Promise<Doc> {
+export async function coreAdd(db: any, b: Doc, source = 'user'): Promise<Doc> {
   const v = validate(b);
   if (!v.ok) return v;
   const col = db.collection('core_memory');
@@ -61,7 +63,7 @@ export async function coreAdd(db: any, b: Doc): Promise<Doc> {
   const id = 'core-' + crypto.randomBytes(6).toString('hex');
   const now = new Date().toISOString();
   // Sensitive entries start NOT shared with the model. Elyon can switch sharing on for himself.
-  await col.insertOne({ _id: id, text: v.text, category: v.category, importance: v.importance, sensitive: why.length > 0, share: why.length === 0, at: now, updatedAt: now, source: 'user' });
+  await col.insertOne({ _id: id, text: v.text, category: v.category, importance: v.importance, sensitive: why.length > 0, share: why.length === 0, at: now, updatedAt: now, source });
   await brainAudit(db, 'core_added', id, `${v.category}${why.length ? ' (sensitive, not shared)' : ''}`);
   return { ok: true, id, sensitive: why, shared: why.length === 0 };
 }
@@ -112,12 +114,12 @@ export async function corePropose(db: any, b: Doc): Promise<Doc> {
   return { ok: true, id };
 }
 
-export async function coreDecide(db: any, id: string, approve: boolean): Promise<Doc> {
+export async function coreDecide(db: any, id: string, approve: boolean, editedText?: string): Promise<Doc> {
   const col = db.collection('core_proposals');
   const p: Doc | null = await col.findOne({ _id: id });
   if (!p || p.status !== 'pending') return { ok: false, error: 'proposal is not waiting' };
   if (!approve) { await col.updateOne({ _id: id }, { $set: { status: 'rejected' } }); await brainAudit(db, 'core_proposal_rejected', id, p.kind); return { ok: true }; }
-  const r = p.kind === 'add' ? await coreAdd(db, p) : p.kind === 'edit' ? await coreEdit(db, p.targetId, p) : await coreDelete(db, p.targetId);
+  const r = p.kind === 'add' ? await coreAdd(db, editedText && editedText.trim() ? { ...p, text: editedText } : p, p.source === 'learned' ? 'learned' : p.source === 'model' ? 'jarvis' : 'user') : p.kind === 'edit' ? await coreEdit(db, p.targetId, p) : await coreDelete(db, p.targetId);
   await col.updateOne({ _id: id }, { $set: { status: r.ok ? 'approved' : 'failed', finishedAt: new Date().toISOString() } });
   if (r.ok) await brainAudit(db, 'core_proposal_approved', id, p.kind);
   return r;

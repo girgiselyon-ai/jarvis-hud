@@ -1,6 +1,7 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
 import { PERSONA_EN } from '../src/lib/persona.js';
 import { coreContext } from './_lib/core.js';
+import { learnFromTurn } from './_lib/learn.js';
 import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
@@ -693,6 +694,27 @@ export default async function handler(req: any, res: any): Promise<void> {
   const ev = (step: string, meta: Record<string, unknown> = {}): void => { events.push(traceEvent(step, meta)); };
   const flush = async (done = false): Promise<void> => { if (dbRef2 && events.length) { const batch = events.splice(0); await tracePush(dbRef2, turnId, batch, done); } };
   let dbRef2: any = null;
+
+  if (req.body?.mode === 'learn') {
+    try {
+      const db = await getDb();
+      if (!db) { res.status(200).json({ ok: true, skipped: 'no store' }); return; }
+      const user = String(req.body?.text ?? '').slice(0, 1500);
+      const out = await learnFromTurn(db, user, async (system, text) => {
+        const r = await fetch(GROQ_URL, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+          body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: [{ role: 'system', content: system }, { role: 'user', content: text }], temperature: 0.1, max_tokens: 500, reasoning_effort: 'low' }),
+        });
+        const d: any = await r.json();
+        return String(d?.choices?.[0]?.message?.content ?? '');
+      });
+      res.status(200).json(out);
+    } catch {
+      res.status(200).json({ ok: true, skipped: 'error' });
+    }
+    return;
+  }
 
   if (req.body?.mode === 'title') {
     try {
