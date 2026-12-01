@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, listRegistry, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
-import { continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
+import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 import { ApprovalCard } from './ApprovalCard';
@@ -181,6 +181,7 @@ export function NotificationCenter() {
         // Google results come back in the decision response: pin them here, where he pressed the button.
         if (approve && it.type === 'gworkspace' && j.result) setGwResult({ title: it.title, result: String(j.result), data: j.data ?? null });
         if (it.type === 'gworkspace') continueAfterGwDecision(`${it.title}`, approve);
+        else if (approve && it.type === 'device' && it.title === 'Device: browser_read' && typeof it.body.id === 'string') void continueAfterBrowser(it.body.id);
         else continueAfterDecision(`${it.title}`, approve);
       }
     } catch { setErr('request failed'); }

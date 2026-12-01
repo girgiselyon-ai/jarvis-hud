@@ -249,7 +249,7 @@ export async function reportResult(db: any, dev: Doc, id: string, ok: boolean, r
   let text = typeof result === 'string' ? result : JSON.stringify(result ?? '');
   const f = dlp(text);
   if (!f.clean) text = `[withheld by DLP: ${f.findings.join(', ')}]`;
-  text = text.slice(0, 2000);
+  text = text.slice(0, c.type === 'browser_read' ? 6000 : 2000);
   const set: Doc = { status: ok ? 'done' : 'failed', result: text, finishedAt: new Date().toISOString() };
   if ((c.type === 'screenshot' || c.type === 'browser_shot') && ok && typeof image === 'string' && /^[A-Za-z0-9+/=]+$/.test(image) && image.length <= MAX_IMAGE) set.image = image;
   await db.collection('dev_commands').updateOne({ _id: id }, { $set: set });

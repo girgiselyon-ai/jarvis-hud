@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
-import { continueAfterDecision } from '../lib/jarvis';
+import { continueAfterBrowser, continueAfterDecision } from '../lib/jarvis';
 import { SectionBar } from './TabFrame';
 import { ApprovalCard } from './ApprovalCard';
 
@@ -159,7 +159,7 @@ export function CompanionPanel() {
           {cmds.map((c) => c.status === 'pending_approval' ? (
             <ApprovalCard key={c.id} kind="DEVICE" title={`${c.type} -> ${name(c.deviceId)}`} detail={`proposed by ${c.source === 'model' ? 'JARVIS (model)' : 'you'}`} risk={types[c.type]?.risk ?? 'low'} hash={c.hash}
               approveLabel="APPROVE EXACTLY THIS"
-              onApprove={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`); })}
+              onApprove={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}
               onReject={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>
               <pre className="whitespace-pre-wrap break-all bg-black/40 rounded p-1.5 max-h-48 overflow-auto text-[var(--text-main)]">{Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${String(v)}`).join('\n') || '(no arguments)'}</pre>
             </ApprovalCard>
@@ -172,7 +172,7 @@ export function CompanionPanel() {
                 </span>
                 {c.status === 'pending_approval' && (
                   <span className="flex gap-1.5">
-                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`); })}>APPROVE EXACTLY THIS</button>
+                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}>APPROVE EXACTLY THIS</button>
                     <button className={btn} onClick={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>REJECT</button>
                   </span>
                 )}

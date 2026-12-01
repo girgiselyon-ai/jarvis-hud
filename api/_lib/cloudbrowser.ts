@@ -13,7 +13,7 @@ export const CLOUD_NAME = 'JARVIS cloud browser (no device needed)';
 export const CLOUD_TYPES = ['browser_read', 'browser_shot'] as const;
 export const CLOUD_DAILY_CAP = 20;
 const RUN_MS = 40_000;
-const MAX_TEXT = 2000;
+const MAX_TEXT = 6000;
 const MAX_IMAGE = 650_000;
 
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {

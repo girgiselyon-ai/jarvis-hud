@@ -201,7 +201,7 @@ const HANDLERS = {
     const r = await headless(['--dump-dom'], u.href);
     if (!r.ok && !r.out) return fail(r.err);
     const t = visibleText(r.out.split('\n').filter((l) => !/^\[\d+:\d+:\d+\/[\d.]+:(ERROR|WARNING|INFO|VERBOSE)/.test(l)).join('\n'));
-    return t ? T('[UNTRUSTED page text from ' + u.hostname + ']\n' + t) : fail('page returned no visible text');
+    return t ? { ok: true, result: ('[UNTRUSTED page text from ' + u.hostname + ']\n' + t).slice(0, 6000) } : fail('page returned no visible text');
   },
   browser_shot: async (a) => {
     const u = publicHttps(a.url); if (!u) return fail('public https pages only');
