@@ -717,7 +717,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           if (bx + bw > w - 8) bx = s.x - bw - 18;
           if (by < 44) by = s.y + 18;
           g.save(); g.globalAlpha = age; g.translate(0, (1 - age) * 8);
-          g.fillStyle = 'rgba(8,12,28,0.92)'; g.strokeStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.lineWidth = 1.5;
+          // Translucent on purpose: Elyon's rule is that no box over the cosmos hides JARVIS behind it.
+          g.fillStyle = 'rgba(8,12,28,0.5)'; g.strokeStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.lineWidth = 1.5;
           g.beginPath(); g.roundRect(bx, by, bw, bh, 8); g.fill(); g.stroke();
           g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(bx + (bx > s.x ? 0 : bw), by + (by > s.y ? 0 : bh)); g.stroke();
           g.textAlign = 'left'; g.fillStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.font = 'bold 11px monospace'; g.fillText(title.toUpperCase(), bx + 10, by + 17);
