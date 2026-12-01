@@ -6,19 +6,26 @@
            1. THEME VARIABLES & COLOR PROTOCOLS
            ========================================================================== */
         :root {
-            --bg-deep: #03080e;
-            --bg-panel: rgba(6, 18, 30, 0.68);
-            --primary: #00f0ff;
-            --primary-rgb: 0, 240, 255;
-            --secondary: #0088ff;
-            --secondary-rgb: 0, 136, 255;
-            --accent: #ffaa00;
-            --accent-rgb: 255, 170, 0;
+            /* BASE: the lock-screen mauve. One structure for every brain; brains tint --accent only. */
+            --bg-deep: #05030f;
+            --bg-panel: rgba(16, 10, 38, 0.7);
+            --primary: #9d6bff;
+            --primary-rgb: 157, 107, 255;
+            --secondary: #5b6bff;
+            --secondary-rgb: 91, 107, 255;
+            --accent: #b79aff;
+            --accent-rgb: 183, 154, 255;
+            /* System states, one token each: healthy emerald, warning amber, alert red. */
+            --ok: #3dff9a;
+            --ok-rgb: 61, 255, 154;
+            --warn: #ffb020;
+            --warn-rgb: 255, 176, 32;
             --danger: #ff2a55;
-            --text-main: #d8f8ff;
-            --text-dim: rgba(165, 230, 245, 0.55);
-            --border-glow: rgba(0, 240, 255, 0.35);
-            --scanline-opacity: 0.08;
+            --danger-rgb: 255, 42, 85;
+            --text-main: #ece6ff;
+            --text-dim: rgba(200, 185, 255, 0.58);
+            --border-glow: rgba(157, 107, 255, 0.42);
+            --scanline-opacity: 0.05;
             /* 3 / 6 / 9 — the build's base rhythm: spacing steps and beat lengths */
             --u3: 3px;
             --u6: 6px;
@@ -28,49 +35,26 @@
             --beat-9: 9s;
         }
 
-        /* ASTRAL: cosmic energy — deep indigo void, violet core, gold starlight. */
-        [data-theme="astral"] {
-            --bg-deep: #05030f;
-            --bg-panel: rgba(16, 10, 38, 0.7);
-            --primary: #9d6bff;
-            --primary-rgb: 157, 107, 255;
-            --secondary: #5b6bff;
-            --secondary-rgb: 91, 107, 255;
-            --accent: #f5c542;
-            --accent-rgb: 245, 197, 66;
-            --danger: #ff5a7a;
-            --text-main: #ece6ff;
-            --text-dim: rgba(200, 185, 255, 0.58);
-            --border-glow: rgba(157, 107, 255, 0.42);
-            --scanline-opacity: 0.05;
+        /* MARK7: manual cyan recolor (the holographic cyan of the palette), same structure. */
+        [data-theme="mark7"] {
+            --primary: #00f0ff;
+            --primary-rgb: 0, 240, 255;
+            --secondary: #0088ff;
+            --secondary-rgb: 0, 136, 255;
+            --text-main: #d8f8ff;
+            --text-dim: rgba(165, 230, 245, 0.55);
+            --border-glow: rgba(0, 240, 255, 0.35);
         }
 
-        [data-theme="stealth"] {
-            --bg-deep: #020a07;
-            --bg-panel: rgba(5, 24, 16, 0.72);
-            --primary: #00ff9d;
-            --primary-rgb: 0, 255, 157;
-            --secondary: #00a86b;
-            --secondary-rgb: 0, 168, 107;
-            --accent: #7cffcb;
-            --accent-rgb: 124, 255, 203;
-            --text-main: #d4ffed;
-            --text-dim: rgba(145, 235, 195, 0.55);
-            --border-glow: rgba(0, 255, 157, 0.35);
-        }
-
-        [data-theme="mauve"] {
-            --bg-deep: #0b0610;
-            --bg-panel: rgba(30, 14, 38, 0.72);
-            --primary: #d9a5e8;
-            --primary-rgb: 217, 165, 232;
-            --secondary: #a86fc4;
-            --secondary-rgb: 168, 111, 196;
-            --accent: #f2c6ff;
-            --accent-rgb: 242, 198, 255;
-            --text-main: #f6e6fb;
-            --text-dim: rgba(225, 195, 240, 0.58);
-            --border-glow: rgba(217, 165, 232, 0.4);
+        /* SOLAR: manual gold recolor (the amber of the palette), same structure. */
+        [data-theme="solar"] {
+            --primary: #f5c542;
+            --primary-rgb: 245, 197, 66;
+            --secondary: #fb923c;
+            --secondary-rgb: 251, 146, 60;
+            --text-main: #fff3d6;
+            --text-dim: rgba(255, 220, 150, 0.55);
+            --border-glow: rgba(245, 197, 66, 0.4);
         }
 
         [data-theme="combat"] {

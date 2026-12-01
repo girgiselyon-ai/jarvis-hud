@@ -13,7 +13,7 @@ type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
 interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage' | 'run'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
-const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
+const COLORS: Record<Tone, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
 
 // Session-scoped story guards: a finished automatic story is shown in its completed state, never replayed,
 // and already-spoken narration is never spoken again on remount or when returning to Home.
@@ -22,8 +22,8 @@ let autoStoryPlayed = false;
 const STATE_LABEL: Record<string, string> = {
   mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
 };
-export const KIND = { agent: '#f472b6', skill: '#facc15', mcp: '#22d3ee' };
-export const PROV_PALETTE = ['#fb923c', '#a3e635', '#60a5fa', '#f87171', '#d4d4d8', '#fdba74'];
+export const KIND = { agent: '#b79aff', skill: '#facc15', mcp: '#22d3ee' };
+export const PROV_PALETTE = ['#fb923c', '#f5c542', '#22d3ee', '#5b6bff', '#b79aff', '#fdba74'];
 const provSeen = new Map<string, string>();
 export const provColor = (id: string): string => { const k = String(id).toLowerCase(); if (!provSeen.has(k)) provSeen.set(k, PROV_PALETTE[provSeen.size % PROV_PALETTE.length]); return provSeen.get(k) as string; };
 const ago = (iso?: string | null) => {

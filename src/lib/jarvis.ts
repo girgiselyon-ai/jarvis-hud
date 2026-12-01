@@ -3,7 +3,7 @@ import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
-import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
+import { refreshRadarContacts, setHudTheme, tintAccentForRoute, triggerScanEffect } from './hudActions';
 import { beginRun, addStep, endRun } from './activity';
 import { cancelServerSpeech, isRecording, recordUtterance, speakWithServerEnd, startRecording, stopRecordingAndTranscribe } from './voice';
 import { HONESTY } from '../../api/_lib/identity';
@@ -368,6 +368,7 @@ async function runTextCommand(raw: string): Promise<void> {
     if (route) {
       addStep(route.mock ? 'Mock brain (no real model called)' : `Route: ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'}`, `${route.model.split('/').pop()}: ${route.reason}`, route.mock ? 'warn' : 'done');
       if (route.fallback) addStep('Fallback', route.fallback, 'warn');
+      tintAccentForRoute(getOpMode() === 'automatic', String(route.resolved ?? ''));
     }
 
     let calls = first.functionCalls;

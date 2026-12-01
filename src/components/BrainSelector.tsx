@@ -1,21 +1,20 @@
 import { useEffect } from 'react';
-import { setHudTheme } from '../lib/hudActions';
+import { applyBrainAccent } from '../lib/hudActions';
 import { getOpMode, setOpMode, useProjects, type OpMode } from '../lib/projects';
-import type { ThemeName } from '../lib/store';
 
-// Brain mode drives the colour theme. COMBAT stays reserved for alerts.
-const BRAINS: Array<{ id: OpMode; label: string; theme: ThemeName; hint: string }> = [
-  { id: 'standard', label: 'STANDARD', theme: 'stealth', hint: 'fast, light reasoning (green)' },
-  { id: 'deep_thinking', label: 'DEEP', theme: 'mauve', hint: 'strongest model, high reasoning (mauve)' },
-  { id: 'automatic', label: 'AUTO', theme: 'mark7', hint: 'JARVIS picks per request (cyan)' },
+// One structure for all brains: the base mauve stays; each brain only tints the accent.
+// STANDARD = cyan, DEEP = gold, AUTO = light mauve at rest and follows the resolved route live.
+const BRAINS: Array<{ id: OpMode; label: string; hint: string }> = [
+  { id: 'standard', label: 'STANDARD', hint: 'fast, light reasoning (cyan accent)' },
+  { id: 'deep_thinking', label: 'DEEP', hint: 'strongest model, high reasoning (gold accent)' },
+  { id: 'automatic', label: 'AUTO', hint: 'JARVIS picks per request (accent follows the picked brain)' },
 ];
 
 export function BrainSelector() {
   useProjects();
   const mode = getOpMode();
   useEffect(() => {
-    const b = BRAINS.find((x) => x.id === mode);
-    if (b) setHudTheme(b.theme, true);
+    applyBrainAccent(mode);
   }, [mode]);
   return (
     <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-[rgba(var(--primary-rgb),0.25)]" role="group" aria-label="Brain mode">

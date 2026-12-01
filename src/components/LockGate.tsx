@@ -3,6 +3,7 @@ import { checkSession, getIdleMinutes, login, lockNow } from '../lib/projects';
 import { setupNeeded } from '../lib/setup';
 import { FirstRunSetup } from './FirstRunSetup';
 import { say, setVoice, voiceOn as voiceIsOn } from '../lib/lockvoice';
+import { initHudTheme } from '../lib/hudActions';
 
 type Phase = 'checking' | 'locked' | 'open' | 'setup';
 
@@ -26,7 +27,7 @@ const CSS = `
 `;
 
 function Reactor({ red }: { red: boolean }) {
-  const c = red ? '#ff2a45' : 'var(--primary)';
+  const c = red ? 'var(--danger)' : 'var(--primary)';
   // Atom orbit: 7 elliptical rings around the same centre, each tilted differently and spinning at its own speed and direction, one electron per ring.
   const rings = Array.from({ length: 7 }, (_, i) => ({ tilt: (i * 180) / 7, rx: 92 - (i % 3) * 6, ry: 20 + i * 5, dur: 9 + i * 3, dir: i % 2 ? -1 : 1 }));
   return (
@@ -64,7 +65,7 @@ export function LockGate({ children }: { children: ReactNode }) {
   const [greeted, setGreeted] = useState(false);
 
   useEffect(() => {
-    document.body.setAttribute('data-theme', 'astral');
+    initHudTheme();
     const preview = new URLSearchParams(window.location.search).get('setup') === '1';
     if (preview) { setPhase('setup'); return; }
     void setupNeeded().then((needs) => {
@@ -83,7 +84,7 @@ export function LockGate({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!defense) return;
-    const t = window.setTimeout(() => { setDefense(false); document.body.setAttribute('data-theme', 'astral'); }, 8000);
+    const t = window.setTimeout(() => { setDefense(false); initHudTheme(); }, 8000);
     return () => window.clearTimeout(t);
   }, [defense]);
 
@@ -113,7 +114,7 @@ export function LockGate({ children }: { children: ReactNode }) {
       <style>{CSS}</style>
       <div className="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
         <div className="jv-scanline absolute left-0 right-0 h-24" style={{ background: `linear-gradient(transparent, ${defense ? 'rgba(255,42,69,.14)' : 'rgba(var(--primary-rgb),.10)'}, transparent)`, animation: `jv-scan ${defense ? 1.4 : 5}s linear infinite` }} />
-        {defense && <div className="jv-flash absolute inset-0" style={{ background: '#ff0022', animation: 'jv-flash .7s ease-in-out infinite' }} />}
+        {defense && <div className="jv-flash absolute inset-0" style={{ background: 'var(--danger)', animation: 'jv-flash .7s ease-in-out infinite' }} />}
       </div>
       <button type="button" aria-label={mute ? 'Unmute lock screen voice' : 'Mute lock screen voice'} className="absolute top-3 right-3 font-mono-tech text-[10px] tracking-widest border border-[rgba(var(--primary-rgb),0.4)] rounded px-2 py-1 text-[var(--text-dim)]" onClick={() => { const next = !mute; setMute(next); setVoice(!next); setVoice(!next); }}>VOICE {mute ? 'OFF' : 'ON'}</button>
       <form
@@ -136,7 +137,7 @@ export function LockGate({ children }: { children: ReactNode }) {
         }}
       >
         <Reactor red={defense} />
-        <div className="font-orbitron text-2xl font-bold tracking-[0.35em]" style={{ color: defense ? '#ff2a45' : 'var(--primary)' }}>J.A.R.V.I.S.</div>
+        <div className="font-orbitron text-2xl font-bold tracking-[0.35em]" style={{ color: defense ? 'var(--danger)' : 'var(--primary)' }}>J.A.R.V.I.S.</div>
         <div className="font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]">
           {phase === 'checking' ? 'VERIFYING...' : defense ? 'DEFENSE MODE . INTRUDER' : 'IDENTIFY YOURSELF, SIR'}
         </div>

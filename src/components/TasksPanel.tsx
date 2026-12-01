@@ -104,7 +104,7 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
         <button className={btn} onClick={() => void create()}>START</button>
       </div>
       <textarea className={`${field} min-h-[52px]`} placeholder="Optional: source URLs, one per line (up to 5). With sources the task becomes deep research: every quote is checked against the saved page." value={urls} maxLength={2600} onChange={(e) => setUrls(e.target.value)} />
-      {err && <div className="font-mono-tech text-xs text-[var(--danger,#f87171)]">{err}</div>}
+      {err && <div className="font-mono-tech text-xs text-[var(--danger,#ff2a55)]">{err}</div>}
       {tasks.length === 0 && <div className="font-mono-tech text-xs text-[var(--text-dim)]">No tasks yet.</div>}
       {tasks.map((t) => (
         <div key={t.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-2">
@@ -120,7 +120,7 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">
             step {t.steps.length}/{t.plan.length || '?'} . ${t.usedUsd.toFixed(3)} of ${t.maxUsd} . via {t.provider}{t.agentName ? ` . agent ${t.agentName}` : ''}
           </div>
-          {t.error && <div className="font-mono-tech text-[11px] text-[var(--danger,#f87171)]">{t.error}</div>}
+          {t.error && <div className="font-mono-tech text-[11px] text-[var(--danger,#ff2a55)]">{t.error}</div>}
           {open === t.id && (
             <div className="flex flex-col gap-1.5">
               {t.plan.map((p, i) => (

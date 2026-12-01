@@ -2,16 +2,16 @@ import { getHudState, logTerminal, setHudState, type AlertLevel, type ThemeName 
 import { runtime, syncThemeColors } from './runtime';
 
 const THEME_LABEL: Record<ThemeName, string> = {
-  astral: 'ASTRAL COSMIC FIELD',
+  base: 'MAUVE CORE',
   mark7: 'STANDARD CYAN',
-  mauve: 'MAUVE DEEP',
-  stealth: 'STEALTH RECON EMERALD',
+  solar: 'SOLAR GOLD',
   combat: 'TACTICAL COMBAT CRIMSON',
 };
 
-/** Switch HUD color protocol (CYAN, STEALTH, COMBAT, MAUVE). */
+/** Switch HUD color protocol (BASE mauve, CYAN, GOLD, COMBAT). Manual picks persist until another manual pick. */
 export function setHudTheme(themeName: ThemeName, silent = false): void {
   document.body.setAttribute('data-theme', themeName);
+  try { localStorage.setItem('jarvis_theme', themeName); } catch { /* ignore */ }
   syncThemeColors();
   setHudState({ theme: themeName });
 
@@ -19,6 +19,35 @@ export function setHudTheme(themeName: ThemeName, silent = false): void {
     logTerminal(`PROTOCOL SHIFT: ${THEME_LABEL[themeName]} ENGAGED.`, themeName === 'combat' ? 'warn' : 'info');
     runtime.manualPulse = 0.85;
   }
+}
+
+/** Re-apply the saved manual colour at boot (default: base mauve). */
+export function initHudTheme(): void {
+  try {
+    const t = localStorage.getItem('jarvis_theme');
+    if (t && ['base', 'mark7', 'solar', 'combat'].includes(t)) { setHudTheme(t as ThemeName, true); return; }
+  } catch { /* ignore */ }
+  setHudTheme('base', true);
+}
+
+// Brain accent tints: one structure (base mauve) for every brain; only the accent shifts.
+// STANDARD = cyan, DEEP = gold, AUTO = light mauve at rest and follows the resolved route live.
+const BRAIN_ACCENT: Record<string, [string, string]> = {
+  standard: ['#22d3ee', '34, 211, 238'],
+  deep_thinking: ['#f5c542', '245, 197, 66'],
+  automatic: ['#b79aff', '183, 154, 255'],
+};
+
+export function applyBrainAccent(mode: string): void {
+  const a = BRAIN_ACCENT[mode] ?? BRAIN_ACCENT.automatic;
+  document.body.style.setProperty('--accent', a[0]);
+  document.body.style.setProperty('--accent-rgb', a[1]);
+}
+
+/** AUTO brain: tint the accent to the brain that actually answered (cyan standard, gold deep). */
+export function tintAccentForRoute(isAutomatic: boolean, resolved: string): void {
+  if (!isAutomatic) return;
+  applyBrainAccent(resolved === 'deep_thinking' ? 'deep_thinking' : 'standard');
 }
 
 export function setSubsystemActive(id: string, active: boolean, announce = true): boolean {

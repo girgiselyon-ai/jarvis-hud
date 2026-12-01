@@ -12,7 +12,7 @@ import { decideRun, mostUsed, runItem, slug, usePendingRun } from '../lib/launch
 const LEVEL_CLASS: Record<string, string> = {
   info: 'text-[var(--primary)]',
   warn: 'text-[var(--accent)]',
-  alert: 'text-[#ff2a55] font-bold',
+  alert: 'text-[var(--danger)] font-bold',
   jarvis: 'text-white font-semibold',
 };
 

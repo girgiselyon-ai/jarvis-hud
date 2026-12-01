@@ -4,14 +4,14 @@ import { AREAS, CHAIN, CHECKLIST } from '../lib/securityKb';
 import { SubTabs } from './TabFrame';
 
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
-const COL: Record<string, string> = { ok: '#3dff9a', finding: '#ff4d5e', info: '#ffb02e', not_checked: '#8aa' };
+const COL: Record<string, string> = { ok: 'var(--ok)', finding: 'var(--danger)', info: 'var(--warn)', not_checked: '#8aa' };
 const LAB: Record<string, string> = { ok: 'OK', finding: 'FINDING', info: 'NOTE', not_checked: 'NOT CHECKED' };
 const ORDER = ['finding', 'not_checked', 'info', 'ok'];
 
 export function LimitsBanner({ limits }: { limits?: string[] }) {
   return (
-    <div className="border border-[#ffb02e] rounded p-2.5 font-mono-tech text-[11px] leading-relaxed" style={{ background: 'rgba(255,176,46,0.07)' }} data-testid="limits">
-      <div className="font-orbitron text-[10px] tracking-widest text-[#ffb02e] mb-1">LIMITS . READ THIS FIRST</div>
+    <div className="border border-[var(--warn)] rounded p-2.5 font-mono-tech text-[11px] leading-relaxed" style={{ background: 'rgba(var(--warn-rgb),0.07)' }} data-testid="limits">
+      <div className="font-orbitron text-[10px] tracking-widest text-[var(--warn)] mb-1">LIMITS . READ THIS FIRST</div>
       <ul className="list-disc pl-4">
         {(limits ?? ['This is not a penetration test. It does not prove the app has no vulnerabilities.', 'It checks a short fixed list. Anything not on the list was not looked at.', 'NOT CHECKED means it was not checked. It is never a pass.']).map((l, i) => <li key={i}>{l}</li>)}
       </ul>

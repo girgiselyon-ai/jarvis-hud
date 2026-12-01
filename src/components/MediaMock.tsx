@@ -6,7 +6,7 @@ interface Result { id: string; state: string; kind: string; estimateUsd: number 
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
 const post = async (body: Record<string, unknown>) => { const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }); return { ok: r.ok, j: (await r.json().catch(() => ({}))) as any }; };
-const tone = (a: string) => (a === 'AVAILABLE' ? '#3dff9a' : a === 'PLANNED' ? '#8aa' : '#ffb02e');
+const tone = (a: string) => (a === 'AVAILABLE' ? 'var(--ok)' : a === 'PLANNED' ? '#8aa' : 'var(--warn)');
 
 /** Image, audio and video jobs. Only the MOCK provider can run. Real providers show their real state and cannot be used yet. */
 export function MediaMock() {
@@ -62,7 +62,7 @@ export function MediaMock() {
       )}
       {out && (
         <div className="border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 flex flex-col gap-2 font-mono-tech text-[11px]" aria-label="Job result">
-          <div className="flex flex-wrap justify-between gap-2"><span>JOB {out.id.slice(0, 8)} . <b style={{ color: out.state === 'SUCCEEDED' ? '#3dff9a' : '#ff4d5e' }}>{out.state}</b></span><span>charged ${out.spentUsd}</span></div>
+          <div className="flex flex-wrap justify-between gap-2"><span>JOB {out.id.slice(0, 8)} . <b style={{ color: out.state === 'SUCCEEDED' ? 'var(--ok)' : 'var(--danger)' }}>{out.state}</b></span><span>charged ${out.spentUsd}</span></div>
           {out.error && <div className="text-[var(--alert)]">{out.error}</div>}
           {out.result && out.result.mime.startsWith('image/') && <img alt="Mock test pattern" src={src} width={160} height={160} className="rounded border border-[rgba(var(--primary-rgb),0.2)]" />}
           {out.result && out.result.mime.startsWith('audio/') && <audio controls src={src} />}
