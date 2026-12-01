@@ -34,9 +34,9 @@ export function Header() {
         : 'bg-[rgba(var(--primary-rgb),0.15)] border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)]';
 
   return (
-    <header className="relative z-10 hud-panel corner-brackets px-2.5 py-1.5 sm:px-4 sm:py-2.5 flex flex-wrap items-center justify-between gap-2 sm:gap-3">
+    <header className="relative z-10 hud-panel corner-brackets px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-nowrap items-center justify-between gap-2 sm:gap-3 overflow-x-auto">
       {logoutError&&<p role="alert" className="w-full font-mono-tech text-xs text-[var(--alert)]">{logoutError}</p>}
-      <div className="flex items-center gap-2 sm:gap-3">
+      <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <button type="button" aria-label="Go to Home" title="Home" onClick={() => { window.location.hash = 'home'; window.scrollTo({ top: 0 }); }} className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
           <svg
             className="w-4 h-4 sm:w-6 sm:h-6 text-[var(--primary)] animate-spin"
@@ -64,13 +64,13 @@ export function Header() {
             <KillSwitch />
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
-          <p className="font-mono-tech text-[9px] sm:text-[11px] text-[var(--text-dim)] tracking-wider leading-tight">
+          <p className="font-mono-tech text-[9px] sm:text-[10px] text-[var(--text-dim)] tracking-wider leading-tight whitespace-nowrap">
             {COPY.tagline}
           </p>
         </div>
       </div>
 
-      <div className="hidden xl:flex items-center gap-6 font-mono-tech text-xs text-[var(--text-dim)]">
+      <div className="hidden xl:flex shrink-0 flex-nowrap items-center gap-4 font-mono-tech text-[11px] text-[var(--text-dim)]">
         <div>
           UPTIME: <span id="sysUptime" className="text-[var(--primary)]">{state.uptime}</span>
         </div>
@@ -82,7 +82,7 @@ export function Header() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
+      <div className="flex shrink-0 flex-nowrap items-center gap-2 ml-auto">
         <NotificationCenter />
         <BrainSelector />
 
