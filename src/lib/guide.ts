@@ -112,6 +112,13 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'cosmosboxes', title: 'Cosmos side boxes: fold and hide', tags: 'cosmos boxes sidebar fold collapse hide show radar activity tasks chat layout',
+    lines: [
+      'The left and right boxes (RADAR, ACTIVITY, TASKS, CHAT) sit inside the Cosmos. Tap a box title to fold it up; the boxes below rise into the space. Tap again to open it.',
+      'The small chips above each column (- RADAR, + TASKS ...) hide or bring back a box. Your choices are saved in this browser.',
+    ],
+  },
+  {
     id: 'device', title: 'Your device and the companion', tags: 'device companion pair whitelist screenshot battery commands',
     lines: [
       'A web page cannot control your phone or computer, so JARVIS uses a small companion you pair once with a one-time code. The companion only runs a fixed list of commands.',

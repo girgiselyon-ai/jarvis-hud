@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { setHudState, useHud } from './lib/store';
+import { CosmosBoxes } from './components/CosmosBox';
 import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
 import { ConfirmBanner } from './components/ConfirmBanner';
@@ -121,12 +122,10 @@ function Shell() {
             <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
               <CosmosChart full />
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
-                <SonarPanel />
-                <HomeActivity />
-                <HomeTasks />
+                <CosmosBoxes label="Left boxes" boxes={[{ id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </aside>
               <aside className={`cosmos-side right ${sides.r ? '' : 'closed'}`} aria-label="Right panels">
-                <HomeChat />
+                <CosmosBoxes label="Right boxes" boxes={[{ id: 'chat', title: 'CHAT', node: <HomeChat /> }]} />
               </aside>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>
