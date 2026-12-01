@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { useLocalApprovals } from './LocalApprovals';
 
 interface S { waiting: number | null; live: number | null; total: number | null; fail24: number | null }
 
 /** One line that is always there: approvals waiting, providers up, failures in the last 24h. A dash means unknown, never a made-up zero. */
 export function StatusStrip() {
-  const [s, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null });
+  const [s0, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null });
+  const local = useLocalApprovals().count;
+  const s: S = { ...s0, waiting: s0.waiting === null ? (local ? local : null) : s0.waiting + local };
   useEffect(() => {
     const load = async () => {
       const next: Partial<S> = {};

@@ -4,7 +4,7 @@ import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { ProvidersStrip } from './ProvidersStrip';
 import { renderArcCore } from '../lib/renderers';
-import { listRegistry } from '../lib/projects';
+import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { toggleCosmosExpand } from '../lib/fullscreen';
 import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFrames, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
@@ -289,6 +289,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           rnRuns = runs; ghProps = gh?.proposals ?? [];
           const devs: any[] = (dv?.devices ?? []).filter((d: any) => !d.revoked);
           const pendDrive = (Array.isArray(da) ? da : da?.actions ?? []).filter((x: any) => x.status === 'pending_approval').length;
+          const pendProj = listProposals().length + listProjects().filter((x) => x.planDraft && x.planDraft.steps.length > 0).length;
           const pendDev = (dv?.commands ?? []).filter((x: any) => x.status === 'pending_approval' || x.status === 'pending').length;
           const mk = (id: string, name: string, tone: Tone, raw: any): Omit<Node, 'phase' | 'r' | 'speed'> => ({ id: 'sys:' + id, name, kind: 'system', tone, raw });
           const wikiPend = (wk?.proposals ?? []).length + (wk?.pages ?? []).filter((x: any) => x.status === 'draft').length, corePend = (cm?.proposals ?? []).length, ghPend = (gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length, draftSkills = skills.filter((x) => x.status === 'draft').length + reg.filter((x) => x.kind === 'agent' && x.status === 'draft').length;
@@ -307,7 +308,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             mk('web', 'Web', ws?.enabled === false ? 'off' : ws?.mode === 'live' ? 'live' : 'mock', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily' : 'MOCK, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
             mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
             mk('device', 'Device', devs.length ? 'live' : 'off', { approvals: pendDev ? { count: pendDev, place: 'settings/companion', label: 'COMPANION' } : undefined, title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
-            mk('approvals', `Waiting ${pendDrive + pendDev}`, pendDrive + pendDev ? 'live' : 'draft', { title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['note', 'approve or reject them in FILES / COMPANION']] }),
+            mk('approvals', `Waiting ${pendDrive + pendDev + pendProj}`, pendDrive + pendDev + pendProj ? 'live' : 'draft', { approvals: pendProj ? { count: pendProj, place: 'work/projects', label: 'PROJECTS' } : undefined, title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['projects (plans, memory)', String(pendProj)], ['note', 'approve or reject them in FILES / COMPANION']] }),
             mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { connect: noKey ? { place: 'settings/providers', label: 'ENTER KEY' } : undefined, title: 'BRAIN AND FALLBACK', rows: [['main', 'Google Gemini'], ['fallback', 'every Gemini model in order, then the ladder in PROVIDERS in the order you saved (Groq sits where you put it). A missing key is skipped, a local provider is skipped from the cloud (logged).'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
           ];
           sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));

@@ -1,0 +1,41 @@
+import { useSyncExternalStore } from 'react';
+import { adoptPlanDraft, approveProposal, discardPlanDraft, listProjects, listProposals, rejectProposal, subscribeProjects } from '../lib/projects';
+import { logTerminal } from '../lib/store';
+import { ApprovalCard } from './ApprovalCard';
+
+const ago = (iso: string): string => {
+  const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  return !iso || Number.isNaN(m) ? '' : m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
+};
+
+/** Everything inside the projects that waits for the user: memory proposals and plan drafts. Same approve/reject as the owning panels. */
+export function useLocalApprovals() {
+  const proposals = useSyncExternalStore(subscribeProjects, listProposals);
+  const projects = useSyncExternalStore(subscribeProjects, listProjects);
+  const drafts = projects.filter((p) => p.planDraft && p.planDraft.steps.length > 0);
+  return { proposals, drafts, count: proposals.length + drafts.length };
+}
+
+export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpen?: () => void }) {
+  const { proposals, drafts, count } = useLocalApprovals();
+  if (count === 0) return bare ? null : <div className="font-mono-tech text-[10px] text-[var(--text-dim)] p-1">Nothing in your projects is waiting for approval.</div>;
+  const go = (hash: string) => { window.location.hash = hash; onOpen?.(); };
+  return (
+    <div className="flex flex-col gap-1.5" data-local-approvals>
+      <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">PROJECTS <span className="text-[var(--text-dim)]">({count})</span></div>
+      {drafts.map((p) => (
+        <ApprovalCard key={`plan-${p.id}`} kind="PLAN DRAFT" title={p.name} age={ago(p.planDraft!.at)} risk="low" approveLabel="ADOPT PLAN"
+          detail={`${p.planDraft!.steps.length} steps. Not active until you adopt it.`}
+          onOpen={() => go('work/projects')}
+          onApprove={() => { adoptPlanDraft(p.id); logTerminal(`PLAN ADOPTED: ${p.name.toUpperCase()}`, 'info'); }}
+          onReject={() => { discardPlanDraft(p.id); logTerminal(`PLAN DISCARDED: ${p.name.toUpperCase()}`, 'info'); }}>
+          <div className="flex flex-col text-[var(--text-main)]">{p.planDraft!.steps.slice(0, 6).map((x, i) => <span key={x.id}>{i + 1}. {x.title}</span>)}</div>
+        </ApprovalCard>
+      ))}
+      {proposals.map((q) => (
+        <ApprovalCard key={q.id} kind="PROJECT MEMORY" title={q.projectName} age={ago(q.at)} risk="low" detail={q.text}
+          onOpen={() => go('work/projects')} onApprove={() => { approveProposal(q.id); }} onReject={() => rejectProposal(q.id)} />
+      ))}
+    </div>
+  );
+}

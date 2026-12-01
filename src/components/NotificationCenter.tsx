@@ -6,6 +6,7 @@ import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } 
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 import { ApprovalCard } from './ApprovalCard';
+import { LocalApprovals, useLocalApprovals } from './LocalApprovals';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
 interface Reminder { id: string; text: string; at: string; status: string; source: string; firedAt: string | null }
@@ -87,7 +88,18 @@ export function NotificationCenter() {
   const drafts = draftItems.length;
   const dueReminders = data.reminders?.due ?? [];
   const upcomingReminders = data.reminders?.upcoming ?? [];
-  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length;
+  const local = useLocalApprovals();
+  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length + local.count;
+
+  // A new plan draft or project memory proposal announces itself once, like the registry drafts.
+  const knownLocal = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const keys = new Map<string, string>([...local.drafts.map((p) => [`plan-${p.id}-${p.planDraft!.at}`, `PLAN DRAFT . ${p.name}`] as [string, string]), ...local.proposals.map((q) => [q.id, `PROJECT MEMORY . ${q.projectName}`] as [string, string])]);
+    if (knownLocal.current === null) { knownLocal.current = new Set(keys.keys()); return; }
+    let added = false;
+    for (const [k, label] of keys) { if (!knownLocal.current.has(k)) { knownLocal.current.add(k); added = true; logTerminal(`APPROVAL WAITING: ${label}`, 'warn'); } }
+    if (added) { setFresh(true); window.setTimeout(() => setFresh(false), 12000); }
+  }, [local.drafts, local.proposals]);
 
   // A new registry draft (skill/plugin/agent JARVIS just created, or one added by hand) announces itself once,
   // the moment it appears, not when the drawer happens to open.
@@ -216,7 +228,7 @@ export function NotificationCenter() {
                 <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => setOpen(false)}>CLOSE</button>
               </div>
             </div>
-            <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Waiting for your decision: {data.total}. Every approval here sends exactly what the owning panel would send, hash included; if an item changed it is refused.</div>
+            <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Waiting for your decision: {data.total + local.count}. Every approval here sends exactly what the owning panel would send, hash included; if an item changed it is refused.</div>
             {err && <div className="font-mono-tech text-[10px] text-[var(--alert)]">{err}</div>}
             {gwResult && <GwResultCard title={gwResult.title} result={gwResult.result} data={gwResult.data} ok={gwResult.ok !== false} onClose={() => setGwResult(null)} />}
 
@@ -228,6 +240,7 @@ export function NotificationCenter() {
                 <a href="#home" className="hud-btn px-2 py-0.5 w-max" onClick={() => setOpen(false)}>OPEN</a>
               </div>
             )}
+            <LocalApprovals bare onOpen={() => setOpen(false)} />
             {drafts > 0 && (
               <div className="border border-[rgba(var(--primary-rgb),0.3)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
                 <b className="text-[var(--primary)]">REGISTRY</b>
@@ -236,7 +249,7 @@ export function NotificationCenter() {
               </div>
             )}
 
-            {groups.length === 0 && !pendRun && drafts === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
+            {groups.length === 0 && !pendRun && drafts === 0 && local.count === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
 
             {groups.map((t) => (
               <section key={t} className="flex flex-col gap-1.5">

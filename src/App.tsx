@@ -7,6 +7,7 @@ import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { HomeChat } from './components/HomeChat';
+import { LocalApprovals } from './components/LocalApprovals';
 import { HomeActivity } from './components/HomeActivity';
 import { HomeTasks } from './components/HomeTasks';
 import { CosmosChart } from './components/CosmosChart';
@@ -128,7 +129,7 @@ function Shell() {
             <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
               <CosmosChart full />
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
-                <CosmosBoxes label="Left boxes" boxes={[{ id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
+                <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </aside>
               <aside className={`cosmos-side right ${sides.r ? '' : 'closed'}`} aria-label="Right panels">
                 <CosmosBoxes label="Right boxes" boxes={[{ id: 'chat', title: 'CHAT', node: <HomeChat /> }]} />
@@ -139,7 +140,7 @@ function Shell() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-                <CosmosBoxes label="Left boxes" boxes={[{ id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
+                <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </section>
               <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
                 <CosmosChart big />
@@ -157,7 +158,7 @@ function Shell() {
             <TabFrame id="chat">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
                 <section className="lg:col-span-7 flex flex-col gap-3"><HomeChat /></section>
-                <section className="lg:col-span-5 flex flex-col gap-3"><HomeTasks /><HomeActivity /></section>
+                <section className="lg:col-span-5 flex flex-col gap-3"><LocalApprovals bare /><HomeTasks /><HomeActivity /></section>
               </div>
               <ConversationsPanel />
             </TabFrame>
