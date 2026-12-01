@@ -34,7 +34,11 @@ export function scanBundle(files, envValues = []) {
       const n = (text.match(re) ?? []).length;
       if (n) hits.push({ kind, file: name, count: n });
     }
-    for (const v of envValues) if (v.length >= 12 && text.includes(v)) hits.push({ kind: 'Value of a server environment variable', file: name, count: 1 });
+    for (const e of envValues) {
+      const v = typeof e === 'string' ? e : e.value; const n = typeof e === 'string' ? null : e.name;
+      // Only the variable NAME and the value length are reported, never the value.
+      if (v.length >= 12 && text.includes(v)) hits.push({ kind: 'Value of a server environment variable', envName: n, length: v.length, file: name, count: 1 });
+    }
   }
   return hits;
 }
@@ -81,7 +85,7 @@ export function buildStatic(root = process.cwd(), { runAudit = true } = {}) {
     const routes = classifyRoutes(readDir('api', '.ts'));
     let sessionText = ''; try { sessionText = fs.readFileSync('api/_lib/session.ts', 'utf8'); } catch { /* none */ }
     const dist = readDir('dist/assets', '.js').concat(readDir('dist', '.html'));
-    const envValues = Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET|PASSWORD|URI|PASSCODE/i.test(k)).map(([, v]) => String(v ?? '')).filter((v) => v.length >= 12);
+    const envValues = Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET|PASSWORD|URI|PASSCODE/i.test(k)).map(([k, v]) => ({ name: k, value: String(v ?? '') })).filter((e) => e.value.length >= 12);
     let audit = { ran: false, reason: 'not run' };
     if (runAudit) {
       const r = spawnSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', timeout: 90_000 });

@@ -41,6 +41,12 @@ test('bundle scan finds key formats and env values without returning the value',
   assert.equal(scanBundle([{ name: 'y.js', text: 'console.log(1)' }], ['short']).length, 0);
 });
 
+test('a bundle hit names the variable and its length, never the value', () => {
+  const hits = scanBundle([{ name: 'x.js', text: 'var a="abcdefghij-0123456789"' }], [{ name: 'MY_SECRET', value: 'abcdefghij-0123456789' }]);
+  assert.equal(hits[0].envName, 'MY_SECRET'); assert.equal(hits[0].length, 21);
+  assert.ok(!JSON.stringify(hits).includes('abcdefghij'));
+});
+
 test('cookie flags are parsed from the real session file', async () => {
   const fs = await import('node:fs');
   const c = cookieFlags(fs.readFileSync('api/_lib/session.ts', 'utf8'));
