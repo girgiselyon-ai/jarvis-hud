@@ -69,3 +69,11 @@ test('change with the right passcode succeeds and the old passcode stops verifyi
   assert.equal((await call('POST', { action: 'change', currentPasscode: 'correct horse 42', newPasscode: 'new pass 67890' }, h)).status, 401);
   assert.equal((await call('POST', { action: 'change', currentPasscode: 'new pass 12345', newPasscode: 'new pass 67890' }, h)).status, 200);
 });
+
+test('GET /api/setup tells an outsider only whether setup is needed, never the owner name', async () => {
+  assert.deepEqual(Object.keys((await call('GET')).json), ['needsSetup']);
+  await create();
+  const after = (await call('GET')).json;
+  assert.deepEqual(Object.keys(after), ['needsSetup']);
+  assert.ok(!JSON.stringify(after).includes('Test Owner'));
+});

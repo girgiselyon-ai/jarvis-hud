@@ -21,7 +21,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     const owner = (await col.findOne({ _id: 'owner' as any })) as (OwnerRecord & { _id: string }) | null;
 
     if (req.method === 'GET') {
-      res.status(200).json({ needsSetup: needsSetup(owner, legacy), ownerName: owner?.name ?? null });
+      res.status(200).json({ needsSetup: needsSetup(owner, legacy) });
       return;
     }
     if (req.method !== 'POST') {
