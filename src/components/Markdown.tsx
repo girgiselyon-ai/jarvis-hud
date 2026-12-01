@@ -23,14 +23,14 @@ function Inline({ nodes }: { nodes: MdInline[] }) {
 function Block({ b }: { b: MdBlock }) {
   if (b.t === 'h') {
     const cls = b.level <= 2 ? 'text-[13px] text-[var(--primary)]' : 'text-[12px] text-[var(--text-main)]';
-    return <div className={`font-orbitron font-bold tracking-wider mt-1 ${cls}`}><Inline nodes={b.v} /></div>;
+    return <div dir="auto" className={`font-orbitron font-bold tracking-wider mt-1 ${cls}`}><Inline nodes={b.v} /></div>;
   }
-  if (b.t === 'codeblock') return <pre className="bg-black/70 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2 my-1 overflow-x-auto whitespace-pre text-[var(--accent)] text-[10px] leading-relaxed">{b.v}</pre>;
-  if (b.t === 'ul') return <ul className="list-disc pl-4 my-0.5 space-y-0.5 marker:text-[var(--primary)]">{b.items.map((it, i) => <li key={i}><Inline nodes={it} /></li>)}</ul>;
-  if (b.t === 'ol') return <ol className="list-decimal pl-4 my-0.5 space-y-0.5 marker:text-[var(--primary)]">{b.items.map((it, i) => <li key={i}><Inline nodes={it} /></li>)}</ol>;
+  if (b.t === 'codeblock') return <pre dir="ltr" className="bg-black/70 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2 my-1 overflow-x-auto whitespace-pre text-[var(--accent)] text-[10px] leading-relaxed">{b.v}</pre>;
+  if (b.t === 'ul') return <ul dir="auto" className="list-disc pl-4 my-0.5 space-y-0.5 marker:text-[var(--primary)]">{b.items.map((it, i) => <li key={i} dir="auto"><Inline nodes={it} /></li>)}</ul>;
+  if (b.t === 'ol') return <ol dir="auto" className="list-decimal pl-4 my-0.5 space-y-0.5 marker:text-[var(--primary)]">{b.items.map((it, i) => <li key={i} dir="auto"><Inline nodes={it} /></li>)}</ol>;
   return (
     <div className="space-y-0.5">
-      {b.lines.map((ln, i) => <div key={i}><Inline nodes={ln} /></div>)}
+      {b.lines.map((ln, i) => <div key={i} dir="auto" className="bidi-line"><Inline nodes={ln} /></div>)}
     </div>
   );
 }
@@ -38,7 +38,7 @@ function Block({ b }: { b: MdBlock }) {
 /** Renders a chat message as formatted markdown: bold, lists, code, clickable links, inline images. */
 export function Markdown({ text }: { text: string }) {
   return (
-    <div className="space-y-1 break-words">
+    <div dir="auto" className="space-y-1 break-words">
       {parseMarkdown(text).map((b, i) => <Block key={i} b={b} />)}
     </div>
   );

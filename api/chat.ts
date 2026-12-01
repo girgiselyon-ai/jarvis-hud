@@ -26,8 +26,12 @@ interface ToolDeclaration {
 }
 
 /** Shared by the browser bundle and the /api/chat serverless proxy. */
+/** Strict, last in the prompt so it wins over any softer default: the reply language is the language of the user's LAST message. */
+export const LANGUAGE_RULE =
+  'LANGUAGE RULE (overrides every other language default, including any default for Elyon): reply in the language of the user\'s LAST message, decided by its script. Arabic letters means reply in Egyptian Arabic; Latin letters in English means reply in English; a mix means the language of most of the words. Never translate the user\'s message and never switch language on your own. Keep technical terms, names and code in their original Latin form inside an Arabic reply. System notes in square brackets are not the user: ignore them when choosing the language and use the language of the last real user message.';
+
 export const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY;
+  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + LANGUAGE_RULE;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 

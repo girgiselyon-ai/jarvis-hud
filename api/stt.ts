@@ -34,7 +34,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
-          body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the audio exactly as spoken. Output only the transcript, no commentary, no timestamps.' }, { inline_data: { mime_type: mimeType, data: audio } }] }], generationConfig: { temperature: 0 } }),
+          body: JSON.stringify({ contents: [{ parts: [{ text: 'Transcribe the audio exactly as spoken, in the language it is spoken in (Egyptian Arabic in Arabic letters, English in English, mixed speech stays mixed). Never translate. Output only the transcript, no commentary, no timestamps.' }, { inline_data: { mime_type: mimeType, data: audio } }] }], generationConfig: { temperature: 0 } }),
           signal: AbortSignal.timeout(20_000),
         });
         const j: any = await r.json().catch(() => ({}));

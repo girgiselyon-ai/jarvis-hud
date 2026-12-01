@@ -138,7 +138,11 @@ export function speakWithServerEnd(text: string): Promise<boolean> {
         headers: { 'Content-Type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ text: trimmed }),
       });
-      if (!response.ok) return false;
+      if (!response.ok) {
+        const j = await response.json().catch(() => ({} as { error?: string }));
+        logTerminal(`VOICE // SERVER VOICE FAILED (${response.status}): ${String(j.error ?? 'no detail').slice(0, 200)} - USING THE BROWSER VOICE`, 'warn');
+        return false;
+      }
       const engine = response.headers.get('x-voice-engine') ?? 'orpheus-english-only';
       logTerminal(`VOICE // ${engine.toUpperCase()}${engine.startsWith('orpheus') ? ' (ENGLISH ONLY - non-English text is skipped)' : ''}`, 'info');
       const bytes = await response.arrayBuffer();

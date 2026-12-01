@@ -94,8 +94,11 @@ function browserSpeakEnd(text: string): Promise<void> {
   return new Promise<void>((resolve) => {
     const utterance = new SpeechSynthesisUtterance(text);
     const voices = window.speechSynthesis.getVoices();
-    const preferredVoice =
-      voices.find((v) => v.lang.includes('en-GB') && /male|daniel|arthur|oliver|george/i.test(v.name)) ??
+    const arabic = /[\u0600-\u06FF]/.test(text);
+    if (arabic) utterance.lang = 'ar-EG';
+    const preferredVoice = arabic
+      ? (voices.find((v) => v.lang.toLowerCase() === 'ar-eg') ?? voices.find((v) => v.lang.toLowerCase().startsWith('ar')))
+      : voices.find((v) => v.lang.includes('en-GB') && /male|daniel|arthur|oliver|george/i.test(v.name)) ??
       voices.find((v) => v.lang.includes('en-GB')) ??
       voices.find((v) => v.lang.startsWith('en'));
     if (preferredVoice) utterance.voice = preferredVoice;
@@ -520,8 +523,8 @@ export function continueAfterGwDecision(what: string, approved = true): void {
   lastGwContinue = Date.now();
   logTerminal(`DECISION REGISTERED: ${what.toUpperCase()} — ${approved ? 'RESULT ON HIS SCREEN.' : 'JARVIS STOPS.'}`, 'info');
   void runTextCommand(approved
-    ? `[AUTO-CONTINUE: system note, not Elyon's words. He just approved ${what}. It ran and THE RESULT IS DISPLAYED ON HIS SCREEN in the notifications panel right now. You never see email or calendar content. Do not propose the same Gmail/Calendar action again - one proposal was enough. Tell him in one short line, in his language, that the result is on his screen, and stop.]`
-    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Tell him in one short line, in his language, that you understood he rejected it.]`);
+    ? `[AUTO-CONTINUE: system note, not Elyon's words. He just approved ${what}. It ran and THE RESULT IS DISPLAYED ON HIS SCREEN in the notifications panel right now. You never see email or calendar content. Do not propose the same Gmail/Calendar action again - one proposal was enough. Tell him in one short line, in the language of his last real message, that the result is on his screen, and stop.]`
+    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Tell him in one short line, in the language of his last real message, that you understood he rejected it.]`);
 }
 
 export function bootSequence(): void {

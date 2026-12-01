@@ -28,3 +28,10 @@ test('connection note stays honest when Gmail is not connected', async () => {
   const note = await connectionNote(db);
   assert.match(note, /Gmail and Calendar are NOT connected/);
 });
+
+test('system instruction ends with the strict language rule', async () => {
+  const { SYSTEM_INSTRUCTION, LANGUAGE_RULE } = await import('../api/chat.ts');
+  assert.ok(SYSTEM_INSTRUCTION.endsWith(LANGUAGE_RULE));
+  assert.match(LANGUAGE_RULE, /LAST message/);
+  assert.match(LANGUAGE_RULE, /Never translate/);
+});

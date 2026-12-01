@@ -48,6 +48,8 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   // Gemini TTS first, model by model; Orpheus on Groq only after every Gemini voice model missed.
+  const why: string[] = [];
+  if (!geminiKey) why.push('no Gemini key reachable');
   if (geminiKey) {
     const envModels = (process.env.GEMINI_TTS_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const models = envModels.length ? envModels : [process.env.GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
@@ -71,10 +73,17 @@ export default async function handler(req: any, res: any): Promise<void> {
           res.status(200).send(pcmToWav(pcm, 24_000));
           return;
         }
-      } catch { /* next voice model */ }
+        why.push(`${tm}: HTTP ${r.status}${j?.error?.message ? ' ' + String(j.error.message).slice(0, 80) : ' no audio'}`);
+      } catch (e) { why.push(`${tm}: ${e instanceof Error ? e.message.slice(0, 60) : 'error'}`); }
     }
   }
 
+  // Orpheus is English-only: for Arabic text it would voice just the Latin words. Say so and let the browser voice (ar-EG) speak instead.
+  if (/[\u0600-\u06FF]/.test(text)) {
+    res.setHeader('X-Voice-Why', encodeURIComponent(why.join(' | ').slice(0, 300)));
+    res.status(503).json({ error: 'Arabic voice unavailable: ' + (why.join(' | ') || 'no engine').slice(0, 300) });
+    return;
+  }
   try {
     const response = await fetch(GROQ_TTS_URL, {
       method: 'POST',

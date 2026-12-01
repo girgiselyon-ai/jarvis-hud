@@ -429,3 +429,6 @@
 .cb.collapsed .hud-panel > :not(.panel-header) { display: none; }
 .cb.collapsed .hud-panel { padding-bottom: 0.5rem; gap: 0; }
 .cb.collapsed .panel-header { padding-bottom: 0; border-bottom: 0; }
+/* Arabic chat text: direction follows each line's own first strong letter, Latin words inside stay in place, no letter-spacing (it breaks Arabic joining). */
+.bidi-line, [dir="auto"] { unicode-bidi: plaintext; text-align: start; }
+.bidi-line, .bidi-line * { letter-spacing: normal; }
