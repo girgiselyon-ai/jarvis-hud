@@ -10,6 +10,8 @@ interface WL { risk: 'low' | 'read' | 'high'; desc: string }
 const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> = {
   notify: [{ k: 'text', ph: 'text (max 120)' }],
   open_url: [{ k: 'url', ph: 'https://...' }],
+  browser_read: [{ k: 'url', ph: 'https://... (public page)' }],
+  browser_shot: [{ k: 'url', ph: 'https://... (public page)' }],
   run_command: [{ k: 'command', ph: 'full command', area: true }, { k: 'cwd', ph: 'folder (optional, absolute)' }],
   file_read: [{ k: 'path', ph: 'absolute path' }],
   file_list: [{ k: 'path', ph: 'absolute folder' }],
@@ -30,8 +32,8 @@ function Shot({ id, onSave }: { id: string; onSave: () => void }) {
   }, [id]);
   return img ? (
     <div className="flex flex-col gap-1">
-      <img alt="device screenshot (private, shown to you only)" src={`data:image/jpeg;base64,${img}`} className="max-w-full max-h-64 rounded border border-[rgba(var(--primary-rgb),0.3)] cursor-zoom-in" onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: 'image/jpeg', data: img })} />
-      <span className="flex gap-1.5"><button className={btn} onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: 'image/jpeg', data: img })}>VIEW</button><button className={btn} onClick={onSave}>SAVE TO FILES</button></span>
+      <img alt="device screenshot (private, shown to you only)" src={`data:${img.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'};base64,${img}`} className="max-w-full max-h-64 rounded border border-[rgba(var(--primary-rgb),0.3)] cursor-zoom-in" onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: img.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', data: img })} />
+      <span className="flex gap-1.5"><button className={btn} onClick={() => openViewer({ kind: 'image', name: 'device screenshot', mime: img.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', data: img })}>VIEW</button><button className={btn} onClick={onSave}>SAVE TO FILES</button></span>
     </div>
   ) : <span className="text-[var(--text-dim)]">loading image...</span>;
 }

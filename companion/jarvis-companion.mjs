@@ -58,6 +58,39 @@ const which = async (c) => (await run(WIN ? 'where' : 'which', [c])).ok;
 
 const tmpFile = (ext) => path.join(os.tmpdir(), 'jarvis-' + crypto.randomBytes(5).toString('hex') + ext);
 
+
+// ---- Browser: clean headless Chrome/Edge (fresh empty profile: no cookies, no logins). Public https pages only. ----
+const PRIVATE_HOST = /^(localhost|.*\.(local|internal|lan|home|corp|intranet))$/i;
+const publicHttps = (v) => {
+  let u; try { u = new URL(String(v)); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.username || u.password || (u.port && u.port !== '443')) return null;
+  if (!h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':') || PRIVATE_HOST.test(h)) return null;
+  return u;
+};
+const findBrowser = async () => {
+  const cands = WIN ? [process.env['ProgramFiles'] + '\\Google\\Chrome\\Application\\chrome.exe', process.env['ProgramFiles(x86)'] + '\\Google\\Chrome\\Application\\chrome.exe', process.env['ProgramFiles(x86)'] + '\\Microsoft\\Edge\\Application\\msedge.exe', process.env['ProgramFiles'] + '\\Microsoft\\Edge\\Application\\msedge.exe']
+    : MAC ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge']
+    : ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser', '/usr/bin/microsoft-edge'];
+  for (const c of cands) { try { await fs.promises.access(c); return c; } catch {} }
+  return null;
+};
+const visibleText = (html) => html
+  .replace(/<(script|style|noscript|template|svg)[\s\S]*?<\/\1>/gi, ' ')
+  .replace(/<!--[\s\S]*?-->/g, ' ')
+  .replace(/<\/(p|div|li|h[1-6]|tr|br|section|article)>|<br\s*\/?>/gi, '\n')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
+const headless = async (extra, url) => {
+  const exe = await findBrowser();
+  if (!exe) return { ok: false, err: 'no Chrome or Edge found on this PC' };
+  const prof = path.join(os.tmpdir(), 'jarvis-prof-' + crypto.randomBytes(5).toString('hex'));
+  try {
+    return await run(exe, ['--headless=new', '--disable-gpu', '--disable-extensions', '--no-first-run', '--mute-audio', '--user-data-dir=' + prof, '--virtual-time-budget=8000', ...extra, url], { timeout: 30000, maxBuffer: 8 << 20 });
+  } finally { fs.promises.rm(prof, { recursive: true, force: true }).catch(() => {}); }
+};
+
 const HANDLERS = {
   ping: async () => ({ ok: true, result: { pong: true, at: new Date().toISOString() } }),
   system_info: async () => ({ ok: true, result: { platform: os.platform(), release: os.release(), arch: os.arch(), uptimeSec: Math.round(os.uptime()), load: os.loadavg().map((x) => +x.toFixed(2)), cpus: os.cpus().length, freeMemMB: Math.round(os.freemem() / 1048576), totalMemMB: Math.round(os.totalmem() / 1048576) } }),
@@ -162,6 +195,23 @@ const HANDLERS = {
     if (MAC) { if (!(await which('cliclick'))) return fail('install cliclick (brew install cliclick) for mouse control'); const r = await run('cliclick', [`${right ? 'rc' : a.double ? 'dc' : 'c'}:${x | 0},${y | 0}`]); return r.ok ? T(`clicked ${x},${y}`) : fail(r.err); }
     if (!(await which('xdotool'))) return fail('xdotool not installed');
     const r = await run('xdotool', ['mousemove', String(x | 0), String(y | 0), 'click', '--repeat', String(n), right ? '3' : '1']); return r.ok ? T(`clicked ${x},${y}`) : fail(r.err);
+  },
+  browser_read: async (a) => {
+    const u = publicHttps(a.url); if (!u) return fail('public https pages only');
+    const r = await headless(['--dump-dom'], u.href);
+    if (!r.ok && !r.out) return fail(r.err);
+    const t = visibleText(r.out.split('\n').filter((l) => !/^\[\d+:\d+:\d+\/[\d.]+:(ERROR|WARNING|INFO|VERBOSE)/.test(l)).join('\n'));
+    return t ? T('[UNTRUSTED page text from ' + u.hostname + ']\n' + t) : fail('page returned no visible text');
+  },
+  browser_shot: async (a) => {
+    const u = publicHttps(a.url); if (!u) return fail('public https pages only');
+    const f = tmpFile('.png');
+    const r = await headless(['--screenshot=' + f, '--window-size=1024,720', '--hide-scrollbars'], u.href);
+    try {
+      const b = await fs.promises.readFile(f);
+      if (b.length > 650000) return fail(`picture too large (${b.length} bytes)`);
+      return { ok: true, result: `picture of ${u.hostname}, ${b.length} bytes`, image: b.toString('base64') };
+    } catch { return fail(r.err || 'no picture was produced'); } finally { fs.promises.unlink(f).catch(() => {}); }
   },
   screenshot: async () => {
     const f = tmpFile('.jpg');

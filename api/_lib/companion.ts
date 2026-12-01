@@ -21,6 +21,8 @@ export const WHITELIST = {
   input_key: { risk: 'high', desc: 'press a key or shortcut' },
   mouse_click: { risk: 'high', desc: 'move the mouse and click' },
   screenshot: { risk: 'read', desc: 'capture the screen (shown to you only)' },
+  browser_read: { risk: 'read', desc: 'open a public https page in a clean headless browser (no logins, no cookies) and return its visible text' },
+  browser_shot: { risk: 'read', desc: 'open a public https page in a clean headless browser and take a picture of it (shown to you only)' },
   clipboard_get: { risk: 'read', desc: 'read the clipboard' },
   clipboard_set: { risk: 'high', desc: 'replace the clipboard text' },
 } as const;
@@ -53,6 +55,18 @@ const absPath = (v: unknown): string | null => {
   return t && (/^[A-Za-z]:[\\/]/.test(t) || t.startsWith('/')) && !t.includes('\n') ? t : null;
 };
 
+/** Public https pages only: no credentials, no localhost, no private or raw-IP hosts (the browser runs on the user's own PC). */
+export function publicHttpsUrl(v: unknown): URL | null {
+  let u: URL;
+  try { u = new URL(String(v ?? '')); } catch { return null; }
+  const h = u.hostname.toLowerCase();
+  if (u.protocol !== 'https:' || u.username || u.password || u.href.length > 300) return null;
+  if (u.port && u.port !== '443') return null;
+  if (!h.includes('.') || /^[\d.]+$/.test(h) || h.includes(':') || h.startsWith('[')) return null;
+  if (/(^|\.)(localhost|local|internal|lan|home|corp|intranet|test|invalid|example)$/.test(h) && !h.endsWith('example.com') && !h.endsWith('example.org')) return null;
+  return u;
+}
+
 export function validateCommand(type: unknown, args: unknown): { ok: true; type: CommandType; args: Doc } | { ok: false; error: string } {
   const t = String(type);
   if (!Object.hasOwn(WHITELIST, t)) return { ok: false, error: 'command not on the whitelist' };
@@ -75,6 +89,11 @@ export function validateCommand(type: unknown, args: unknown): { ok: true; type:
       if (u.protocol !== 'https:' || u.username || u.password) return bad('https links without credentials only');
       if (u.href.length > 300) return bad('URL too long');
       return done({ url: u.href });
+    }
+    case 'browser_read':
+    case 'browser_shot': {
+      const u = publicHttpsUrl(a.url);
+      return u ? done({ url: u.href }) : bad('a public https page only (no login in the link, no localhost, no private or IP-address hosts)');
     }
     case 'run_command': {
       const command = str(a.command, 1000);
@@ -230,7 +249,7 @@ export async function reportResult(db: any, dev: Doc, id: string, ok: boolean, r
   if (!f.clean) text = `[withheld by DLP: ${f.findings.join(', ')}]`;
   text = text.slice(0, 2000);
   const set: Doc = { status: ok ? 'done' : 'failed', result: text, finishedAt: new Date().toISOString() };
-  if (c.type === 'screenshot' && ok && typeof image === 'string' && /^[A-Za-z0-9+/=]+$/.test(image) && image.length <= MAX_IMAGE) set.image = image;
+  if ((c.type === 'screenshot' || c.type === 'browser_shot') && ok && typeof image === 'string' && /^[A-Za-z0-9+/=]+$/.test(image) && image.length <= MAX_IMAGE) set.image = image;
   await db.collection('dev_commands').updateOne({ _id: id }, { $set: set });
   await audit(db, ok ? 'device_command_done' : 'device_command_failed', id, c.type);
   return true;

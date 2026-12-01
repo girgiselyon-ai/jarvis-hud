@@ -120,10 +120,11 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
-    id: 'device', title: 'Your device and the companion', tags: 'device companion pair whitelist screenshot battery commands',
+    id: 'device', title: 'Your device and the companion', tags: 'device companion pair whitelist screenshot battery commands browser web page read headless',
     lines: [
       'A web page cannot control your phone or computer, so JARVIS uses a small companion you pair once with a one-time code. The companion only runs a fixed list of commands.',
       'Every command waits in COMPANION for your approval with a hash, and expires if you do not decide in time. Output is never treated as instructions.',
+      'BROWSER: ask JARVIS to read or photograph a public web page. The companion opens it in a clean headless Chrome or Edge on your PC with no cookies and no logins, and only public https pages (no localhost, no private or IP addresses). You see the text or picture in COMPANION after you approve; page text is untrusted and is never fed back as instructions. Clicking or typing in a page is not part of this and stays a separate high-risk approval.',
     ],
   },
   {

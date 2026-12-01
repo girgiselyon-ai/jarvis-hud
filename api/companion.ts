@@ -237,7 +237,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (b.fromCommand) {
           const c: any = await db.collection('dev_commands').findOne({ _id: String(b.fromCommand) });
           if (!c || (c.status !== 'done')) { res.status(400).json({ error: 'that command has no saved output' }); return; }
-          input = c.image ? { name: `${c.type}-${c.id ?? c._id}.jpg`, mime: 'image/jpeg', data: c.image, source: 'device' } : { name: `${c.type}-${c._id}.txt`, mime: 'text/plain', data: c.result ?? '', source: 'device' };
+          input = c.image ? { name: `${c.type}-${c.id ?? c._id}.${c.image.startsWith('iVBOR') ? 'png' : 'jpg'}`, mime: c.image.startsWith('iVBOR') ? 'image/png' : 'image/jpeg', data: c.image, source: 'device' } : { name: `${c.type}-${c._id}.txt`, mime: 'text/plain', data: c.result ?? '', source: 'device' };
         }
         const r = await saveArtifact(db, input);
         if (!r.ok) { res.status(400).json({ error: r.error }); return; }
