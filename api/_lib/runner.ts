@@ -19,7 +19,28 @@ export const BUILD_PROMPT =
   IDENTITY + ' Your role in this job: You are a careful software and design builder. Work in small steps: first write a PLAN.md (goal, pages or modules, file list, how to run it, what is NOT done), then each source file one at a time with the write action, then finish with a short summary. Keep every file under 12000 characters, use flat file names (no folders), no secrets, no real keys, no network calls that need keys. Never claim something works that you did not test: you cannot run code here, say so in PLAN.md.';
 const RESULT_CHARS = 1500;
 const LOCK_MS = 40_000;
-const MAX_ACTIVE = 2;
+/** Concurrency is the user's setting (net_policy 'runner'), clamped here. Free keys still share one brain; the cap only sets how many runs may be active at once. */
+const MIN_ACTIVE = 1;
+const MAX_ACTIVE_CAP = 11;
+const DEFAULT_ACTIVE = 2;
+
+export function clampMaxActive(v: unknown): number {
+  const n = Math.floor(Number(v));
+  if (!Number.isFinite(n)) return DEFAULT_ACTIVE;
+  return Math.min(MAX_ACTIVE_CAP, Math.max(MIN_ACTIVE, n));
+}
+
+export async function getMaxActive(db: any): Promise<number> {
+  const doc: Doc | null = await db.collection('net_policy').findOne({ _id: 'runner' });
+  return clampMaxActive(doc?.maxActive);
+}
+
+export async function setMaxActive(db: any, v: unknown): Promise<Doc> {
+  const maxActive = clampMaxActive(v);
+  await db.collection('net_policy').updateOne({ _id: 'runner' }, { $set: { maxActive } }, { upsert: true });
+  await brainAudit(db, 'runner_settings_saved', 'runner', `max parallel runs: ${maxActive}`);
+  return { ok: true, maxActive };
+}
 
 export const DEFAULT_PROMPT =
   IDENTITY + ' Your role in this job: You are a careful web researcher. Plan briefly, search, read the best sources, then write a short report in Markdown with a "Sources" list of the URLs you really read. Say what you are unsure about. Never invent sources or quotes.';
@@ -53,8 +74,9 @@ export async function runStart(db: any, goalRaw: unknown, agentId?: unknown, mod
   if (goal.length < 5) return { ok: false, error: 'give the job a goal (5+ characters)' };
   const f = dlp(goal);
   if (!f.clean) return { ok: false, error: `blocked by DLP (${f.findings.join(', ')})` };
+  const cap = await getMaxActive(db);
   const active = await db.collection('runs').countDocuments({ status: 'running' });
-  if (active >= MAX_ACTIVE) return { ok: false, error: 'two runs are already going, wait or stop one' };
+  if (active >= cap) return { ok: false, error: `${cap} run(s) are already going, wait or stop one (raise MAX PARALLEL in the runner panel if your providers allow it)` };
   let prompt = mode === 'build' ? BUILD_PROMPT : DEFAULT_PROMPT;
   let name = mode === 'build' ? 'Project builder' : 'Web researcher';
   let maxSteps = mode === 'build' ? MAX_BUILD_STEPS : 6;
@@ -109,7 +131,7 @@ async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: 
   // Gemini first, model by model; the Groq models are the tail of the chain.
   const gk = process.env.GEMINI_API_KEY;
   if (gk) {
-    for (const gm of geminiModels().slice(0, 3)) {
+    for (const gm of geminiModels()) {
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
         const j: any = await r.json().catch(() => ({}));

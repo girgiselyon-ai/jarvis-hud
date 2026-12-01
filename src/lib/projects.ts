@@ -76,6 +76,8 @@ export interface RegistryItem {
   source?: string;
   license?: string;
   needs?: 'mcp' | 'runner';
+  /** Suggested step budget when this agent runs; the runner clamps it to its own limits. */
+  maxSteps?: number;
   createdAt: string;
   approvedAt?: string;
 }

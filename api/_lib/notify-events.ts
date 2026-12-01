@@ -43,6 +43,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'wiki_draft_created', 'wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted',
   // provider and ladder config
   'provider_enabled', 'provider_disabled', 'provider_mode_mock', 'provider_mode_real', 'credential_removed',
+  'runner_settings_saved',
   'mcp_server_saved', 'mcp_server_removed', 'registry_added', 'registry_removed',
   'network_policy_updated', 'ladder_saved', 'search_ladder_saved', 'settings_saved',
   'gh_repos_saved', 'digest_saved', 'quiet_hours_saved', 'mcp_allowlist',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { authHeaders, listRegistry, useProjects } from '../lib/projects';
+import { crewSummary } from '../lib/roster';
 
 interface Step { n: number; kind: string; text: string; mock?: boolean; result?: string }
 interface Run { project?: string; mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
@@ -16,12 +17,13 @@ export function RunsPanel() {
   const [projId, setProjId] = useState('');
   const [mode, setMode] = useState<'research' | 'build'>('research');
   const [runs, setRuns] = useState<Run[]>([]);
+  const [maxActive, setMaxActive] = useState(2);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState('');
   const loop = useRef<Record<string, boolean>>({});
   const agents = listRegistry().filter((x) => x.kind === 'agent' && x.status === 'approved' && !x.needs);
 
-  const refresh = async () => { const { j } = await post({ action: 'run_list' }); if (Array.isArray(j.runs)) setRuns(j.runs); };
+  const refresh = async () => { const { j } = await post({ action: 'run_list' }); if (Array.isArray(j.runs)) setRuns(j.runs); if (j.maxActive) setMaxActive(Number(j.maxActive)); };
   useEffect(() => { void refresh(); }, []);
 
   const drive = async (id: string) => {
@@ -67,9 +69,15 @@ export function RunsPanel() {
           {agents.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
         </select>
         <button className="hud-btn px-3 py-1.5 font-orbitron text-[10px] tracking-widest" disabled={goal.trim().length < 5} onClick={start}>START JOB</button>
+        <label className="font-mono-tech text-[10px] text-[var(--text-dim)] flex items-center gap-1">MAX PARALLEL
+          <select value={maxActive} onChange={(e) => { const v = Number(e.target.value); setMaxActive(v); void post({ action: 'runner_settings', maxActive: v }); }} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]">
+            {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)] min-w-0 break-words">Build files are created inside JARVIS/projects only (create-only, DLP, nothing is executed or deployed). Open them from FILES.</span>
       </div>
-      <div className="font-mono-tech text-[10px] text-[var(--text-dim)] break-words">RESEARCH: web search, read the pages, write a report with sources. BUILD PROJECT: web dev, design, app or system plan, written as files only.</div>
+      <div className="font-mono-tech text-[10px] text-[var(--text-dim)] break-words">RESEARCH: web search, read the pages, write a report with sources. BUILD PROJECT: web dev, design, app or system plan, written as files only. Free keys share one brain: parallel runs wait their turn instead of failing; paid keys run truly in parallel. The cap never enables spend.</div>
+      {goal.trim().length >= 5 && <div className="font-mono-tech text-[10px] text-[var(--primary)] break-words">ORCHESTRATOR: {crewSummary(goal)}</div>}
       {msg && <div className="font-mono-tech text-[11px] text-[var(--warn,#ffbe3c)]">{msg}</div>}
       {runs.map((r) => (
         <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2.5 flex flex-col gap-1.5">

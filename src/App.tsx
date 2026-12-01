@@ -33,7 +33,8 @@ import { SecurityPanel } from './components/SecurityPanel';
 import { SonarPanel } from './components/SonarPanel';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
-import { loadProjects, syncProjects } from './lib/projects';
+import { draftItem, listRegistry, loadProjects, syncProjects } from './lib/projects';
+import { seedRoster } from './lib/roster';
 import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { CompanionPanel } from './components/CompanionPanel';
@@ -89,6 +90,7 @@ function Shell() {
     syncThemeColors();
     loadProjects();
     void syncProjects();
+    seedRoster(draftItem, () => listRegistry().map((x) => x.name));
     startFrameLoop();
     const stopTelemetry = startTelemetry();
     bootSequence();

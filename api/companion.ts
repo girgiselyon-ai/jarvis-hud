@@ -19,7 +19,7 @@ import { RISK_TABLE } from './_lib/risk.js';
 import { backupToDrive } from './_lib/backup.js';
 import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
-import { runGet, runList, runStart, runStep, runStop } from './_lib/runner.js';
+import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
@@ -173,7 +173,8 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'run_step') { res.status(200).json(await runStep(db, String(b.id ?? ''))); return; }
         if (a === 'run_stop') { res.status(200).json(await runStop(db, String(b.id ?? ''))); return; }
         if (a === 'run_get') { res.status(200).json(await runGet(db, String(b.id ?? ''))); return; }
-        if (a === 'run_list') { res.status(200).json({ runs: await runList(db) }); return; }
+        if (a === 'run_list') { res.status(200).json({ runs: await runList(db), maxActive: await getMaxActive(db) }); return; }
+        if (a === 'runner_settings') { res.status(200).json(await setMaxActive(db, b.maxActive)); return; }
         res.status(400).json({ error: 'unknown action' });
         return;
       }

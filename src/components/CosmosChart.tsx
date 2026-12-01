@@ -10,7 +10,7 @@ import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFr
 import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
-interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage'; tone: Tone; r: number; speed: number; phase: number; raw: any }
+interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage' | 'run'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
 const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
@@ -78,7 +78,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [narrLine, setNarrLine] = useState('');
   // A chat prompt starts its own live story from the real activity trace, for 5 minutes after the last one.
   const chatStory = (): Story | null => (act.query && (act.thinking || (act.lastRunAt && Date.now() - new Date(act.lastRunAt).getTime() < 300000)) ? storyFromActivity(act.query, act.steps, act.thinking) : null);
-  const liveNow = (): Story | null => chatStory() ?? liveRef.current;
+  const [focusRun, setFocusRun] = useState('');
+  const focusedStory = (): Story | null => {
+    if (!focusRun) return null;
+    const r = (runsRef.current as any[]).find((x) => x.id === focusRun);
+    return r ? storyFromRun(r as any, prsRef.current as any) : null;
+  };
+  const liveNow = (): Story | null => chatStory() ?? focusedStory() ?? liveRef.current;
   const narrSeen = useRef(0);
   const autoInit = useRef(false);
   useEffect(() => {
@@ -229,7 +235,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           liveRef.current = lr ? storyFromRun(lr as any, ghProps as any) : null;
           setLiveVer((v) => v + 1);
         }
-        nodes.current = [...provs, ...ags, ...tks, ...sys, ...actNodes.current, ...stageNodes.current];
+        // Every run is its own node: nothing running is hidden in a counter.
+        const rns: Node[] = bigRef.current ? rnRuns.slice(0, 11).map((x: any, i: number) => ({
+          id: 'run:' + x.id, name: String(x.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 14), kind: 'run' as const, raw: x,
+          tone: (x.status === 'running' ? 'live' : x.status === 'done' ? 'mock' : 'draft') as Tone,
+          r: 1.12, speed: 0.00006, phase: (i / Math.max(1, Math.min(rnRuns.length, 11) + 4)) * Math.PI * 2 + 1.1,
+        })) : [];
+        nodes.current = [...provs, ...ags, ...tks, ...rns, ...sys, ...actNodes.current, ...stageNodes.current];
         setList(nodes.current);
         setTasks(t.tasks ?? []);
         setStatus(`${provs.length} providers . ${ags.length} agents`);
@@ -383,6 +395,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const memUsedAny = sty.stages.some((s) => s.uses.tools.includes('memory'));
         (sty as any).__hl = { agent: agN?.id && working ? agN.id : '', prov: pvN?.id && working ? pvN.id : '', skills: nowU?.skills.length ? 'sys:skills' : '', mcp: nowU?.plugins.length ? 'sys:plugins' : '', mem: memUsedAny && working ? 'sys:core' : '' };
       }
+      // Every running run links to its agent, not only the one the story follows.
+      const atN = (id: string) => sp.find((q) => q.id === id);
+      for (const rn of nodes.current.filter((n) => n.kind === 'run' && n.raw?.status === 'running')) {
+        const agN2 = nodes.current.find((n) => n.kind === 'agent' && n.name === rn.raw.agent);
+        const ra = atN(rn.id), rb = agN2 ? atN(agN2.id) : undefined;
+        if (ra && rb) {
+          g.strokeStyle = KIND.agent; g.globalAlpha = 0.35; g.setLineDash([4, 4]);
+          g.beginPath(); g.moveTo(ra.x, ra.y); g.lineTo(rb.x, rb.y); g.stroke();
+          g.setLineDash([]); g.globalAlpha = 1;
+        }
+      }
       screen.current = sp;
       const arc = arcRef.current;
       if (arc) {
@@ -491,7 +514,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     title = String(node.raw.title); tone = node.tone;
     rows.push(...(node.raw.rows as Array<[string, string]>));
   }
-  if (node?.kind === 'task') {
+  if (node?.kind === 'run') {
+    const x = node.raw;
+    title = 'RUN'; tone = node.tone;
+    rows.push(['goal', String(x.goal).slice(0, 120)], ['status', String(x.status).toUpperCase()], ['agent', String(x.agent ?? 'default')], ['steps', `${(x.steps ?? []).length}/${x.maxSteps ?? '?'}`], ['mode', String(x.mode ?? 'research')]);
+    if (x.error) rows.push(['error', String(x.error).slice(0, 90)]);
+  } else if (node?.kind === 'task') {
     const x = node.raw;
     title = 'TASK'; tone = node.tone;
     rows.push(['goal', String(x.goal).slice(0, 120)], ['status', `${String(x.status).toUpperCase()}${x.outcome ? ' . ' + String(x.outcome).toUpperCase() : ''}`], ['via', `${x.provider ?? 'groq'}${x.agentName ? ' . agent ' + x.agentName : ''}`], ['steps', String((x.steps ?? []).length)], ['budget', `$${(x.usedUsd ?? 0).toFixed(3)} of $${x.maxUsd ?? '?'}`]);
@@ -527,6 +555,16 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <input type="range" min={0} max={Math.max(0, n - 1)} value={Math.min(tick, n - 1)} onChange={(e) => { setPaused(true); setTick(Number(e.target.value)); }} className="w-28" aria-label="step" />
         <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.5, 1, 2, 4].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
       </>; })()}
+      {storyOn && scn === 'live' && runList.filter((r: any) => r.status === 'running').length > 0 && (
+        <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0" data-testid="runs-strip">
+          {runList.filter((r: any) => r.status === 'running').map((r: any) => (
+            <button key={r.id} type="button" title="focus this run in the story" onClick={() => setFocusRun(focusRun === r.id ? '' : r.id)} className="font-mono-tech text-[10px] text-left min-w-0">
+              <span style={{ color: COLORS.live }}>{focusRun === r.id ? '▣' : '▢'} {String(r.agent ?? 'agent')}</span>
+              <span className="text-[var(--text-dim)]"> {(r.steps ?? []).length}/{r.maxSteps} . {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 28)}</span>
+            </button>
+          ))}
+        </div>
+      )}
       {(storyOn && narrLine && story?.scenario === 'chat prompt') || story ? (
         <div className="basis-full flex flex-col md:flex-row md:items-center gap-x-3 gap-y-1 min-w-0">
           {storyOn && narrLine && story?.scenario === 'chat prompt' && <span data-testid="narration" className="text-[var(--primary)] md:shrink-0">JARVIS: {narrLine}</span>}

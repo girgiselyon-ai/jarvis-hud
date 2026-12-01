@@ -183,12 +183,15 @@ export async function listTasks(db: any): Promise<Doc[]> {
   return rows.map((r) => ({ ...r, id: r._id }));
 }
 
-/** Used by the scheduler door: advance live tasks by a few checkpointed steps (bounded, one task at a time per call). */
-export async function advanceTasks(db: any, maxSteps = 6): Promise<number> {
-  const live: Doc[] = await db.collection('tasks').find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).limit(3).toArray();
+/** Used by the scheduler door: advance live tasks by a few checkpointed steps (bounded, one task at a time per call). Concurrency and step budget are user settings (net_policy 'scheduler'), not a hardcoded free-tier assumption. */
+export async function advanceTasks(db: any, maxSteps?: number): Promise<number> {
+  const cfg: Doc | null = await db.collection('net_policy').findOne({ _id: 'scheduler' });
+  const maxLive = Math.min(11, Math.max(1, Math.floor(Number(cfg?.maxLive) || 3)));
+  const budget = Math.min(60, Math.max(1, Math.floor(Number(maxSteps ?? cfg?.maxStepsPerTick) || 6)));
+  const live: Doc[] = await db.collection('tasks').find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).limit(maxLive).toArray();
   let n = 0;
   for (const t of live) {
-    while (n < maxSteps) {
+    while (n < budget) {
       const r = await tick(db, t._id);
       if (r.idle) break;
       n++;
