@@ -3,7 +3,8 @@ import { executeCommand, startVoiceLoop, stopVoiceLoop } from '../lib/jarvis';
 import { micBars } from '../lib/voice';
 import { useWake, wakeSupported } from '../lib/wake';
 import { useHud } from '../lib/store';
-import { listRegistry, useProjects, type RegistryItem } from '../lib/projects';
+import { activeConversation, listRegistry, useProjects, type RegistryItem } from '../lib/projects';
+import { Markdown } from './Markdown';
 import { ATTACH_ACCEPT, isText, setPendingImages, shareText, storeAttachment, type Chip } from '../lib/attach';
 import { logTerminal } from '../lib/store';
 import { openFolder, showDrive } from '../lib/driveShow';
@@ -48,6 +49,9 @@ export function HomeChat() {
   useProjects();
   const pend = usePendingRun();
   const [menu, setMenu] = useState(false);
+  const [view, setView] = useState<'chat' | 'log'>('chat');
+  const convo = activeConversation();
+  const msgs = convo?.messages ?? [];
   const [chips, setChips] = useState<Chip[]>([]);
   const seq = useRef(0);
   const addFiles = async (files: FileList | null) => {
@@ -70,21 +74,41 @@ export function HomeChat() {
   const log = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (log.current) log.current.scrollTop = log.current.scrollHeight;
-  }, [state.terminal]);
+  }, [state.terminal, msgs.length, view]);
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">01 // JARVIS CHAT</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">commands and questions</span>
+        <span className="flex items-center gap-1">
+          <button type="button" onClick={() => setView('chat')} className={`hud-btn px-1.5 py-0.5 text-[9px] ${view === 'chat' ? 'active' : ''}`}>CHAT</button>
+          <button type="button" title="Raw system log lines (boot, tools, routes)" onClick={() => setView('log')} className={`hud-btn px-1.5 py-0.5 text-[9px] ${view === 'log' ? 'active' : ''}`}>LOG</button>
+        </span>
       </div>
-      <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] space-y-1 leading-relaxed">
-        {state.terminal.map((e) => (
-          <div key={e.id}>
-            <span className="text-[var(--text-dim)]">[{e.ts}]</span> <span className={LEVEL_CLASS[e.level] ?? LEVEL_CLASS.info}>{e.text}</span>
-          </div>
-        ))}
-      </div>
+      {view === 'chat' ? (
+        <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] leading-relaxed flex flex-col gap-1.5">
+          {msgs.length === 0 && <span className="text-[var(--text-dim)]">No messages yet. Ask JARVIS anything below.</span>}
+          {msgs.map((m, i) => (
+            <div key={`${m.at}-${i}`} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+              <div className={m.role === 'user'
+                ? 'max-w-[85%] rounded-lg px-2.5 py-1.5 bg-[rgba(var(--primary-rgb),0.16)] border border-[rgba(var(--primary-rgb),0.4)] text-[var(--text-main)]'
+                : 'max-w-[92%] rounded-lg px-2.5 py-1.5 bg-black/60 border border-[rgba(255,255,255,0.14)] text-[var(--text-main)]'}>
+                <span className="block text-[8px] tracking-widest text-[var(--text-dim)] mb-0.5">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {(m.at ?? '').slice(11, 16)}</span>
+                <Markdown text={m.text} />
+                {m.route && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">ROUTE // {m.route}</span>}
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div ref={log} aria-live="polite" className="terminal-scroll h-[190px] overflow-y-auto bg-black/45 p-2.5 rounded-lg border border-[rgba(var(--primary-rgb),0.18)] font-mono-tech text-[11px] space-y-1 leading-relaxed">
+          {state.terminal.map((e) => (
+            <div key={e.id}>
+              <span className="text-[var(--text-dim)]">[{e.ts}]</span> <span className={LEVEL_CLASS[e.level] ?? LEVEL_CLASS.info}>{e.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <Wave on={micOn} />
       {pend && (
         <div className="border border-[var(--accent)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5" role="alertdialog" aria-label="agent approval">

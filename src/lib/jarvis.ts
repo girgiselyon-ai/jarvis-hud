@@ -1,4 +1,5 @@
 import { takeImages } from './attach';
+import { speakable } from './markdown';
 import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
@@ -112,9 +113,11 @@ let speakingDone: Promise<void> = Promise.resolve();
 
 /** Tries the server voice (Orpheus) first, then the browser voice. */
 function speakText(text: string): void {
+  // The voice never reads markdown out loud: no asterisks, no raw URLs, no code fences.
+  const plain = speakable(text) || text;
   speakingDone = (async () => {
-    const spoken = await speakWithServerEnd(text);
-    if (!spoken) await browserSpeakEnd(text);
+    const spoken = await speakWithServerEnd(plain);
+    if (!spoken) await browserSpeakEnd(plain);
   })();
 }
 

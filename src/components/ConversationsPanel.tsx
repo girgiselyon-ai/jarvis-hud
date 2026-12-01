@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Markdown } from './Markdown';
 import {
   renameConversation,
   activeConversation,
@@ -74,7 +75,7 @@ export function ConversationsPanel() {
             {active.messages.map((m, i) => (
               <div key={`${m.at}-${i}`} className={`max-w-[92%] rounded-lg border px-2.5 py-1.5 ${m.role === 'user' ? 'self-end border-[rgba(var(--primary-rgb),0.2)] bg-black/30 text-[var(--text-main)]' : 'self-start border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.07)] text-[var(--primary)]'}`}>
                 <span className="block text-[9px] tracking-widest text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {when(m.at)}</span>
-                <span className="whitespace-pre-wrap break-words">{m.text}</span>
+                <Markdown text={m.text} />
                 {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
               </div>
             ))}

@@ -6,7 +6,7 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { toggleCosmosExpand } from '../lib/fullscreen';
-import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFrames, narrateStep, pickRun, replayFrames, spokenSlice, storyFromActivity, storyFromRun, type Story } from '../lib/story';
+import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFrames, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
@@ -17,7 +17,8 @@ const COLORS: Record<Tone, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#
 
 // Session-scoped story guards: a finished automatic story is shown in its completed state, never replayed,
 // and already-spoken narration is never spoken again on remount or when returning to Home.
-let narrSpoken = 0;
+let narrSeenId = 0;
+let narrSpokenId = 0;
 let autoStoryPlayed = false;
 const STATE_LABEL: Record<string, string> = {
   mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
@@ -98,7 +99,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [tick, setTick] = useState(0);
   const [liveVer, setLiveVer] = useState(0);
   const liveRef = useRef<Story | null>(null);
-  const bubbleKey = useRef<{ k: string; t: number }>({ k: '', t: 0 });
   const storyRef = useRef<Story | null>(null);
   storyRef.current = story;
   const stageNodes = useRef<Node[]>([]);
@@ -142,17 +142,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return r ? storyFromRun(r as any, prsRef.current as any) : null;
   };
   const liveNow = (): Story | null => chatStory() ?? focusedStory() ?? liveRef.current;
-  const narrSeen = useRef(0);
   const autoInit = useRef(false);
+  // Narration tracks activity steps by their stable id, not by count: remounting
+  // (leaving Home and coming back) never re-shows or re-speaks a finished step.
   useEffect(() => {
-    if (act.steps.length < narrSeen.current) narrSeen.current = 0;
-    const fresh = act.steps.slice(narrSeen.current);
-    narrSeen.current = act.steps.length;
+    const fresh = act.steps.filter((s) => s.id > narrSeenId);
+    if (fresh.length) narrSeenId = fresh[fresh.length - 1].id;
     const lines = fresh.map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line);
     if (lines.length) setNarrLine(lines[lines.length - 1].line);
-    const [from, to] = spokenSlice(narrSpoken, act.steps.length);
-    narrSpoken = to;
-    const speak = act.steps.slice(from, to).map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line && !/^Reply composed/.test(y.x.label)).map((y) => y.line).join(' ');
+    const toSpeak = act.steps.filter((s) => s.id > narrSpokenId);
+    if (toSpeak.length) narrSpokenId = toSpeak[toSpeak.length - 1].id;
+    const speak = toSpeak.map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line && !/^Reply composed/.test(y.x.label)).map((y) => y.line).join(' ');
     if (narrate && storyOn && bigRef.current && speak) say(speak);
   }, [act.steps]);
   const framesFor = (): Story[] => {
@@ -696,37 +696,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         }
         g.globalAlpha = 1;
       });
-      if (sty && sty.stages[sty.active]) {
-        const sa = pos.findIndex((p) => p.n.id === 'stage:' + sty.active);
-        const bk = `${sty.source}${sty.replay ? 'r' : ''}:${sty.active}:${sty.waiting ? 'w' : ''}${sty.done ? 'd' : ''}`;
-        if (bubbleKey.current.k !== bk) bubbleKey.current = { k: bk, t: now };
-        const age = Math.min(1, (now - bubbleKey.current.t) / 350);
-        if (sa >= 0 && age > 0) {
-          const s = sp[sa + 1];
-          const sg = sty.stages[sty.active];
-          const txt = explainStage(sty.active, sg.detail, sg.uses?.provider || sty.provider, sty.waiting, sty.done);
-          const title = `${sty.active + 1} ${sg.label}`;
-          g.font = '12px sans-serif';
-          const maxW = Math.min(260, w * 0.3);
-          const lines: string[] = []; let cur = '';
-          for (const wd of txt.split(/\s+/)) { const t2 = cur ? cur + ' ' + wd : wd; if (g.measureText(t2).width > maxW && cur) { lines.push(cur); cur = wd; } else cur = t2; }
-          if (cur) lines.push(cur);
-          const shown = lines.slice(0, 6);
-          const bw = maxW + 20, bh = 30 + shown.length * 16;
-          let bx = s.x + 18, by = s.y - bh - 14;
-          if (bx + bw > w - 8) bx = s.x - bw - 18;
-          if (by < 44) by = s.y + 18;
-          g.save(); g.globalAlpha = age; g.translate(0, (1 - age) * 8);
-          // Translucent on purpose: Elyon's rule is that no box over the cosmos hides JARVIS behind it.
-          g.fillStyle = 'rgba(8,12,28,0.5)'; g.strokeStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.lineWidth = 1.5;
-          g.beginPath(); g.roundRect(bx, by, bw, bh, 8); g.fill(); g.stroke();
-          g.beginPath(); g.moveTo(s.x, s.y); g.lineTo(bx + (bx > s.x ? 0 : bw), by + (by > s.y ? 0 : bh)); g.stroke();
-          g.textAlign = 'left'; g.fillStyle = sty.waiting ? COLORS.wait : '#b79cff'; g.font = 'bold 11px monospace'; g.fillText(title.toUpperCase(), bx + 10, by + 17);
-          g.fillStyle = '#e7e2ff'; g.font = '12px sans-serif';
-          shown.forEach((ln, li) => g.fillText(ln, bx + 10, by + 34 + li * 16));
-          g.restore(); g.textAlign = 'center';
-        }
-      }
     });
     return () => {
       stop();
@@ -948,6 +917,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {legend}
     </div>
   ) : null;
+  // The stage explainer is a DOM box now (not canvas-drawn): it never covers the brain.
+  const stageBox = bigRef.current && storyOn && story && story.stages[story.active] ? (
+    <div data-testid="stage-box" className={`${full ? 'glass-card ' : ''}bg-black/40 border rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`} style={{ borderColor: story.waiting ? COLORS.wait : '#b79cff' }}>
+      <span className="font-orbitron text-[11px] tracking-widest" style={{ color: story.waiting ? COLORS.wait : '#b79cff' }}>{`${story.active + 1} ${story.stages[story.active].label}`.toUpperCase()}</span>
+      <span className="text-[var(--text-main)] leading-snug">{explainStage(story.active, story.stages[story.active].detail, story.stages[story.active].uses?.provider || story.provider, story.waiting, story.done)}</span>
+    </div>
+  ) : null;
   const onMove = (e: React.MouseEvent) => {
     const r = e.currentTarget.getBoundingClientRect();
     mouse.current.x = ((e.clientX - r.left) / r.width - 0.5) * 2;
@@ -1005,13 +981,18 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <div className="absolute inset-0" onMouseMove={onMove}>
         <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
         {narrow ? (
-          <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
+          <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{stageBox}{detail}</div>
+        ) : storyOn ? (
+          <div className="absolute inset-x-3 bottom-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2 pointer-events-none">
+            <div className="pointer-events-auto max-w-[min(420px,32vw)] justify-self-start">{nowPanel}</div>
+            <div className="pointer-events-auto w-[min(320px,28vw)] justify-self-center">{stageBox}</div>
+            <div className="pointer-events-auto max-w-[min(430px,36vw)] justify-self-end">{detail}</div>
+          </div>
         ) : (
-          <div className={storyOn ? 'absolute right-3 bottom-3 w-[min(430px,36%)] pointer-events-auto' : 'absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto'}>{detail}</div>
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className={narrow ? 'absolute left-2 right-2 top-10 pointer-events-auto glass-card p-1.5' : 'absolute left-3 top-8 pointer-events-auto glass-card p-1.5'}>{storyBar}</div>
-        {!narrow && nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
         {ctxMenuEl}
       </div>
     );
@@ -1024,6 +1005,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       </div>
       {storyBar}
       {nowPanel}
+      {stageBox}
       <div className="relative">
         <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
         {ctxMenuEl}
