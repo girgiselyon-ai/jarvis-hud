@@ -1,6 +1,6 @@
 import { COPY } from '../lib/copy';
-import { useState } from 'react';
-import { logoutSession } from '../lib/projects';
+import { useEffect, useState } from 'react';
+import { logoutSession, authHeaders } from '../lib/projects';
 import { BrainSelector } from './BrainSelector';
 import { NotificationCenter } from './NotificationCenter';
 import { KillSwitch } from './KillSwitch';
@@ -8,12 +8,44 @@ import { useWake } from '../lib/wake';
 import { useHud } from '../lib/store';
 import { setHudTheme } from '../lib/hudActions';
 
+/** Real header stats, polled from the gateway: 24h request count + failures,
+ *  last smoke-test verdict, and live/total providers. Shows a dash when the
+ *  gateway has no answer yet instead of a made-up number. */
+function useRealStats() {
+  const [stats, setStats] = useState<{ req24: number; fail24: number; health: string; live: number; total: number } | null>(null);
+  useEffect(() => {
+    const load = async () => {
+      try {
+        const [nRes, sRes] = await Promise.all([
+          fetch('/api/network', { headers: authHeaders() }),
+          fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'limits_get' }) }),
+        ]);
+        const n = await nRes.json();
+        const s = await sRes.json().catch(() => null);
+        const provs: Array<{ policy?: { enabled?: boolean }; state?: string; health?: { ok24h?: number; fail24h?: number } }> = n.providers ?? [];
+        setStats({
+          req24: provs.reduce((a, p) => a + (p.health?.ok24h ?? 0) + (p.health?.fail24h ?? 0), 0),
+          fail24: provs.reduce((a, p) => a + (p.health?.fail24h ?? 0), 0),
+          health: String(s?.smoke?.overall ?? '').toUpperCase() || '—',
+          live: provs.filter((p) => p.policy?.enabled && p.state === 'ready').length,
+          total: provs.length,
+        });
+      } catch { /* keep last known values */ }
+    };
+    void load();
+    const t = setInterval(() => void load(), 30000);
+    return () => clearInterval(t);
+  }, []);
+  return stats;
+}
+
 export function Header() {
   const [loggingOut,setLoggingOut]=useState(false);
   const [logoutError,setLogoutError]=useState('');
   const logout=async()=>{setLoggingOut(true);setLogoutError('');try{await logoutSession();}catch(e){setLogoutError(e instanceof Error?e.message:'Logout failed');setLoggingOut(false);}};
   const wake = useWake();
   const state = useHud();
+  const real = useRealStats();
 
   const badgeLabel =
     state.linkKilled
@@ -53,7 +85,7 @@ export function Header() {
         </button>
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h1 onClick={() => { window.location.hash = 'home'; }} className="cursor-pointer font-orbitron font-bold text-[12px] sm:text-lg tracking-widest text-[var(--primary)] glow-text">
+            <h1 onClick={() => { window.location.hash = 'home'; }} className="cursor-pointer font-orbitron font-bold text-[12px] sm:text-base tracking-widest text-[var(--primary)] glow-text">
               Jarvis OS V 3.6.9
             </h1>
             <span id="sysAlertBadge" className={`font-mono-tech text-[9px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
@@ -70,15 +102,18 @@ export function Header() {
         </div>
       </div>
 
-      <div className="hidden xl:flex shrink-0 flex-nowrap items-center gap-4 font-mono-tech text-[11px] text-[var(--text-dim)]">
-        <div>
+      <div className="hidden xl:flex shrink-0 flex-nowrap items-center gap-3 font-mono-tech text-[11px] text-[var(--text-dim)]">
+        <div title="Session uptime (real)">
           UPTIME: <span id="sysUptime" className="text-[var(--primary)]">{state.uptime}</span>
         </div>
-        <div>
-          ENCRYPTION: <span className="text-[var(--primary)]">AES-4096-Q</span>
+        <div title="Real provider calls in the last 24 hours, failures in brackets">
+          REQ 24H: <span className={real && real.fail24 > 0 ? 'text-[var(--warn)]' : 'text-[var(--primary)]'}>{real ? `${real.req24} (${real.fail24}f)` : '—'}</span>
         </div>
-        <div>
-          CORE TEMP: <span id="coreTemp" className="text-[var(--accent)]">{state.coreTemp}</span>
+        <div title="Verdict of the last real provider smoke test">
+          HEALTH: <span className={real?.health === 'GREEN' ? 'text-[var(--ok)]' : real?.health === 'RED' ? 'text-[var(--danger)]' : 'text-[var(--warn)]'}>{real?.health ?? '—'}</span>
+        </div>
+        <div title="Providers enabled and ready, out of all configured providers">
+          PROVIDERS: <span className="text-[var(--primary)]">{real ? `${real.live}/${real.total}` : '—'}</span>
         </div>
       </div>
 
