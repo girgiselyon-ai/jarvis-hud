@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { executeCommand } from '../lib/jarvis';
-import { adoptPlanDraft, discardPlanDraft, noteProjectEvent, projectBriefing, switchConversation, switchProject, updateProject, type PlanStep, type Project, type StepStatus } from '../lib/projects';
+import { adoptPlanDraft, discardPlanDraft, dueState, noteProjectEvent, projectBriefing, switchConversation, switchProject, updateProject, type PlanStep, type Project, type StepStatus } from '../lib/projects';
 
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
@@ -75,6 +75,8 @@ export function ProjectPlan({ project }: { project: Project }) {
           <div key={x.id} className="flex items-center gap-2 border-b border-[rgba(var(--primary-rgb),0.1)] pb-1">
             <button type="button" className="text-[var(--primary)] w-8 text-left" aria-label={`Mark ${x.title} as ${NEXT[x.status]}`} onClick={() => setPlan(plan.map((y) => (y.id === x.id ? { ...y, status: NEXT[x.status] } : y)))}>{MARK[x.status]}</button>
             <span className={`flex-1 break-words ${x.status === 'done' ? 'line-through text-[var(--text-dim)]' : 'text-[var(--text-main)]'}`}>{x.title}</span>
+            {(() => { const st = x.status === 'done' ? 'none' : dueState(x.due); return st === 'overdue' || st === 'today' || st === 'soon' ? <span className={`text-[9px] tracking-widest ${st === 'overdue' ? 'text-[var(--danger)]' : 'text-[var(--alert)]'}`}>{st === 'overdue' ? 'OVERDUE' : st === 'today' ? 'TODAY' : 'SOON'}</span> : null; })()}
+            <input type="date" className={`${field} w-[7.5rem] !py-0.5 text-[10px]`} value={x.due ?? ''} aria-label={`Due date for ${x.title}`} onChange={(e) => setPlan(plan.map((y) => (y.id === x.id ? { ...y, due: e.target.value || undefined } : y)))} />
             <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" aria-label={`Remove ${x.title}`} onClick={() => setPlan(plan.filter((y) => y.id !== x.id))}>remove</button>
           </div>
         ))}

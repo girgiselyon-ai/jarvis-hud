@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { authHeaders, listRegistry, subscribeProjects } from '../lib/projects';
+import { authHeaders, dueSteps, listProjects, listRegistry, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
 import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
@@ -89,9 +89,22 @@ export function NotificationCenter() {
   const dueReminders = data.reminders?.due ?? [];
   const upcomingReminders = data.reminders?.upcoming ?? [];
   const local = useLocalApprovals();
-  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length + local.count;
+  useSyncExternalStore(subscribeProjects, listProjects);
+  const [dayTick, setDayTick] = useState(0);
+  useEffect(() => { const t = setInterval(() => setDayTick((n) => n + 1), 300000); return () => clearInterval(t); }, []);
+  const dueNow = dueSteps();
+  void dayTick;
+  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length + local.count + dueNow.length;
 
   // A new plan draft or project memory proposal announces itself once, like the registry drafts.
+  const toldDue = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(dueNow.map((d) => `${d.step.id}-${d.step.due}-${d.state}`));
+    if (toldDue.current === null) { toldDue.current = ids; return; }
+    let added = false;
+    for (const d of dueNow) { const k = `${d.step.id}-${d.step.due}-${d.state}`; if (toldDue.current.has(k)) continue; toldDue.current.add(k); added = true; logTerminal(`STEP ${d.state.toUpperCase()}: ${d.projectName} . ${d.step.title}`, 'warn'); }
+    if (added) { setFresh(true); window.setTimeout(() => setFresh(false), 12000); }
+  }, [dueNow.length, dayTick]);
   const knownLocal = useRef<Set<string> | null>(null);
   useEffect(() => {
     const keys = new Map<string, string>([...local.drafts.map((p) => [`plan-${p.id}-${p.planDraft!.at}`, `PLAN DRAFT . ${p.name}`] as [string, string]), ...local.proposals.map((q) => [q.id, `PROJECT MEMORY . ${q.projectName}`] as [string, string])]);
@@ -241,6 +254,18 @@ export function NotificationCenter() {
               </div>
             )}
             <LocalApprovals bare onOpen={() => setOpen(false)} />
+            {dueNow.length > 0 && (
+              <section className="flex flex-col gap-1" data-due-steps>
+                <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">DUE STEPS <span className="text-[var(--text-dim)]">({dueNow.length})</span></div>
+                {dueNow.slice(0, 8).map((d) => (
+                  <div key={`${d.projectId}-${d.step.id}`} className="border border-[rgba(var(--primary-rgb),0.22)] rounded-lg px-2 py-1.5 font-mono-tech text-[10px] flex items-center gap-2">
+                    <span className={d.state === 'overdue' ? 'text-[var(--danger)] font-bold' : 'text-[var(--alert)] font-bold'}>{d.state === 'overdue' ? 'OVERDUE' : d.state === 'today' ? 'TODAY' : 'SOON'}</span>
+                    <span className="flex-1 break-words text-[var(--text-main)]">{d.step.title} <span className="text-[var(--text-dim)]">. {d.projectName} . {d.step.due}</span></span>
+                    <button type="button" className="hud-btn px-2 py-0.5" onClick={() => { window.location.hash = 'work/projects'; setOpen(false); }}>OPEN</button>
+                  </div>
+                ))}
+              </section>
+            )}
             {drafts > 0 && (
               <div className="border border-[rgba(var(--primary-rgb),0.3)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
                 <b className="text-[var(--primary)]">REGISTRY</b>
@@ -249,7 +274,7 @@ export function NotificationCenter() {
               </div>
             )}
 
-            {groups.length === 0 && !pendRun && drafts === 0 && local.count === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
+            {groups.length === 0 && !pendRun && drafts === 0 && local.count === 0 && dueNow.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
 
             {groups.map((t) => (
               <section key={t} className="flex flex-col gap-1.5">

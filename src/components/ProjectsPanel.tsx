@@ -15,6 +15,8 @@ import {
   switchProject,
   useProjects,
 } from '../lib/projects';
+import { ProjectActivity } from './ProjectActivity';
+import { ProjectsDashboard } from './ProjectsDashboard';
 import { ProjectPlan } from './ProjectPlan';
 import { ProjectDetails } from './ProjectDetails';
 import { SectionBar } from './TabFrame';
@@ -27,7 +29,7 @@ export function ProjectsPanel() {
   const [code, setCode] = useState('');
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
-  const [sec, setSec] = useState<'plan' | 'details' | 'memory'>('plan')
+  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity'>('plan')
   const [wiz, setWiz] = useState<{ name: string; goal: string; audience: string; constraints: string; deadline: string } | null>(null);
   const pending = listProposals();
   const undoLabel = canUndo();
@@ -80,6 +82,7 @@ export function ProjectsPanel() {
         </div>
       )}
 
+      <ProjectsDashboard />
       <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-3">
         <div className="hud-panel corner-brackets p-3 flex flex-col gap-2 lg:max-h-[65vh]">
           <form className="flex gap-1.5" onSubmit={(event) => { event.preventDefault(); if (!newName.trim()) return; const project = createProject(newName); logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info'); setNewName(''); }}>
@@ -129,9 +132,11 @@ export function ProjectsPanel() {
               <SectionBar label="project sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
                 { id: 'plan', label: 'PLAN', badge: (active.plan ?? []).filter((x) => x.status !== 'done').length },
                 { id: 'memory', label: 'MEMORY', badge: active.facts.length },
+                { id: 'activity', label: 'ACTIVITY' },
                 { id: 'details', label: 'DETAILS' },
               ]} />
               {sec === 'plan' && <ProjectPlan project={active} />}
+              {sec === 'activity' && <ProjectActivity project={active} />}
               {sec === 'details' && <ProjectDetails project={active} always />}
               {sec === 'memory' && (
                 <div className="flex flex-col gap-2">

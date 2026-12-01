@@ -57,3 +57,31 @@ test('wizard details survive: brief plus the DETAILS fields', () => {
   assert.deepEqual(f.goals, ['G']);
   assert.equal(f.contextSummary, 'For: A');
 });
+
+import { dueState, dueSteps, projectActivity, updateProject } from '../src/lib/projects.ts';
+test('dueState by calendar day', () => {
+  const now = new Date(2026, 11, 1, 23, 30);
+  assert.equal(dueState('2026-11-30', now), 'overdue');
+  assert.equal(dueState('2026-12-01', now), 'today');
+  assert.equal(dueState('2026-12-03', now), 'soon');
+  assert.equal(dueState('2026-12-04', now), 'later');
+  assert.equal(dueState('soon-ish', now), 'none');
+  assert.equal(dueState(undefined, now), 'none');
+});
+test('dueSteps lists open steps of active projects only, most urgent first', () => {
+  const a = createProject('DueA');
+  updateProject(a.id, { plan: [{ id: 's1', title: 'late', status: 'todo', due: '2000-01-01' }, { id: 's2', title: 'finished', status: 'done', due: '2000-01-01' }, { id: 's3', title: 'far', status: 'todo', due: '2999-01-01' }] });
+  const b = createProject('DueB');
+  updateProject(b.id, { status: 'paused', plan: [{ id: 's4', title: 'paused one', status: 'todo', due: '2000-01-01' }] });
+  const d = dueSteps().filter((x) => x.projectId === a.id || x.projectId === b.id);
+  assert.deepEqual(d.map((x) => x.step.title), ['late']);
+  assert.equal(d[0].state, 'overdue');
+});
+test('projectActivity merges chats and audit entries that name the project', () => {
+  const p = createProject('ActP');
+  newConversation(p.id).messages.push({ role: 'user', text: 'hi', at: new Date().toISOString() });
+  updateProject(p.id, { statusNote: 'moving' });
+  const items = projectActivity(findProject(p.id)!);
+  assert.ok(items.some((x) => x.kind === 'chat'));
+  assert.ok(items.some((x) => x.kind === 'change' && /project.update/.test(x.text)));
+});

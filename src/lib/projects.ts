@@ -537,6 +537,46 @@ export function noteProjectEvent(id: string, text: string): void {
   emit();
 }
 
+export type DueState = 'overdue' | 'today' | 'soon' | 'later' | 'none';
+/** due is a YYYY-MM-DD day. Compared by calendar day in local time; anything unparseable is 'none'. */
+export function dueState(due: string | undefined, now = new Date()): DueState {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(due ?? '');
+  if (!m) return 'none';
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  const t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((d.getTime() - t.getTime()) / 86400000);
+  return days < 0 ? 'overdue' : days === 0 ? 'today' : days <= 2 ? 'soon' : 'later';
+}
+export interface DueItem { projectId: string; projectName: string; step: PlanStep; state: DueState }
+/** Open steps of active projects that are overdue, due today or due within 2 days, most urgent first. */
+export function dueSteps(now = new Date()): DueItem[] {
+  const rank: Record<DueState, number> = { overdue: 0, today: 1, soon: 2, later: 3, none: 4 };
+  const out: DueItem[] = [];
+  for (const p of projects) {
+    if ((p.status ?? 'active') !== 'active') continue;
+    for (const step of p.plan ?? []) {
+      if (step.status === 'done') continue;
+      const state = dueState(step.due, now);
+      if (state === 'overdue' || state === 'today' || state === 'soon') out.push({ projectId: p.id, projectName: p.name, step, state });
+    }
+  }
+  return out.sort((a, b) => rank[a.state] - rank[b.state] || (a.step.due ?? '').localeCompare(b.step.due ?? ''));
+}
+export interface ActivityItem { at: string; kind: 'chat' | 'change' | 'memory'; text: string }
+/** What happened in one project, from records already stored: its chats and the audit entries that name it. No model call. */
+export function projectActivity(p: Project, limit = 25): ActivityItem[] {
+  const items: ActivityItem[] = [];
+  for (const c of convos) if (c.projectId === p.id && c.messages.length) items.push({ at: c.updatedAt, kind: 'chat', text: `chat "${c.title}" (${c.messages.length} messages)` });
+  for (const a of audit) {
+    const named = a.detail === p.name || a.detail.startsWith(`${p.name}: `);
+    if (!named) continue;
+    const memory = a.action.startsWith('memory.');
+    items.push({ at: a.at, kind: memory ? 'memory' : 'change', text: `${a.actor === 'jarvis' ? 'JARVIS' : 'you'} . ${a.action}${a.detail.length > p.name.length ? ' . ' + a.detail.slice(p.name.length + 2, p.name.length + 90) : ''}` });
+  }
+  if (p.lastEvent) items.push({ at: p.lastEvent.at, kind: 'change', text: p.lastEvent.text });
+  return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+}
+
 export interface ProjectBriefing {
   brief: ProjectBrief;
   where: string;
