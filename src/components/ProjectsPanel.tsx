@@ -91,7 +91,7 @@ export function ProjectsPanel() {
             <form className="flex flex-col gap-1.5 font-mono-tech text-[11px]" onSubmit={(e) => {
               e.preventDefault();
               if (!wiz.name.trim()) return;
-              const project = createProject(wiz.name, '', { brief: { goal: wiz.goal, audience: wiz.audience, constraints: wiz.constraints, deadline: wiz.deadline } });
+              const project = createProject(wiz.name, '', { brief: { goal: wiz.goal, audience: wiz.audience, constraints: wiz.constraints, deadline: wiz.deadline }, ...(wiz.goal.trim() ? { goals: [wiz.goal] } : {}), ...(wiz.audience.trim() || wiz.constraints.trim() || wiz.deadline.trim() ? { contextSummary: [wiz.audience && `For: ${wiz.audience}`, wiz.constraints && `Constraints: ${wiz.constraints}`, wiz.deadline && `Deadline: ${wiz.deadline}`].filter(Boolean).join('. ') } : {}) });
               switchProject(project.id, true);
               logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
               setWiz(null); setNewName(''); setSec('plan');

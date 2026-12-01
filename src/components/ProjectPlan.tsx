@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { executeCommand } from '../lib/jarvis';
-import { adoptPlanDraft, discardPlanDraft, projectBriefing, switchConversation, switchProject, updateProject, type PlanStep, type Project, type StepStatus } from '../lib/projects';
+import { adoptPlanDraft, discardPlanDraft, noteProjectEvent, projectBriefing, switchConversation, switchProject, updateProject, type PlanStep, type Project, type StepStatus } from '../lib/projects';
 
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none';
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
@@ -91,7 +91,7 @@ export function ProjectPlan({ project }: { project: Project }) {
         <input className={field} value={brief.audience} onChange={(e) => setBrief({ ...brief, audience: e.target.value })} placeholder="who it is for" maxLength={400} />
         <input className={field} value={brief.constraints} onChange={(e) => setBrief({ ...brief, constraints: e.target.value })} placeholder="constraints: budget, tools, rules" maxLength={400} />
         <input className={field} value={brief.deadline} onChange={(e) => setBrief({ ...brief, deadline: e.target.value })} placeholder="deadline or timeframe" maxLength={400} />
-        <button type="button" className={`${btn} self-end`} onClick={() => updateProject(project.id, { brief, statusNote: where })}>SAVE</button>
+        <button type="button" className={`${btn} self-end`} onClick={() => { updateProject(project.id, { brief, statusNote: where }); noteProjectEvent(project.id, 'The user saved the project brief and status.'); }}>SAVE</button>
       </div>
     </div>
   );

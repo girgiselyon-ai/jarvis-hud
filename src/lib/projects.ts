@@ -57,6 +57,8 @@ export interface ProjectDetails {
   status?: ProjectStatus;
   contextSummary?: string;
   techStack?: string[];
+  /** The user's latest action on this project (adopted/discarded a plan, saved status). A system record so JARVIS can acknowledge it. */
+  lastEvent?: { text: string; at: string };
   goals?: string[];
 }
 export interface Project extends ProjectDetails {
@@ -475,6 +477,7 @@ function cleanDetails(d: ProjectDetails): ProjectDetails {
   else if (d.planDraft) out.planDraft = { steps: cleanSteps(d.planDraft.steps), note: d.planDraft.note?.trim().slice(0, 600), at: d.planDraft.at || new Date().toISOString() };
   if (d.status === 'active' || d.status === 'paused' || d.status === 'archived') out.status = d.status;
   if (typeof d.contextSummary === 'string') out.contextSummary = d.contextSummary.trim().slice(0, 600);
+  if (d.lastEvent && typeof d.lastEvent.text === 'string') out.lastEvent = { text: d.lastEvent.text.slice(0, 300), at: d.lastEvent.at || new Date().toISOString() };
   if (d.techStack) out.techStack = cleanList(d.techStack, 12);
   if (d.goals) out.goals = cleanList(d.goals, 10);
   return out;
@@ -512,10 +515,26 @@ export function adoptPlanDraft(id: string): boolean {
   const t = projects.find((p) => p.id === id);
   if (!t?.planDraft) return false;
   updateProject(id, { plan: t.planDraft.steps, planDraft: null, ...(t.planDraft.note ? { statusNote: t.planDraft.note } : {}) }, 'user');
+  noteProjectEvent(id, `Plan adopted by the user: ${t.planDraft.steps.length} steps are now the active plan.`);
   return true;
 }
 export function discardPlanDraft(id: string): void {
-  if (projects.find((p) => p.id === id)?.planDraft) updateProject(id, { planDraft: null }, 'user');
+  if (projects.find((p) => p.id === id)?.planDraft) {
+    updateProject(id, { planDraft: null }, 'user');
+    noteProjectEvent(id, 'The user discarded the drafted plan. No plan is active.');
+  }
+}
+/** Records something the USER did on a project: JARVIS sees it in its next reply context and the chat shows a code-written note (not a model reply). */
+export function noteProjectEvent(id: string, text: string): void {
+  const t = projects.find((p) => p.id === id);
+  if (!t) return;
+  const at = new Date().toISOString();
+  projects = projects.map((p) => (p.id === id ? { ...p, lastEvent: { text, at } } : p));
+  const cur = activeConversation();
+  const target = cur && cur.projectId === id ? cur : convos.filter((c) => c.projectId === id).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0];
+  if (target) convos = convos.map((c) => (c.id === target.id ? { ...c, updatedAt: at, messages: [...c.messages, { role: 'jarvis' as const, text: `[SYSTEM NOTE] ${text}`, at, route: 'system' }].slice(-100) } : c));
+  persist();
+  emit();
 }
 
 export interface ProjectBriefing {
@@ -647,14 +666,14 @@ function score(fact: ProjectFact, words: string[]): number {
 const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
-export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }>; recentChats?: Array<{ title: string; last: string; at: string }> } | null {
+export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }>; recentChats?: Array<{ title: string; last: string; at: string }>; lastEvent?: { text: string; at: string } } | null {
   const project = chatProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
   const top = ranked.slice(0, 12);
   for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
-  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })), recentChats: projectBriefing(project).chats.map((c) => ({ title: c.title, last: c.last, at: c.updatedAt })) };
+  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })), lastEvent: project.lastEvent, recentChats: projectBriefing(project).chats.map((c) => ({ title: c.title, last: c.last, at: c.updatedAt })) };
 }
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {

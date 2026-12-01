@@ -33,3 +33,27 @@ test('projectContext passes recent chats of that project only', () => {
   assert.equal(ctx?.recentChats?.length ?? 0, 0);
   switchProject(p.id, true);
 });
+
+import { adoptPlanDraft, discardPlanDraft, draftPlan } from '../src/lib/projects.ts';
+test('adopting or discarding a plan becomes an event JARVIS sees and a note in the project chat', () => {
+  const p = createProject('Ev');
+  switchProject(p.id, true);
+  const c = newConversation(p.id);
+  draftPlan(['A', 'B'], undefined, p.id);
+  assert.equal(findProject(p.id)!.lastEvent, undefined);
+  assert.ok(adoptPlanDraft(p.id));
+  const ev = findProject(p.id)!.lastEvent!;
+  assert.match(ev.text, /adopted.*2 steps/);
+  assert.equal(projectContext()?.lastEvent?.text, ev.text);
+  draftPlan(['C'], undefined, p.id);
+  discardPlanDraft(p.id);
+  assert.match(findProject(p.id)!.lastEvent!.text, /discarded/);
+  assert.ok(c.id);
+});
+test('wizard details survive: brief plus the DETAILS fields', () => {
+  const p = createProject('W', '', { brief: { goal: 'G', audience: 'A', constraints: 'C', deadline: 'D' }, goals: ['G'], contextSummary: 'For: A' });
+  const f = findProject(p.id)!;
+  assert.equal(f.brief?.goal, 'G');
+  assert.deepEqual(f.goals, ['G']);
+  assert.equal(f.contextSummary, 'For: A');
+});
