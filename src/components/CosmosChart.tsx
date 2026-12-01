@@ -126,10 +126,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const provLatencyRef = useRef<Map<string, number>>(new Map());
   // G: right-click quick-actions menu on a node.
   const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
-  // H: voice commands for the camera (Arabic-first, English fallback words).
+  // H: voice commands for the camera, in the user's language (auto = browser language; override cycles AR/EN).
   const [voiceOn, setVoiceOn] = useState(false);
   const [voiceHeard, setVoiceHeard] = useState('');
   const voiceRecRef = useRef<any>(null);
+  const [voiceLang, setVoiceLang] = useState<string>(() => { try { return localStorage.getItem('jarvis_cosmos_voice_lang') ?? 'auto'; } catch { return 'auto'; } });
   const companionPost = async (body: Record<string, unknown>) => fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(0);
@@ -340,18 +341,19 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const voiceCommand = (raw: string): string | null => {
     const t = raw.toLowerCase();
     const sectorFor = (r: number, label: string): string => { sectorRef.current = r; select(null); return label; };
-    if (/وكيل|وكالء|وكلاء|agent/.test(t)) return sectorFor(0.72, 'agents');
-    if (/مزود|مزودين|provider/.test(t)) return sectorFor(0.46, 'providers');
-    if (/شغل|مهام|تاسك|run|job|task/.test(t)) return sectorFor(1.0, 'jobs');
-    if (/نظام|سيستم|system/.test(t)) return sectorFor(1.24, 'system');
-    if (/مشاكل|مشكلة|خطأ|غلط|problem|issue|error|fail/.test(t)) {
+    // Multilingual keyword map: Arabic (Egyptian + MSA), English, French, Spanish, German, Italian, Portuguese, Turkish, Russian, Hindi.
+    if (/وكيل|وكالء|وكلاء|agent|agente|agenten|агент|एजेंट/.test(t)) return sectorFor(0.72, 'agents');
+    if (/مزود|مزودين|provider|fournisseur|proveedor|anbieter|fornitore|sağlayıcı|провайдер|प्रदाता/.test(t)) return sectorFor(0.46, 'providers');
+    if (/شغل|مهام|مهمة|تاسك|run|job|task|tâche|tarea|aufgabe|lavoro|iş|работ|कार्य/.test(t)) return sectorFor(1.0, 'jobs');
+    if (/نظام|سيستم|system|système|sistema|sistem|систем|सिस्टम/.test(t)) return sectorFor(1.24, 'system');
+    if (/مشاكل|مشكلة|خطأ|غلط|عطل|problem|issue|error|fail|problème|panne|fehler|problema|sorun|ошибк|समस्या/.test(t)) {
       const worst = list.filter((n) => n.kind === 'provider').sort((a2, b2) => ((b2.raw as any)?.health?.fail24h ?? 0) - ((a2.raw as any)?.health?.fail24h ?? 0))[0];
       select(worst && ((worst.raw as any)?.health?.fail24h ?? 0) > 0 ? worst.id : 'sys:health');
       return 'problems';
     }
-    if (/رجع|ارجع|كله|كل|ريست|reset|whole|full|back/.test(t)) { sectorRef.current = null; viewRef.current.ry = 0; viewRef.current.rx = 0; select(null); return 'reset'; }
-    if (/كبر|زوم ان|zoom in/.test(t)) { zoomBy(1.25); return 'zoom in'; }
-    if (/صغر|زوم اوت|zoom out/.test(t)) { zoomBy(1 / 1.25); return 'zoom out'; }
+    if (/رجع|ارجع|كله|ريست|reset|whole|full|back|retour|volver|zurück|indietro|geri|весь|назад|वापस/.test(t)) { sectorRef.current = null; viewRef.current.ry = 0; viewRef.current.rx = 0; select(null); return 'reset'; }
+    if (/كبر|زوم ان|zoom in|agrandir|acercar|vergrößern|ingrandisci|yakınlaştır|приблиз|बड़ा/.test(t)) { zoomBy(1.25); return 'zoom in'; }
+    if (/صغر|زوم اوت|zoom out|réduire|alejar|verkleinern|rimpicciolisci|uzaklaştır|отдал|छोटा/.test(t)) { zoomBy(1 / 1.25); return 'zoom out'; }
     return null;
   };
   const toggleVoice = (): void => {
@@ -359,7 +361,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     const Ctor = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!Ctor) { setVoiceHeard('speech recognition not supported in this browser'); return; }
     const rec = new Ctor();
-    rec.continuous = true; rec.interimResults = false; rec.lang = 'ar-EG';
+    rec.continuous = true; rec.interimResults = false;
+    rec.lang = voiceLang === 'auto' ? (navigator.language || 'ar-EG') : voiceLang;
     rec.onresult = (ev: any) => {
       const txt = String(ev.results[ev.results.length - 1][0].transcript ?? '');
       const did = voiceCommand(txt);
@@ -854,7 +857,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
-      <button type="button" title="Voice commands for the camera (Arabic-first): ركز على الوكلاء / المزودين / الشغل / النظام . وريني المشاكل . رجع العقل كله . كبر / صغر" onClick={toggleVoice} className={`hud-btn px-2 py-0.5 tracking-widest ${voiceOn ? 'active' : ''}`}>VOICE {voiceOn ? 'ON' : 'OFF'}</button>
+      <button type="button" title="Voice commands for the camera, in your language: ركز على الوكلاء / المزودين / الشغل / النظام . وريني المشاكل . رجع العقل كله . كبر / صغر" onClick={toggleVoice} className={`hud-btn px-2 py-0.5 tracking-widest ${voiceOn ? 'active' : ''}`}>VOICE {voiceOn ? 'ON' : 'OFF'}</button>
+      <button type="button" title="Listening language: AUTO follows your browser language. Click to force Arabic or English." onClick={() => { const next = voiceLang === 'auto' ? 'ar-EG' : voiceLang === 'ar-EG' ? 'en-US' : 'auto'; try { localStorage.setItem('jarvis_cosmos_voice_lang', next); } catch { /* ignore */ } setVoiceLang(next); if (voiceRecRef.current) { toggleVoice(); toggleVoice(); } }} className="hud-btn px-1.5 py-0.5 tracking-widest">{voiceLang === 'auto' ? 'AUTO LANG' : voiceLang === 'ar-EG' ? 'عربي' : 'EN'}</button>
       {voiceHeard && <span className="text-[var(--text-dim)] max-w-[240px] truncate" title={voiceHeard}>{voiceHeard}</span>}
       {bigRef.current && traces.length > 0 && (
         <span className="text-[var(--text-dim)]" title="Real server-side record of the latest prompt (metadata only)">
