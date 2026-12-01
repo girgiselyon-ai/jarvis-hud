@@ -98,6 +98,14 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const tracesRef = useRef<any[]>([]);
   // 3D view: drag rotates the brain (ry left/right, rx up/down); idle 30s -> slow spin; double-click resets.
   const viewRef = useRef({ ry: 0, rx: 0, lastInteract: -1e15 });
+  // Control center: sector zoom (double-click a ring label), health halo, live pulses, reload hook for STOP.
+  const sectorRef = useRef<number | null>(null);
+  const labelHitRef = useRef<Array<{ x: number; y: number; w: number; h: number; r: number }>>([]);
+  const healthRef = useRef<{ overall: string; at: number } | null>(null);
+  const liveAgentsRef = useRef<Set<string>>(new Set());
+  const liveRunsRef = useRef<Set<string>>(new Set());
+  const reloadRef = useRef<() => void>(() => {});
+  const companionPost = async (body: Record<string, unknown>) => fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(0);
   const [traces, setTraces] = useState<any[]>([]);
@@ -211,6 +219,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           tone: a.status === 'approved' ? 'live' : 'draft', r: bigRef.current ? 0.72 : 0.84, speed: -0.00011, phase: (i / Math.max(1, al.length)) * Math.PI * 2 + 0.6,
         }));
         busy.current = (t.tasks ?? []).some((x: any) => LIVE.includes(x.status));
+        liveAgentsRef.current = new Set((t.tasks ?? []).filter((x: any) => LIVE.includes(x.status)).map((x: any) => String(x.agentName ?? '')).filter(Boolean));
         const tl: any[] = (t.tasks ?? []).slice(0, 6);
         const tks: Node[] = bigRef.current ? tl.map((x, i) => ({
           id: 'task:' + x.id, name: String(x.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 14), kind: 'task' as const, raw: x,
@@ -227,12 +236,14 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }), post('mcp_list'), post('gh_list'), post('core_list'), post('know_list'), post('wiki_list'), post('limits_get'),
             post('trace_list'), J('/api/network?audit=1&types=brain_,mock_,ladder_,vision_,run_&limit=12'),
           ]);
+          healthRef.current = lm?.smoke ? { overall: String(lm.smoke.overall), at: lm.smoke.at } : null;
           tracesRef.current = tr?.traces ?? []; auditsRef.current = au?.entries ?? [];
           setTraces(tracesRef.current);
           const servers: any[] = mc?.servers ?? [];
           const reg = listRegistry();
           const skills = reg.filter((x) => x.kind === 'skill'), plugins = reg.filter((x) => x.kind === 'plugin');
           const runs: any[] = rn?.runs ?? [];
+          liveRunsRef.current = new Set(runs.filter((x: any) => LIVE.includes(x.status)).map((x: any) => String(x.id)));
           rnRuns = runs; ghProps = gh?.proposals ?? [];
           const devs: any[] = (dv?.devices ?? []).filter((d: any) => !d.revoked);
           const pendDrive = (Array.isArray(da) ? da : da?.actions ?? []).filter((x: any) => x.status === 'pending_approval').length;
@@ -279,6 +290,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         setStatus('link unavailable');
       }
     };
+    reloadRef.current = load;
     void load();
     const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
@@ -366,19 +378,47 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       // camera: ease toward the selected node (or back to full view)
       const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
       const cm = cam.current;
-      const tz = target && !(w < 700 && selRef.current?.startsWith('stage:')) ? (selRef.current?.startsWith('stage:') ? 1.5 : fullRef.current ? 2.8 : 2.3) : 1;
+      const sector = bigRef.current ? sectorRef.current : null;
+      const tz = target && !(w < 700 && selRef.current?.startsWith('stage:')) ? (selRef.current?.startsWith('stage:') ? 1.5 : fullRef.current ? 2.8 : 2.3) : sector ? Math.min(3, 1.35 / sector) : 1;
       const tx = target ? target.x : cx, ty = target ? target.y : cy;
       cm.z += (tz - cm.z) * (fullRef.current ? 0.07 : 0.12);
       cm.fx += (tx - (cm.fx || cx)) * (fullRef.current ? 0.07 : 0.12) + (cm.fx ? 0 : cx - cm.fx);
       cm.fy += (ty - (cm.fy || cy)) * (fullRef.current ? 0.07 : 0.12) + (cm.fy ? 0 : cy - cm.fy);
       const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z * uzRef.current, y: cy + (y - cm.fy) * cm.z * uzRef.current });
       g.lineWidth = 1;
-      for (const k of (bigRef.current ? [0.46, 0.72, 1.0, 1.24] : [0.52, 0.84])) {
+      const ringSpecs: Array<{ k: number; label?: string }> = bigRef.current ? [{ k: 0.46, label: 'PROVIDERS' }, { k: 0.72, label: 'AGENTS' }, { k: 1.0, label: 'JOBS' }, { k: 1.24, label: 'SYSTEM' }] : [{ k: 0.52 }, { k: 0.84 }];
+      labelHitRef.current = [];
+      for (const { k: rk, label } of ringSpecs) {
         g.strokeStyle = isFull ? `rgba(${tc},0.22)` : 'rgba(167,139,250,0.16)';
         const o = P(cx, cy);
         if (isFull) g.setLineDash([2, 7]);
-        g.beginPath(); g.ellipse(o.x, o.y, RX * k * cm.z * uzRef.current, RY * k * cm.z * uzRef.current, 0, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(o.x, o.y, RX * rk * cm.z * uzRef.current, RY * rk * cm.z * uzRef.current, 0, 0, Math.PI * 2); g.stroke();
         g.setLineDash([]);
+        if (label) {
+          const lx = o.x - RX * rk * cm.z * uzRef.current, ly = o.y;
+          const on = sectorRef.current === rk;
+          g.font = 'bold 9px monospace'; g.textAlign = 'left';
+          const tw = g.measureText(label).width;
+          g.fillStyle = on ? 'rgba(157,107,255,0.35)' : 'rgba(20,14,40,0.55)';
+          g.fillRect(lx - 5, ly - 9, tw + 10, 16);
+          g.fillStyle = on ? '#e7e2ff' : 'rgba(200,190,255,0.6)';
+          g.fillText(label, lx, ly + 3);
+          g.font = isFull ? '11px monospace' : '9px monospace';
+          labelHitRef.current.push({ x: lx - 6, y: ly - 10, w: tw + 12, h: 18, r: rk });
+        }
+      }
+      // Health halo: outer ring colored by the real smoke-test status (green/amber/red; dim until the first smoke run).
+      if (bigRef.current) {
+        const hs = healthRef.current;
+        const haloCol = !hs ? '139,134,168' : hs.overall === 'green' ? '52,211,153' : hs.overall === 'red' ? '248,113,113' : '245,197,66';
+        const o2 = P(cx, cy);
+        g.strokeStyle = `rgba(${haloCol},${(hs ? 0.45 : 0.2) + 0.15 * Math.sin(now / 900)})`;
+        g.lineWidth = 2.5; g.shadowColor = `rgba(${haloCol},0.8)`; g.shadowBlur = hs ? 14 : 0;
+        g.beginPath(); g.ellipse(o2.x, o2.y, RX * 1.42 * cm.z * uzRef.current, RY * 1.42 * cm.z * uzRef.current, 0, 0, Math.PI * 2); g.stroke();
+        g.shadowBlur = 0; g.lineWidth = 1;
+        g.font = 'bold 9px monospace'; g.textAlign = 'center'; g.fillStyle = `rgba(${haloCol},0.9)`;
+        g.fillText(`HEALTH: ${hs ? hs.overall.toUpperCase() : 'NOT RUN YET'}`, o2.x, o2.y - RY * 1.42 * cm.z * uzRef.current - 6);
+        g.textAlign = 'start'; g.font = isFull ? '11px monospace' : '9px monospace';
       }
       for (let i = 0; i < (isFull ? 0 : 26); i++) {
         const a = i * 2.4 + now / 9000, d = ((i * 37) % 100) / 100;
@@ -483,7 +523,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         if (brainN && trN[0]) link(trN[0], brainN, '#b79aff', 0.5);
       }
       screen.current = sp;
-      if (typeof window !== 'undefined' && /[?&]cosmosdebug=1/.test(window.location.search)) (window as any).__cosmosNodes = sp;
+      if (typeof window !== 'undefined' && /[?&]cosmosdebug=1/.test(window.location.search)) { (window as any).__cosmosNodes = sp; (window as any).__cosmosLabels = labelHitRef.current; (window as any).__cosmosSector = sectorRef.current; (window as any).__cosmosCam = { z: cam.current.z };
+      if (/[?&]cosmosdebug=1/.test(window.location.search)) (window as any).__cosmosDbl = ((window as any).__cosmosDbl || 0); }
       const arc = arcRef.current;
       if (arc) {
         renderArcCore(arc, now);
@@ -520,6 +561,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         if (n.kind === 'provider' || n.kind === 'agent' || n.kind === 'system') {
           g.strokeStyle = col; g.lineWidth = lit ? 2.5 : 1.2; g.setLineDash(tn === 'mock' || tn === 'draft' ? [2, 3] : []);
           g.beginPath(); g.arc(s.x, s.y, (lit ? 12 + 2 * Math.sin(now / 200) : 9) * k, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
+        }
+        // Live pulse: expanding ring on agents with a live task and on running runs (real status from load).
+        const workingNode = (n.kind === 'agent' && liveAgentsRef.current.has(String((n.raw as any)?.name ?? ''))) || (n.kind === 'run' && liveRunsRef.current.has(String((n.raw as any)?.id ?? '')));
+        if (workingNode) {
+          const pr = (now / 700) % 1;
+          g.globalAlpha = 0.75 * (1 - pr);
+          g.strokeStyle = col; g.lineWidth = 2;
+          g.beginPath(); g.arc(s.x, s.y, (10 + 16 * pr) * k, 0, Math.PI * 2); g.stroke();
+          g.globalAlpha = 1; g.lineWidth = 1;
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
         if (n.kind !== 'trace' || isSel) g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
@@ -598,7 +648,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     dragRef.current = null;
     viewRef.current.lastInteract = performance.now();
   };
-  const onDoubleClick = (): void => { viewRef.current.ry = 0; viewRef.current.rx = 0; viewRef.current.lastInteract = performance.now(); };
+  const onDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>): void => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    if (typeof window !== 'undefined' && /[?&]cosmosdebug=1/.test(window.location.search)) (window as any).__cosmosDbl = ((window as any).__cosmosDbl || 0) + 1;
+    const hit = labelHitRef.current.find((q) => x >= q.x && x <= q.x + q.w && y >= q.y && y <= q.y + q.h);
+    sectorRef.current = hit ? (sectorRef.current === hit.r ? null : hit.r) : null;
+    if (hit) select(null);
+    viewRef.current.ry = 0; viewRef.current.rx = 0; viewRef.current.lastInteract = performance.now();
+  };
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (Date.now() - suppressClickRef.current < 300) return;
     const r = e.currentTarget.getBoundingClientRect();
@@ -762,8 +820,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           {rows.map(([k, v]) => (
             <div key={k} className="flex gap-2"><span className="text-[var(--text-dim)] w-16 shrink-0">{k}</span><span className="text-[var(--text-main)] break-words">{v}</span></div>
           ))}
-          {(node?.raw?.approvals || node?.raw?.connect) && (
+          {(node?.raw?.approvals || node?.raw?.connect || (node?.kind === 'run' && LIVE.includes(String(node.raw.status)))) && (
             <div className="flex flex-wrap gap-1.5 mt-1">
+              {node?.kind === 'run' && LIVE.includes(String(node.raw.status)) && (
+                <button type="button" title="Stops this run on the server (run_stop). The run record stays." className="hud-btn px-2 py-0.5 text-[10px]" style={{ color: 'var(--alert)' }} onClick={() => { void companionPost({ action: 'run_stop', id: String(node.raw.id) }).then(() => reloadRef.current()); }}>STOP THIS RUN</button>
+              )}
               {node.raw.approvals && (
                 <>
                   <a href={`#${node.raw.approvals.place}`} className="hud-btn px-2 py-0.5 text-[10px]">OPEN {node.raw.approvals.label} ({node.raw.approvals.count})</a>
