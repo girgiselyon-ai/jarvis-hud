@@ -350,3 +350,58 @@
 .glass-card { background: rgba(6, 10, 24, 0.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(var(--primary-rgb), 0.3); border-radius: 10px; padding: 10px; }
 @media (prefers-reduced-motion: reduce) { .cosmos-side { transition: none; } }
 .cosmos-stage:fullscreen { height: 100vh; min-height: 0; border-radius: 0; border: 0; background: #02030a; }
+
+        /* KILL SWITCH: while the provider link is cut, the whole HUD goes red.
+           Applied as a class on <body> so the owner's chosen colour theme is
+           untouched and comes straight back on CONNECT. */
+        body.jarvis-killed {
+            --bg-deep: #120507;
+            --bg-panel: rgba(42, 8, 14, 0.72);
+            --primary: #ff2a55;
+            --primary-rgb: 255, 42, 85;
+            --secondary: #ff6b81;
+            --secondary-rgb: 255, 107, 129;
+            --accent: #ff8095;
+            --accent-rgb: 255, 128, 149;
+            --text-main: #ffe3e8;
+            --text-dim: rgba(255, 165, 180, 0.62);
+            --border-glow: rgba(255, 42, 85, 0.45);
+            --scanline-opacity: 0.09;
+        }
+        body.jarvis-killed::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 60;
+            border: 2px solid rgba(255, 42, 85, 0.55);
+            box-shadow: inset 0 0 90px rgba(255, 42, 85, 0.22);
+            animation: jarvisKilledPulse 2.4s ease-in-out infinite;
+        }
+        @keyframes jarvisKilledPulse {
+            0%, 100% { opacity: 0.55; }
+            50% { opacity: 1; }
+        }
+        .jarvis-kill-btn {
+            background: rgba(255, 42, 85, 0.12);
+            border-color: rgba(255, 42, 85, 0.55);
+            color: #ff8095;
+        }
+        .jarvis-kill-btn:hover {
+            background: rgba(255, 42, 85, 0.28);
+            box-shadow: 0 0 14px rgba(255, 42, 85, 0.5);
+        }
+        .jarvis-connect-btn {
+            background: rgba(61, 255, 154, 0.14);
+            border-color: rgba(61, 255, 154, 0.6);
+            color: var(--ok);
+            animation: jarvisConnectBlink 1.6s ease-in-out infinite;
+        }
+        .jarvis-connect-btn:hover {
+            background: rgba(61, 255, 154, 0.28);
+            box-shadow: 0 0 14px rgba(61, 255, 154, 0.5);
+        }
+        @keyframes jarvisConnectBlink {
+            0%, 100% { opacity: 0.75; }
+            50% { opacity: 1; }
+        }

@@ -51,6 +51,8 @@ export interface HudState {
   scanToken: number;
   nodeLocation: string;
   brainNotice: string;
+  /** True while the owner kill switch has the provider link cut (gateway-enforced). */
+  linkKilled: boolean;
 }
 
 const initialSubsystems: Subsystem[] = [
@@ -64,6 +66,7 @@ const initialSubsystems: Subsystem[] = [
 const initialState: HudState = {
   theme: 'base',
   alertLevel: 'nominal',
+  linkKilled: false,
   alertReason: '',
   brainNotice: '',
   subsystems: initialSubsystems,

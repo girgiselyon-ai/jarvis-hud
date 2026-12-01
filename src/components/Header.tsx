@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { logoutSession } from '../lib/projects';
 import { BrainSelector } from './BrainSelector';
 import { NotificationCenter } from './NotificationCenter';
+import { KillSwitch } from './KillSwitch';
 import { useWake } from '../lib/wake';
 import { useHud } from '../lib/store';
 import { setHudTheme } from '../lib/hudActions';
@@ -15,16 +16,18 @@ export function Header() {
   const state = useHud();
 
   const badgeLabel =
-    state.alertLevel === 'critical'
-      ? 'CRITICAL ALERT'
-      : state.alertLevel === 'caution'
-        ? 'CAUTION'
-        : state.theme === 'combat'
-          ? 'COMBAT ALERT'
-          : 'ONLINE';
+    state.linkKilled
+      ? 'LINK CUT'
+      : state.alertLevel === 'critical'
+        ? 'CRITICAL ALERT'
+        : state.alertLevel === 'caution'
+          ? 'CAUTION'
+          : state.theme === 'combat'
+            ? 'COMBAT ALERT'
+            : 'ONLINE';
 
   const badgeTone =
-    state.alertLevel === 'critical'
+    state.linkKilled || state.alertLevel === 'critical'
       ? 'bg-[rgba(var(--danger-rgb),0.18)] border-[var(--danger)] text-[var(--danger)]'
       : state.alertLevel === 'caution'
         ? 'bg-[rgba(var(--accent-rgb),0.18)] border-[var(--accent)] text-[var(--accent)]'
@@ -58,6 +61,7 @@ export function Header() {
               className="shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-red-500 bg-red-950/70 text-red-400 hover:bg-red-800 hover:text-white flex items-center justify-center disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>
             </button>
+            <KillSwitch />
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
           <p className="font-mono-tech text-[9px] sm:text-[11px] text-[var(--text-dim)] tracking-wider leading-tight">
@@ -80,15 +84,14 @@ export function Header() {
 
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
         <NotificationCenter />
-        <div className="flex flex-col items-center gap-1">
-          <BrainSelector />
-          <div className="flex items-center gap-1.5" role="group" aria-label="HUD colour">
-            {([['base', '#9d6bff', 'Mauve (default)'], ['mark7', '#00f0ff', 'Cyan'], ['solar', '#f5c542', 'Gold']] as const).map(([t, c, label]) => (
-              <button key={t} type="button" title={label} aria-label={`HUD colour ${label}`} aria-pressed={state.theme === t} onClick={() => setHudTheme(t)}
-                className={`w-3 h-3 rounded-full border transition-transform hover:scale-125 ${state.theme === t ? 'ring-1 ring-offset-1 ring-offset-transparent ring-white/70 scale-110' : 'opacity-60'}`}
-                style={{ background: c, borderColor: 'rgba(255,255,255,0.35)' }} />
-            ))}
-          </div>
+        <BrainSelector />
+
+        <div className="flex items-center gap-1.5 self-center" role="group" aria-label="HUD colour">
+          {([['base', '#9d6bff', 'Mauve (default)'], ['mark7', '#00f0ff', 'Cyan'], ['solar', '#f5c542', 'Gold']] as const).map(([t, c, label]) => (
+            <button key={t} type="button" title={label} aria-label={`HUD colour ${label}`} aria-pressed={state.theme === t} onClick={() => setHudTheme(t)}
+              className={`w-3 h-3 rounded-full border transition-transform hover:scale-125 ${state.theme === t ? 'ring-1 ring-offset-1 ring-offset-transparent ring-white/70 scale-110' : 'opacity-60'}`}
+              style={{ background: c, borderColor: 'rgba(255,255,255,0.35)' }} />
+          ))}
         </div>
 
         <div className="text-right font-mono-tech pl-1.5 sm:pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">

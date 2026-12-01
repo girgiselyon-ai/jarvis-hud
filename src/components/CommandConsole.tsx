@@ -3,12 +3,42 @@ import { executeCommand, startVoiceLoop, stopVoiceLoop } from '../lib/jarvis';
 import { getHudState, logTerminal, useHud } from '../lib/store';
 import { setView, useView, type View } from '../lib/view';
 import { toggleCosmosExpand } from '../lib/fullscreen';
+import { authHeaders } from '../lib/projects';
 
-// STATUS reads live subsystems and render load, SCAN sweeps the real radar
-// contacts, CLEAR purges the buffer. HOUSE PARTY, ALERT and HELP only changed
-// cosmetics or printed a static list, so they gave the banner space to
-// buttons that do work: CLEAR and SAVE LOG (a real copy of the terminal).
-const QUICK_COMMANDS = ['status', 'scan', 'clear'];
+// Quick buttons that do real work. NOTIFY opens the notification bell, HEALTH
+// runs the real provider smoke test (the same one the cosmos health halo and
+// the PROVIDERS tab use) and prints the score in the terminal, CLEAR purges
+// the buffer, SAVE LOG downloads the terminal as a file. STATUS and SCAN were
+// cosmetic diagnostics, so they left the banner.
+async function healthCheck(): Promise<void> {
+  logTerminal('HEALTH CHECK: RUNNING REAL PROVIDER SMOKE TEST…', 'info');
+  try {
+    const r = await fetch('/api/companion', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...authHeaders() },
+      body: JSON.stringify({ action: 'smoke_run' }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!j || j.ok !== true) {
+      logTerminal(`HEALTH CHECK COULD NOT RUN${j?.error ? `: ${String(j.error).toUpperCase()}` : ` (HTTP ${r.status})`}.`, 'warn');
+      return;
+    }
+    const rows: Array<{ id?: string; label?: string; status?: string; ms?: number; detail?: string }> = Array.isArray(j.checks) ? j.checks : [];
+    rows.forEach((x) => logTerminal(
+      `HEALTH: ${x.label ?? x.id ?? '?'} ${String(x.status ?? '?').toUpperCase()}${typeof x.ms === 'number' ? ` · ${Math.round(x.ms)}ms` : ''}${x.detail ? ` — ${x.detail}` : ''}`,
+      x.status === 'green' ? 'info' : 'warn',
+    ));
+    logTerminal(`HEALTH CHECK DONE: ${j.green} GREEN, ${j.red} RED, ${j.skipped} SKIPPED — OVERALL ${String(j.overall).toUpperCase()}.`, j.red ? 'warn' : 'info');
+  } catch {
+    logTerminal('HEALTH CHECK COULD NOT RUN — GATEWAY UNREACHABLE.', 'warn');
+  }
+}
+
+function openNotify(): void {
+  const bell = document.getElementById('notifBell');
+  if (bell) { bell.click(); return; }
+  logTerminal('NOTIFICATION BELL IS NOT ON THIS SCREEN.', 'warn');
+}
 
 const VIEWS: Array<{ id: View; label: string; hint: string }> = [
   { id: 'full', label: 'FULL SCREEN', hint: 'cosmos fills the whole page (default)' },
@@ -36,16 +66,15 @@ export function CommandConsole() {
     <footer className="relative z-10 hud-panel corner-brackets px-3.5 py-2.5 flex flex-wrap items-center gap-2.5">
       <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono-tech text-[11px] text-[var(--text-dim)] mr-1">QUICK EXEC:</span>
-        {QUICK_COMMANDS.map((command) => (
-          <button
-            key={command}
-            type="button"
-            onClick={() => executeCommand(command)}
-            className="hud-btn px-2.5 py-1 font-mono-tech text-xs"
-          >
-            {command.toUpperCase()}
-          </button>
-        ))}
+        <button type="button" onClick={openNotify} title="Open the notification bell (approvals, alerts, provider news)." className="hud-btn px-2.5 py-1 font-mono-tech text-xs">
+          NOTIFY
+        </button>
+        <button type="button" onClick={() => void healthCheck()} title="Run the real provider smoke test and print the score here." className="hud-btn px-2.5 py-1 font-mono-tech text-xs">
+          HEALTH
+        </button>
+        <button type="button" onClick={() => executeCommand('clear')} title="Purge the terminal buffer." className="hud-btn px-2.5 py-1 font-mono-tech text-xs">
+          CLEAR
+        </button>
         <button type="button" onClick={saveLog} className="hud-btn px-2.5 py-1 font-mono-tech text-xs" title="Download the terminal log as a text file (handy for sharing a fault).">
           SAVE LOG
         </button>
