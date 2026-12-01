@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { continueAfterDecision } from '../lib/jarvis';
 
 interface Proposal { id: string; repo: string; title: string; body: string; files: Array<{ path: string; content: string }>; hash: string; status: string; source: string; createdAt: string; result: string | null; url: string | null }
 async function post(body: Record<string, unknown>) {
@@ -36,6 +37,7 @@ export function PullRequestPanel() {
   const decide = async (p: Proposal, approve: boolean) => {
     const { ok, j } = await post({ action: 'gh_decide', id: p.id, approve, hash: p.hash });
     setMsg(ok ? String(j.result ?? (approve ? 'Done.' : 'Rejected.')) : String(j.error ?? 'failed'));
+    if (ok) continueAfterDecision(`the pull request "${p.title}" in ${p.repo}`, approve);
     await refresh(false);
   };
   return (

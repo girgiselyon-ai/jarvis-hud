@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
+import { continueAfterDecision } from '../lib/jarvis';
 import { SectionBar } from './TabFrame';
 
 interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
@@ -160,8 +161,8 @@ export function CompanionPanel() {
                 </span>
                 {c.status === 'pending_approval' && (
                   <span className="flex gap-1.5">
-                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash })}>APPROVE EXACTLY THIS</button>
-                    <button className={btn} onClick={() => void post({ action: 'reject', id: c.id })}>REJECT</button>
+                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`); })}>APPROVE EXACTLY THIS</button>
+                    <button className={btn} onClick={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>REJECT</button>
                   </span>
                 )}
               </div>

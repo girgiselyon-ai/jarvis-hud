@@ -495,6 +495,19 @@ export function executeCommand(rawCmd: string): void {
   void runTextCommand(rawCmd);
 }
 
+let lastAutoContinue = 0;
+/** Elyon approved something in the HUD: JARVIS hears it at once and resumes the blocked task
+ *  (his standing instruction: after an approval the file exists and the task continues).
+ *  One turn at a time, at most one every 20s, so a burst of approvals costs one reply. */
+export function continueAfterDecision(what: string, approved = true): void {
+  if (Date.now() - lastAutoContinue < 20_000) return;
+  lastAutoContinue = Date.now();
+  logTerminal(`DECISION REGISTERED: ${what.toUpperCase()} — ${approved ? 'JARVIS CONTINUES THE TASK.' : 'JARVIS STOPS.'}`, 'info');
+  void runTextCommand(approved
+    ? `[AUTO-CONTINUE: system note, not Elyon's words. He just approved ${what}. It is done and exists now. If this approval was blocking a task, continue that task right away; otherwise acknowledge in one short line.]`
+    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Stop whatever task needed it and tell him in one short line that you understood he rejected it.]`);
+}
+
 export function bootSequence(): void {
   logTerminal('J.A.R.V.I.S. KERNEL v3.6.9 INITIALIZED.', 'info');
   logTerminal('BIOMETRIC & HARDWARE TELEMETRY BRIDGES LOCKED.', 'info');

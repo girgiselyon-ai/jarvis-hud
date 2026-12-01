@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { continueAfterDecision } from '../lib/jarvis';
 
 interface Entry { id: string; text: string; category: 'personal' | 'general'; importance: number; sensitive: boolean; share: boolean; updatedAt: string }
 interface Prop { id: string; kind: string; text: string; category: string; targetText: string | null; sensitive: boolean }
@@ -29,7 +30,7 @@ export function CoreMemoryPanel() {
   const saveEdit = async () => { if (!edit) return; const { ok, j } = await post({ action: 'core_edit', id: edit.id, text: edit.text }); setMsg(ok ? 'Updated.' : String(j.error ?? 'refused')); if (ok) setEdit(null); await refresh(); };
   const del = async (e: Entry) => { if (!window.confirm(`Delete this entry?\n\n${e.text}`)) return; await post({ action: 'core_delete', id: e.id, confirm: true }); await refresh(); };
   const share = async (e: Entry, on: boolean) => { if (on && e.sensitive && !window.confirm('This looks sensitive. Sharing sends it to the AI provider in every chat, and free providers may use inputs for training. Share anyway?')) return; await post({ action: 'core_share', id: e.id, share: on }); await refresh(); };
-  const decide = async (p: Prop, approve: boolean) => { const { ok, j } = await post({ action: 'core_decide', id: p.id, approve }); setMsg(ok ? (approve ? 'Approved.' : 'Rejected.') : String(j.error ?? 'failed')); await refresh(); };
+  const decide = async (p: Prop, approve: boolean) => { const { ok, j } = await post({ action: 'core_decide', id: p.id, approve }); setMsg(ok ? (approve ? 'Approved.' : 'Rejected.') : String(j.error ?? 'failed')); if (ok) continueAfterDecision(`the core memory ${p.kind}`, approve); await refresh(); };
   const shown = entries.filter((e) => e.category === sec);
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">

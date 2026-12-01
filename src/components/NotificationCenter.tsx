@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, listRegistry, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
+import { continueAfterDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 
@@ -104,7 +105,11 @@ export function NotificationCenter() {
       const r = await fetch(it.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) setErr(String(j.error ?? 'refused'));
-      else { setErr(''); await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`); }
+      else {
+        setErr('');
+        await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`);
+        continueAfterDecision(`${it.title}`, approve);
+      }
     } catch { setErr('request failed'); }
     setBusy('');
     await load();

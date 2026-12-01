@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { continueAfterDecision } from '../lib/jarvis';
 
 interface Page { slug: string; title: string; body: string; status: string; by: string; links: string[]; broken: string[]; backlinks: string[]; sources: Array<{ kind: string; label: string }>; updatedAt: string; driveVersions: number }
 interface Prop { id: string; slug: string; title: string; body: string; current: string | null; at: string }
@@ -26,8 +27,18 @@ export function WikiPanel() {
   const shown = (qq ? pages.filter((p) => `${p.title} ${p.body}`.toLowerCase().includes(qq)) : pages).slice().sort((a, b) => Number(b.status === 'draft') - Number(a.status === 'draft') || a.title.localeCompare(b.title));
   const go = (title: string) => { const s = slugOf(title); if (pages.some((p) => p.slug === s)) setCur(s); else setEd({ title, body: '' }); };
   const save = async () => { if (!ed) return; const { ok, j } = await post({ action: 'wiki_save', slug: ed.slug, title: ed.title, body: ed.body }); setMsg(ok ? `Saved. ${String(j.mirror ?? '')}` : String(j.error ?? 'refused')); if (ok) { setCur(String(j.slug)); setEd(null); } await refresh(); };
-  const decide = async (p: Prop, approve: boolean) => { const { ok, j } = await post({ action: 'wiki_decide', id: p.id, approve }); setMsg(ok ? (approve ? `Approved. ${String(j.mirror ?? '')}` : 'Rejected.') : String(j.error ?? 'failed')); await refresh(); };
-  const approveDraft = async (s: string) => { const { ok, j } = await post({ action: 'wiki_approve_draft', slug: s }); setMsg(ok ? `Approved. ${String(j.mirror ?? '')}` : String(j.error ?? 'failed')); await refresh(); };
+  const decide = async (p: Prop, approve: boolean) => {
+    const { ok, j } = await post({ action: 'wiki_decide', id: p.id, approve });
+    setMsg(ok ? (approve ? `Approved. ${String(j.mirror ?? '')}` : 'Rejected.') : String(j.error ?? 'failed'));
+    if (ok) continueAfterDecision(`the wiki edit for "${p.title}"`, approve);
+    await refresh();
+  };
+  const approveDraft = async (s: string, title?: string) => {
+    const { ok, j } = await post({ action: 'wiki_approve_draft', slug: s });
+    setMsg(ok ? `Approved. ${String(j.mirror ?? '')}` : String(j.error ?? 'failed'));
+    if (ok) continueAfterDecision(`the wiki page "${title ?? s}" (it now exists in your wiki)`);
+    await refresh();
+  };
   const del = async (p: Page) => { if (!window.confirm(`Delete the page "${p.title}"?\n\nCopies already in Drive JARVIS/wiki stay there.`)) return; await post({ action: 'wiki_delete', slug: p.slug, confirm: true }); setCur(null); await refresh(); };
   const render = (body: string) => body.split(/(\[\[[^\]\n]{1,80}\]\])/g).map((t, i) => {
     const m = /^\[\[([^\]]+)\]\]$/.exec(t);
@@ -75,7 +86,7 @@ export function WikiPanel() {
               {page.sources.length > 0 && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">sources: {page.sources.map((s) => `${s.kind}: ${s.label}`).join(' . ')}</div>}
               {page.backlinks.length > 0 && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">linked from: {page.backlinks.map((b) => <button key={b} className="text-[var(--primary)] underline mr-2" onClick={() => setCur(b)}>{pages.find((x) => x.slug === b)?.title ?? b}</button>)}</div>}
               <div className="flex gap-3 font-mono-tech text-xs">
-                {page.status === 'draft' && <button className={btn} onClick={() => void approveDraft(page.slug)}>APPROVE DRAFT</button>}
+                {page.status === 'draft' && <button className={btn} onClick={() => void approveDraft(page.slug, page.title)}>APPROVE DRAFT</button>}
                 <button className="text-[var(--primary)]" onClick={() => setEd({ slug: page.slug, title: page.title, body: page.body })}>edit</button>
                 <button className="text-[var(--alert)]" onClick={() => { if (window.confirm('Delete this page? It cannot be restored.')) void del(page); }}>delete</button>
               </div>

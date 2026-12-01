@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
+import { continueAfterDecision } from '../lib/jarvis';
 
 interface Item { id: string; name: string; mime: string; folder: boolean; size: number; modified: string; link: string }
 interface Listing { folder: { id: string; name: string }; path: Array<{ id: string; name: string }>; items: Item[] }
@@ -42,6 +43,7 @@ export function DriveBrowser({ email }: { email: string | null }) {
   const decide = async (a: Action, approve: boolean) => {
     const r = await post({ action: 'drive_decide', id: a.id, approve, hash: a.hash });
     if (!r.ok) setErr(String(r.j.error ?? 'refused'));
+    else continueAfterDecision(`the Drive action "${a.type}${a.args?.name ? ` ${String(a.args.name)}` : ''}"`, approve);
     setActs(r.j.actions ?? acts);
     await loadLs(cwd);
   };
