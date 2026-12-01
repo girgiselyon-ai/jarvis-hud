@@ -37,15 +37,30 @@ test('pause, daily cap, junk input, bad model output', async () => {
   await setLearning(db, false);
   assert.equal(((await learnFromTurn(db, MSG, ask('[{"text":"Likes tea a lot"}]'))) as any).skipped, 'paused');
   await setLearning(db, true);
-  assert.equal(((await learnFromTurn(db, MSG, ask('not json'))) as any).proposed, 0);
+  assert.equal(((await learnFromTurn(db, 'tell me the weather in Cairo tomorrow', ask('not json'))) as any).proposed, 0);
   assert.equal(learnable('[AUTO-CONTINUE: he approved reading x <<<PAGE TEXT'), false);
   assert.equal(learnable('check https://example.com for a phone number please'), false);
   assert.equal(learnable('ok'), false);
+  assert.equal(learnable('بحب القهوة'), true);
   assert.deepEqual(parseCandidates('[{"text":"x"}]'), []);
   const db2 = fakeDb();
-  for (let i = 0; i < DAILY_CAP; i++) await learnFromTurn(db2, MSG + ' ' + i, ask('[]'));
+  for (let i = 0; i < DAILY_CAP; i++) await learnFromTurn(db2, 'tell me the weather in Cairo ' + i, ask('[]'));
   assert.equal(((await learnFromTurn(db2, MSG, ask('[{"text":"Likes tea a lot"}]'))) as any).skipped, 'daily cap');
   const db3 = fakeDb();
   for (let i = 0; i < 10; i++) await learnFromTurn(db3, MSG + i, ask(`[{"text":"Unique fact number ${i} about him"}]`));
   assert.equal(((await learnFromTurn(db3, MSG, ask('[{"text":"Another fact entirely"}]'))) as any).skipped, 'proposals waiting');
+});
+
+test('plain preference sentences in Arabic and English still produce a proposal when the model returns nothing', async () => {
+  for (const msg of ['بحب مثلا الردود المختصرة', 'I like short answers', 'أنا دايما بشتغل بالليل']) {
+    const db = fakeDb();
+    const r: any = await learnFromTurn(db, msg, ask('[]'));
+    assert.equal(r.proposed, 1, msg);
+  }
+  for (const msg of ['what do you like about this plan?', 'هل بتحب القهوة؟', 'please summarise this', 'ok thanks']) {
+    const db = fakeDb();
+    assert.equal(((await learnFromTurn(db, msg, ask('[]'))) as any).proposed ?? 0, 0, msg);
+  }
+  const db = fakeDb();
+  assert.equal(((await learnFromTurn(db, 'I like my password is hunter2', ask('[]'))) as any).proposed, 0);
 });

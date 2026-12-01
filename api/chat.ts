@@ -704,7 +704,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const r = await fetch(GROQ_URL, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
-          body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: [{ role: 'system', content: system }, { role: 'user', content: text }], temperature: 0.1, max_tokens: 500, reasoning_effort: 'low' }),
+          body: JSON.stringify({ model: process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', messages: [{ role: 'system', content: system }, { role: 'user', content: text }], temperature: 0.1, max_tokens: 1500, reasoning_effort: 'low' }),
         });
         const d: any = await r.json();
         return String(d?.choices?.[0]?.message?.content ?? '');

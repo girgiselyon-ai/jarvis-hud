@@ -196,7 +196,7 @@ function lastUserText(contents: unknown[]): string {
 function maybeLearn(text: string): void {
   if (getCaptureMode() === 'manual_only') return;
   const t = text.trim();
-  if (t.length < 20 || t.startsWith('[') || t.includes('<<<PAGE TEXT') || /https?:\/\//i.test(t)) return;
+  if (t.length < 8 || t.startsWith('[') || t.includes('<<<PAGE TEXT') || /https?:\/\//i.test(t)) return;
   void fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ mode: 'learn', text: t }) }).catch(() => undefined);
 }
 
