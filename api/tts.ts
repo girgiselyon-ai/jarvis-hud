@@ -1,7 +1,9 @@
 import { requireSession } from './_lib/session.js';
+import { geminiServerKey } from './_lib/brain.js';
 /**
- * Speech out of text on Groq (Orpheus). Returns audio bytes so the HUD can
- * play them through the same analyser that drives the Arc Core.
+ * Speech out of text: Gemini TTS first (multilingual, Arabic included), Groq Orpheus
+ * (English-only) only after every Gemini voice model missed. Returns audio bytes so the
+ * HUD can play them through the same analyser that drives the Arc Core.
  */
 const GROQ_TTS_URL = 'https://api.groq.com/openai/v1/audio/speech';
 const TTS_MODEL = process.env.GROQ_TTS_MODEL ?? 'canopylabs/orpheus-v1-english';
@@ -33,7 +35,8 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   if (!(await requireSession(req, res))) return;
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
-  if (!key && !process.env.GEMINI_API_KEY) {
+  const geminiKey = await geminiServerKey();
+  if (!key && !geminiKey) {
     res.status(503).json({ error: 'API key not configured on the server' });
     return;
   }
@@ -45,7 +48,6 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   // Gemini TTS first, model by model; Orpheus on Groq only after every Gemini voice model missed.
-  const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
     const envModels = (process.env.GEMINI_TTS_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const models = envModels.length ? envModels : [process.env.GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
@@ -95,6 +97,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     const buffer = Buffer.from(await response.arrayBuffer());
     res.setHeader('Content-Type', response.headers.get('content-type') ?? 'audio/wav');
     res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Voice-Engine', 'orpheus-english-only');
     res.status(200).send(buffer);
   } catch (error) {
     res.status(500).json({ error: error instanceof Error ? error.message : 'speech failed' });

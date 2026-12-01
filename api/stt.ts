@@ -1,5 +1,5 @@
 import { requireSession } from './_lib/session.js';
-import { geminiModels } from './_lib/brain.js';
+import { geminiModels, geminiServerKey } from './_lib/brain.js';
 /**
  * Speech to text on Groq Whisper. The browser posts a short recorded clip as
  * base64; the key never leaves the server.
@@ -14,7 +14,8 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   if (!(await requireSession(req, res))) return;
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
-  if (!key && !process.env.GEMINI_API_KEY) {
+  const geminiKey = await geminiServerKey();
+  if (!key && !geminiKey) {
     res.status(503).json({ error: 'API key not configured on the server' });
     return;
   }
@@ -26,7 +27,6 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
 
   // Gemini audio understanding first, model by model in the brain's order; Whisper after all of them.
-  const geminiKey = process.env.GEMINI_API_KEY;
   if (geminiKey) {
     const mimeType: string = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
     for (const gm of geminiModels().slice(0, 4)) {

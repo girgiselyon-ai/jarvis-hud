@@ -80,6 +80,7 @@ export const SECTIONS: GuideSection[] = [
       'VOICE CHAT (in the top banner and in the chat panel) opens a continuous loop: you speak, JARVIS answers aloud, then listens again. The microphone is closed while he speaks, so he does not hear himself.',
       'Silence stops the loop after about 1.4 seconds; the loop also stops itself after 45 seconds. VOICE: STOP ends it at any moment.',
       'Speech to text and the spoken voice are Gemini first, with Whisper and Orpheus on Groq as the fallback. The engine used is written in the terminal log.',
+      'Orpheus is English-only: Arabic and other languages need the Gemini key (saved in PROVIDERS or set on the server). If the log shows ORPHEUS while you speak Arabic, the Gemini key is missing - the voice reads only the English fragments then. You hear exactly which engine spoke, every time.',
       'A spoken yes is never an approval: anything risky still needs a click on the exact payload.',
     ],
   },
@@ -105,7 +106,8 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'Settings > GMAIL AND CALENDAR is its own sidebar section. Press CONNECT WITH GOOGLE, then SAVE: Google opens its consent page. Four permissions only: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own.',
       'If Google shows an unverified-app warning, open Advanced and continue: the app is personal and not submitted for Google review.',
-      'When it shows CONNECTED with your email, ask JARVIS in chat to read or list mail or events: he calls propose_gw_action, which queues a proposal. You approve the exact payload in the same section; approvals expire after 15 minutes and nothing runs on its own.',
+      'When it shows CONNECTED with your email, ask JARVIS in chat to read or list mail or events: he calls propose_gw_action, which queues a proposal. You approve the exact payload in the NOTIFY bell or in the same section; approvals expire after 15 minutes and nothing runs on its own.',
+      'Asking twice never stacks copies: an identical repeat returns the proposal already waiting. After you approve in the NOTIFY bell, the result opens right there on your screen (mail list, full email, or events). JARVIS never sees the content itself, so he cannot quote your mail back - ask him to act on it and he proposes the next step.',
       'DISCONNECT revokes the access at Google and deletes the saved token.',
     ],
   },

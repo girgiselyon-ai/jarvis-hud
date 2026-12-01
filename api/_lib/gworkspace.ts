@@ -246,7 +246,14 @@ function validateGw(type: unknown, a: Doc): { ok: true; type: GwType; args: Doc 
 const PENDING_MINUTES = 15;
 const MAX_MODEL_GW_PENDING = 3;
 
-export async function queueGwAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+/** Stable stringify (sorted keys, any depth) so two proposals with the same meaning compare equal. */
+function stable(x: any): string {
+  if (Array.isArray(x)) return `[${x.map(stable).join(',')}]`;
+  if (x && typeof x === 'object') return `{${Object.keys(x).sort().map((k) => `${JSON.stringify(k)}:${stable(x[k])}`).join(',')}}`;
+  return JSON.stringify(x) ?? '';
+}
+
+export async function queueGwAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string; deduped?: boolean } | { ok: false; error: string }> {
   const v = validateGw(type, (args && typeof args === 'object' ? args : {}) as Doc);
   if (!v.ok) return v;
   const token = await accessToken(db);
@@ -262,6 +269,9 @@ export async function queueGwAction(db: any, type: unknown, args: unknown, sourc
     if (Date.now() - new Date(o.createdAt).getTime() > PENDING_MINUTES * 60_000) await db.collection('gw_actions').updateOne({ _id: o._id }, { $set: { status: 'expired' } });
   }
   const pend = await db.collection('gw_actions').find({ status: 'pending_approval' }).toArray();
+  // One pending proposal per exact payload: an identical repeat returns the one already waiting instead of piling up copies.
+  const dupe = pend.find((x: Doc) => x.type === v.type && stable(x.args) === stable(v.args));
+  if (dupe) return { ok: true, id: String(dupe._id), deduped: true };
   if (pend.length >= 10) return { ok: false, error: 'too many waiting actions, decide on some first' };
   if (source === 'model' && pend.filter((x: Doc) => x.source === 'model').length >= MAX_MODEL_GW_PENDING) return { ok: false, error: 'JARVIS already has 3 Gmail/Calendar proposals waiting. Decide on those first.' };
   // Resolve what the ids point at NOW, so the approval screen names the exact email or event (display only, not part of the hash).

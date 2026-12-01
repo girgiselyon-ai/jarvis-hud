@@ -226,7 +226,8 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
           const j: any = await r.json().catch(() => ({}));
           if (!r.ok || j.ok === false) { logTerminal(`GMAIL/CAL PROPOSAL REFUSED: ${String(j.error ?? 'failed').toUpperCase()}`, 'warn'); return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult; }
           logTerminal(`GMAIL/CAL PROPOSED: ${String(args.type ?? '').toUpperCase()} (AWAITING APPROVAL)`, 'info');
-          return { status: 'awaiting_confirmation', outcome: 'pending', detail: `Proposal ${String(j.id ?? '')} queued. Nothing runs until the user approves the exact payload in Settings > Gmail and Calendar; approvals expire after 15 minutes. Output is not visible to you yet: do not claim it ran or quote any result.` } as ToolResult;
+          const dupNote = j.deduped ? ' An identical proposal was already waiting, so this is that same one, not a copy.' : '';
+          return { status: 'awaiting_confirmation', outcome: 'pending', detail: `Proposal ${String(j.id ?? '')} queued.${dupNote} It is already on Elyon's screen (NOTIFY bell and Settings > Gmail and Calendar). Nothing runs until he approves the exact payload; approvals expire after 15 minutes. Once he approves, the result is shown on his screen directly - you never see email or calendar content. Do NOT propose the same action again for this request: one proposal is enough. Never claim it ran or quote any result.` } as ToolResult;
         });
     }
     case 'set_reminder':

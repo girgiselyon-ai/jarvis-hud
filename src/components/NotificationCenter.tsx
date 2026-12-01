@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, listRegistry, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
-import { continueAfterDecision } from '../lib/jarvis';
+import { continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 
@@ -30,6 +30,38 @@ function writeSeen(ids: Set<string>): void {
   try { localStorage.setItem(SEEN_KEY, JSON.stringify([...ids].slice(-200))); } catch { /* private mode */ }
 }
 
+/** The approved Google action's result, shown where the button was pressed. Content stays on his screen; the model never sees it. */
+function GwResultCard({ title, result, data, onClose }: { title: string; result: string; data: any; onClose: () => void }) {
+  const d = data && typeof data === 'object' ? data : null;
+  const msgs: any[] = Array.isArray(d?.messages) ? d.messages : [];
+  const events: any[] = Array.isArray(d?.events) ? d.events : [];
+  const isRead = d && typeof d.body === 'string';
+  return (
+    <div className="border border-[var(--primary)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1 bg-[rgba(var(--primary-rgb),0.06)]">
+      <div className="flex items-center justify-between gap-2">
+        <b className="text-[var(--primary)]">DONE . {title}</b>
+        <button type="button" className="hud-btn px-2 py-0.5 text-[9px]" onClick={onClose}>DISMISS</button>
+      </div>
+      <span className="text-[var(--text-main)]">{result}</span>
+      {msgs.map((m, i) => (
+        <span key={i} className="text-[var(--text-dim)] break-all">{i + 1}. <b className="text-[var(--text-main)]">{String(m.subject ?? '(no subject)')}</b> — {String(m.from ?? '')} <span className="opacity-60">{String(m.date ?? '')}</span></span>
+      ))}
+      {events.map((e, i) => (
+        <span key={i} className="text-[var(--text-dim)] break-all">{i + 1}. <b className="text-[var(--text-main)]">{String(e.summary ?? '(no title)')}</b> — {String(e.start ?? '').slice(0, 16).replace('T', ' ')}{e.location ? ` . ${String(e.location)}` : ''}</span>
+      ))}
+      {isRead && (
+        <>
+          <span className="text-[var(--text-dim)] break-all">from {String(d.from ?? '')} . {String(d.date ?? '')}</span>
+          <b className="text-[var(--text-main)] break-all">{String(d.subject ?? '')}</b>
+          <pre className="whitespace-pre-wrap break-all text-[var(--text-main)] max-h-64 overflow-y-auto">{String(d.body ?? '').slice(0, 4000)}</pre>
+          {Array.isArray(d.attachments) && d.attachments.length > 0 && <span className="text-[var(--text-dim)]">attachments: {d.attachments.join(', ')}</span>}
+        </>
+      )}
+      {d && !msgs.length && !events.length && !isRead && <pre className="whitespace-pre-wrap break-all text-[var(--text-dim)]">{JSON.stringify(d, null, 1).slice(0, 2000)}</pre>}
+    </div>
+  );
+}
+
 const ago = (iso: string): string => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return !iso || Number.isNaN(m) ? '' : m < 1 ? 'just now' : m < 60 ? `${m}m ago` : `${Math.round(m / 60)}h ago`;
@@ -47,6 +79,7 @@ export function NotificationCenter() {
   const [data, setData] = useState<Inbox>(EMPTY);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
+  const [gwResult, setGwResult] = useState<{ title: string; result: string; data: unknown } | null>(null);
   const pendRun = usePendingRun();
   const regItems = useSyncExternalStore(subscribeProjects, listRegistry);
   const draftItems = regItems.filter((i) => i.status !== 'approved');
@@ -138,7 +171,10 @@ export function NotificationCenter() {
       else {
         setErr('');
         await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`);
-        continueAfterDecision(`${it.title}`, approve);
+        // Google results come back in the decision response: pin them here, where he pressed the button.
+        if (approve && it.type === 'gworkspace' && j.result) setGwResult({ title: it.title, result: String(j.result), data: j.data ?? null });
+        if (it.type === 'gworkspace') continueAfterGwDecision(`${it.title}`, approve);
+        else continueAfterDecision(`${it.title}`, approve);
       }
     } catch { setErr('request failed'); }
     setBusy('');
@@ -174,6 +210,7 @@ export function NotificationCenter() {
             </div>
             <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Waiting for your decision: {data.total}. Every approval here sends exactly what the owning panel would send, hash included; if an item changed it is refused.</div>
             {err && <div className="font-mono-tech text-[10px] text-[var(--alert)]">{err}</div>}
+            {gwResult && <GwResultCard title={gwResult.title} result={gwResult.result} data={gwResult.data} onClose={() => setGwResult(null)} />}
 
             {pendRun && (
               <div className="border border-[var(--accent)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">

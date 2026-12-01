@@ -33,6 +33,29 @@ export function openSecret(provider: string, rec: Doc, key: Buffer): string {
   return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
 }
 
+/** Gemini key for server-side voice endpoints (TTS/STT), resolved exactly like the chat brain resolves it:
+ *  env first, then the credential the owner saved in the app (encrypted store). Without this, a saved-in-app
+ *  key ran chat on Gemini while the voice endpoints silently fell back to English-only Groq voices. */
+export async function geminiServerKey(): Promise<string> {
+  if (process.env.GEMINI_API_KEY) return process.env.GEMINI_API_KEY;
+  try {
+    const { getDb } = await import('./db.js');
+    const db = await getDb();
+    if (!db) return '';
+    const [gl, pol, cred] = await Promise.all([
+      db.collection('net_policy').findOne({ _id: 'global' }),
+      db.collection('net_policy').findOne({ _id: 'gemini' }),
+      db.collection('net_credentials').findOne({ _id: 'gemini' }),
+    ]);
+    if (gl?.killSwitch?.active || !pol?.enabled || !cred || cred.status === 'failed') return '';
+    const mk = masterKey();
+    if (!mk) return '';
+    return openSecret('gemini', cred, mk) || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function brainAudit(db: any, type: string, target: string, detail = ''): Promise<void> {
   try {
     await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });

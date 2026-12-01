@@ -358,7 +358,7 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'propose_gw_action',
     description:
-      'PROPOSE a Gmail or Calendar action (gmail_list, gmail_read, gmail_send, gmail_trash, cal_list, cal_create, cal_update, cal_delete). Use this when the user asks anything about their mail or calendar. Nothing happens until the user presses APPROVE on the exact payload in Settings > Gmail and Calendar, and approvals expire after 15 minutes. Never claim it ran; results come only after approval. messageId/eventId come from a list action first, never invent one.',
+      'PROPOSE a Gmail or Calendar action (gmail_list, gmail_read, gmail_send, gmail_trash, cal_list, cal_create, cal_update, cal_delete). Use this when the user asks anything about their mail or calendar. Propose each action ONCE per request: an identical repeat is refused and returns the proposal already waiting. Nothing happens until the user presses APPROVE on the exact payload in the NOTIFY bell or Settings > Gmail and Calendar, and approvals expire after 15 minutes. After approval the result is shown on his screen directly; you never see mail or calendar content. Never claim it ran; results come only after approval. messageId/eventId come from a list action first, never invent one.',
     parameters: {
       type: 'OBJECT' as const,
       properties: {
@@ -586,7 +586,7 @@ export async function connectionNote(db: any): Promise<string> {
     else note += ' Google Drive IS connected (the JARVIS folder only, drive.file scope). Use drive_list, drive_show and drive_read to read, and propose_drive_action for any change (the user approves the exact payload).';
     const gc = await db.collection('gw_conn').findOne({ _id: 'main' });
     if (!gc?.ct) note += ' Gmail and Calendar are NOT connected right now: no email can be read, sent or trashed and no calendar event can be listed, created, changed or deleted. If asked, say plainly that it did not happen and point to Settings > Gmail and Calendar.';
-    else note += ` Gmail and Calendar ARE connected${gc.email ? ` as ${gc.email}` : ''} since ${gc.since ?? 'unknown'}, scopes: ${gc.scopes ?? 'unknown'}. For anything about mail or calendar, call propose_gw_action: it queues a proposal the user approves in Settings > Gmail and Calendar, and the result returns only after approval. Never say you read or sent anything before that. If asked about this service, answer from this note exactly.`;
+    else note += ` Gmail and Calendar ARE connected${gc.email ? ` as ${gc.email}` : ''} since ${gc.since ?? 'unknown'}, scopes: ${gc.scopes ?? 'unknown'}. For anything about mail or calendar, call propose_gw_action ONCE per request: it queues a proposal the user approves in the NOTIFY bell or Settings > Gmail and Calendar. After he approves, the result appears on his screen directly - you never see mail or calendar content, so never quote it and never propose the same action twice. Never say you read or sent anything before approval. If asked about this service, answer from this note exactly.`;
   } catch {
     /* no store, no note */
   }

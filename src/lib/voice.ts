@@ -139,6 +139,8 @@ export function speakWithServerEnd(text: string): Promise<boolean> {
         body: JSON.stringify({ text: trimmed }),
       });
       if (!response.ok) return false;
+      const engine = response.headers.get('x-voice-engine') ?? 'orpheus-english-only';
+      logTerminal(`VOICE // ${engine.toUpperCase()}${engine.startsWith('orpheus') ? ' (ENGLISH ONLY - non-English text is skipped)' : ''}`, 'info');
       const bytes = await response.arrayBuffer();
       if (bytes.byteLength === 0) return false;
       context = context ?? new AudioContext();

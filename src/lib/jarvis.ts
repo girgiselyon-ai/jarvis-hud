@@ -508,7 +508,20 @@ export function continueAfterDecision(what: string, approved = true): void {
   logTerminal(`DECISION REGISTERED: ${what.toUpperCase()} — ${approved ? 'JARVIS CONTINUES THE TASK.' : 'JARVIS STOPS.'}`, 'info');
   void runTextCommand(approved
     ? `[AUTO-CONTINUE: system note, not Elyon's words. He just approved ${what}. It is done and exists now. If this approval was blocking a task, continue that task right away; otherwise acknowledge in one short line.]`
-    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Stop whatever task needed it and tell him in one short line that you understood he rejected it.]`);
+    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Stop whatever task needed it and tell him in one short line that you understood he rejected it.]`,
+  );
+}
+
+let lastGwContinue = 0;
+/** Gmail/Calendar decisions are different: the result is shown on Elyon's screen and never reaches the model,
+ *  so the note says exactly that and forbids proposing the same action again (that loop is what piled up duplicates). */
+export function continueAfterGwDecision(what: string, approved = true): void {
+  if (Date.now() - lastGwContinue < 20_000) return;
+  lastGwContinue = Date.now();
+  logTerminal(`DECISION REGISTERED: ${what.toUpperCase()} — ${approved ? 'RESULT ON HIS SCREEN.' : 'JARVIS STOPS.'}`, 'info');
+  void runTextCommand(approved
+    ? `[AUTO-CONTINUE: system note, not Elyon's words. He just approved ${what}. It ran and THE RESULT IS DISPLAYED ON HIS SCREEN in the notifications panel right now. You never see email or calendar content. Do not propose the same Gmail/Calendar action again - one proposal was enough. Tell him in one short line, in his language, that the result is on his screen, and stop.]`
+    : `[AUTO-CONTINUE: system note, not Elyon's words. He just REJECTED ${what}. Do not retry it and do not work around it. Tell him in one short line, in his language, that you understood he rejected it.]`);
 }
 
 export function bootSequence(): void {

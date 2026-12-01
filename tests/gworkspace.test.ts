@@ -94,6 +94,22 @@ test('validation rejects header injection, bad ids and bad times', async () => {
   assert.equal((await queueGwAction(db, 'cal_update', { eventId: 'evt_abcde12345' }, 'user')).ok, false);
 });
 
+test('an identical pending proposal is returned, not duplicated', async () => {
+  const db = await connectedDb();
+  const first = await queueGwAction(db, 'gmail_list', { query: '', max: 5 }, 'model');
+  assert.equal(first.ok, true);
+  const second = await queueGwAction(db, 'gmail_list', { query: '', max: 5 }, 'model');
+  assert.equal(second.ok, true);
+  assert.equal((second as any).id, (first as any).id);
+  assert.equal((second as any).deduped, true);
+  // different args are a different proposal
+  const other = await queueGwAction(db, 'gmail_list', { query: '', max: 10 }, 'model');
+  assert.equal(other.ok, true);
+  assert.notEqual((other as any).id, (first as any).id);
+  const pending = (await listGwActions(db)).filter((x: any) => x.status === 'pending_approval');
+  assert.equal(pending.length, 2);
+});
+
 test('not connected means nothing is queued', async () => {
   const db = fakeDb();
   const r = await queueGwAction(db, 'gmail_list', {}, 'user');
