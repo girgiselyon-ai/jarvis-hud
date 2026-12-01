@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROSTER, planCrew, crewSummary, seedRoster } from '../src/lib/roster.ts';
+import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption } from '../src/lib/roster.ts';
 import { clampMaxActive } from '../api/_lib/runner.ts';
 
 test('the roster holds the agreed specialists, honest about today', () => {
@@ -31,13 +31,24 @@ test('a big build pulls a crew with orchestrator and QA', () => {
   assert.ok(ids.includes('copywriter'));
 });
 
-test('seeding creates drafts once, idempotent by name', () => {
-  const made: Array<{ kind: string; name: string; status?: string }> = [];
-  const draft = (x: { kind: 'agent'; name: string }) => { made.push(x); };
-  const n1 = seedRoster(draft, () => made.map((m) => m.name));
-  assert.equal(n1, ROSTER.length);
-  const n2 = seedRoster(draft, () => made.map((m) => m.name));
-  assert.equal(n2, 0, 'second seed adds nothing');
+test('the roster imports as an approved base library, adopted by name, idempotent', () => {
+  const entries = rosterCatalog();
+  assert.equal(entries.length, ROSTER.length);
+  assert.ok(entries.every((e) => e.catalogId.startsWith('roster-') && e.kind === 'agent' && e.needs === 'runner'));
+  assert.ok(entries.every((e) => e.description.includes('CAN TODAY')), 'honest capability text survives');
+  // fresh browser: everything is added
+  const fresh = planAdoption([], entries);
+  assert.equal(fresh.add.length, ROSTER.length);
+  assert.equal(fresh.adopt.length, 0);
+  // Elyon's browser already has the 17 seeded drafts: they are adopted (upgraded), not duplicated
+  const seeded = ROSTER.map((a) => ({ kind: 'agent', name: a.name, catalogId: null }));
+  const again = planAdoption(seeded, entries);
+  assert.equal(again.adopt.length, ROSTER.length);
+  assert.equal(again.add.length, 0, 'no duplicate by name');
+  // already imported (catalogId present): nothing happens
+  const done = entries.map((e) => ({ kind: 'agent', name: e.name, catalogId: e.catalogId }));
+  const third = planAdoption(done, entries);
+  assert.equal(third.adopt.length + third.add.length, 0, 'second import is a no-op');
 });
 
 test('the concurrency cap is a clamped user setting: 1-11, default 2', () => {

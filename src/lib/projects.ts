@@ -3,6 +3,7 @@
  * Everything starts empty and lives in this browser until a storage layer is
  * added; nothing about the user is seeded here.
  */
+import { planAdoption } from './roster';
 import { useSyncExternalStore } from 'react';
 
 export type MemoryCategory =
@@ -772,6 +773,33 @@ export function importCatalog(entries: CatalogEntry[]): RegistryItem[] {
   const added = entries.filter((e) => !have.has(e.catalogId)).map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now }));
   if (added.length) { registry = [...registry, ...added]; persist(); emit(); }
   return added;
+}
+
+/**
+ * Adopts base-library entries for this instance: an entry matching an existing item by
+ * kind+name upgrades it in place to APPROVED (same id, history kept); new entries are added
+ * APPROVED. Used for the 17-agent roster Elyon approved in text on 2026-12-01. Idempotent.
+ */
+export function adoptCatalog(entries: CatalogEntry[]): { added: RegistryItem[]; adopted: RegistryItem[] } {
+  const { adopt, add } = planAdoption(registry.map((i) => ({ kind: i.kind, name: i.name, catalogId: i.catalogId ?? null })), entries);
+  const now = new Date().toISOString();
+  const adopted: RegistryItem[] = [];
+  for (const e of adopt) {
+    const idx = registry.findIndex((i) => i.kind === e.kind && i.name.toLowerCase() === e.name.toLowerCase() && !i.catalogId);
+    if (idx < 0) continue;
+    const cur = registry[idx] as RegistryItem;
+    const next: RegistryItem = { ...cur, catalogId: e.catalogId, summary: e.summary, description: e.description, source: e.source, license: e.license, needs: e.needs, status: 'approved', approvedAt: cur.approvedAt ?? now };
+    registry = [...registry.slice(0, idx), next, ...registry.slice(idx + 1)];
+    adopted.push(next);
+    if (cur.status !== 'approved') reportRegistryEvent('approved', next.kind, next.name);
+  }
+  const added = add.map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now }));
+  if (added.length) {
+    registry = [...registry, ...added];
+    for (const a of added) reportRegistryEvent('approved', a.kind, a.name);
+  }
+  if (adopted.length || added.length) { persist(); emit(); }
+  return { added, adopted };
 }
 
 export function setItemStatus(id: string, status: RegistryStatus): void {

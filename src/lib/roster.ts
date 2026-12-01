@@ -61,18 +61,44 @@ export function crewSummary(goal: string): string {
 }
 
 /** Seed the roster as DRAFTS in the registry (idempotent by name; approval stays with Elyon). */
-export function seedRoster(draft: (input: { kind: 'agent'; name: string; description: string; maxSteps?: number }) => unknown, existingNames: () => string[]): number {
-  const have = new Set(existingNames().map((n) => n.toLowerCase()));
-  let added = 0;
-  for (const a of ROSTER) {
-    if (have.has(a.name.toLowerCase())) continue;
-    draft({
-      kind: 'agent',
-      name: a.name,
-      description: `${a.role}. CAN TODAY: ${a.canToday}${a.notYet ? ` NOT YET: ${a.notYet}` : ''}`,
-      maxSteps: a.maxSteps,
-    });
-    added++;
+import type { CatalogEntry } from './projects';
+
+/**
+ * Base-library form of the roster. Elyon approved all 17 agents in text (2026-12-01),
+ * so they import APPROVED through the same mechanism as the base library - no per-item
+ * click needed. Their stated limits are unchanged: drafts only for outgoing messages,
+ * no deploy rights, no actions or spend without approval, honest image/video placeholders.
+ */
+export function rosterCatalog(): CatalogEntry[] {
+  return ROSTER.map((a) => ({
+    catalogId: `roster-${a.id}`,
+    kind: 'agent',
+    name: a.name,
+    summary: a.role,
+    description: `${a.role}. CAN TODAY: ${a.canToday}${a.notYet ? ` NOT YET: ${a.notYet}` : ''}`,
+    source: 'JARVIS base roster',
+    license: 'internal',
+    needs: 'runner',
+  }));
+}
+
+/**
+ * Pure reconciliation for adoptCatalog: entries already imported (same catalogId) are skipped;
+ * an entry matching an existing item by kind+name ADOPTS it (upgrade in place, id kept);
+ * anything else is ADDED fresh. Idempotent.
+ */
+export function planAdoption(
+  existing: Array<{ kind: string; name: string; catalogId?: string | null }>,
+  entries: CatalogEntry[],
+): { adopt: CatalogEntry[]; add: CatalogEntry[] } {
+  const haveCatalog = new Set(existing.map((e) => e.catalogId).filter(Boolean));
+  const haveName = new Set(existing.map((e) => `${e.kind}:${e.name.toLowerCase()}`));
+  const adopt: CatalogEntry[] = [];
+  const add: CatalogEntry[] = [];
+  for (const e of entries) {
+    if (haveCatalog.has(e.catalogId)) continue;
+    if (haveName.has(`${e.kind}:${e.name.toLowerCase()}`)) adopt.push(e);
+    else add.push(e);
   }
-  return added;
+  return { adopt, add };
 }
