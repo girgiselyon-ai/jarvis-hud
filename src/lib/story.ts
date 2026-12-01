@@ -169,3 +169,19 @@ export function narrateStep(label: string, detail: string): string {
   if (/^Reply composed/.test(label)) return 'Reply ready.';
   return '';
 }
+
+/** The automatic opening story (LIVE: latest run, or the mock fallback when no run exists).
+ *  Only an automatic story is guarded against replaying on remount; a user-picked REPLAY or MOCK always plays. */
+export const isAutoStory = (scn: string): boolean => scn === 'live';
+
+/** Frame to show when a story mounts: an automatic story that already played once jumps to its completed
+ *  frame (finished state, no replay); anything user-initiated starts from the beginning. */
+export const initialFrameIndex = (scn: string, alreadyPlayed: boolean, frameCount: number): number =>
+  isAutoStory(scn) && alreadyPlayed ? Math.max(0, frameCount - 1) : 0;
+
+/** Voice narration is session-scoped: which activity steps were already spoken, so a finished run is
+ *  never read out again on remount or when returning to Home. */
+export const spokenSlice = (spokenCount: number, stepCount: number): [number, number] => {
+  const from = stepCount < spokenCount ? 0 : spokenCount;
+  return [from, stepCount];
+};

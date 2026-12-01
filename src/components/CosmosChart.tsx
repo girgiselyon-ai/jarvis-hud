@@ -6,7 +6,7 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { toggleCosmosExpand } from '../lib/fullscreen';
-import { SCENARIOS, STAGES, explainStage, mockFrames, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
+import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFrames, narrateStep, pickRun, replayFrames, spokenSlice, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
@@ -14,6 +14,11 @@ interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' |
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
 const COLORS: Record<Tone, string> = { live: '#46f0c8', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
+
+// Session-scoped story guards: a finished automatic story is shown in its completed state, never replayed,
+// and already-spoken narration is never spoken again on remount or when returning to Home.
+let narrSpoken = 0;
+let autoStoryPlayed = false;
 const STATE_LABEL: Record<string, string> = {
   mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
 };
@@ -75,14 +80,16 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const chatStory = (): Story | null => (act.query && (act.thinking || (act.lastRunAt && Date.now() - new Date(act.lastRunAt).getTime() < 300000)) ? storyFromActivity(act.query, act.steps, act.thinking) : null);
   const liveNow = (): Story | null => chatStory() ?? liveRef.current;
   const narrSeen = useRef(0);
+  const autoInit = useRef(false);
   useEffect(() => {
     if (act.steps.length < narrSeen.current) narrSeen.current = 0;
     const fresh = act.steps.slice(narrSeen.current);
     narrSeen.current = act.steps.length;
     const lines = fresh.map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line);
-    if (!lines.length) return;
-    setNarrLine(lines[lines.length - 1].line);
-    const speak = lines.filter((y) => !/^Reply composed/.test(y.x.label)).map((y) => y.line).join(' ');
+    if (lines.length) setNarrLine(lines[lines.length - 1].line);
+    const [from, to] = spokenSlice(narrSpoken, act.steps.length);
+    narrSpoken = to;
+    const speak = act.steps.slice(from, to).map((x) => ({ x, line: narrateStep(x.label, x.detail) })).filter((y) => y.line && !/^Reply composed/.test(y.x.label)).map((y) => y.line).join(' ');
     if (narrate && storyOn && bigRef.current && speak) say(speak);
   }, [act.steps]);
   const framesFor = (): Story[] => {
@@ -132,14 +139,22 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     if (!storyOn) return;
     if (scn === 'live' && liveNow()) { setStory(liveNow()); return; }
     const frames = framesFor();
+    if (isAutoStory(scn)) {
+      if (!autoInit.current) {
+        autoInit.current = true;
+        const start = initialFrameIndex(scn, autoStoryPlayed, frames.length);
+        if (start !== tick) { setTick(start); setStory(frames[start]); return; }
+      }
+      if (tick >= frames.length - 1) autoStoryPlayed = true;
+    }
     setStory(frames[Math.min(tick, frames.length - 1)]);
   }, [storyOn, scn, tick, liveVer, act.steps, act.thinking, act.lastRunAt]);
   useEffect(() => {
     if (!storyOn || paused || (scn === 'live' && liveNow())) return;
     const len = framesFor().length;
     const iv = ((window as any).__storyMs ?? 2200) / speed;
-    const isReplay = scn.startsWith('r:');
-    const t = setInterval(() => setTick((x) => (x + 1 >= len + (isReplay ? 0 : 3) ? (isReplay ? len - 1 : 0) : x + 1)), iv);
+    const holdAtEnd = scn.startsWith('r:') || isAutoStory(scn);
+    const t = setInterval(() => setTick((x) => (x + 1 >= len + (holdAtEnd ? 0 : 3) ? (holdAtEnd ? len - 1 : 0) : x + 1)), iv);
     return () => clearInterval(t);
   }, [storyOn, scn, liveVer, paused, speed]);
   useEffect(() => {
