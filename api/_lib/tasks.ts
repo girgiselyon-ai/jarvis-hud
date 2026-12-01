@@ -82,6 +82,17 @@ export async function control(db: any, id: string, action: 'pause' | 'resume' | 
 }
 
 /** Delete a task outright. Live tasks (queued/running/paused) refuse: stop them first. */
+export async function deleteFinishedTasks(db: any): Promise<Doc> {
+  const col = db.collection('tasks');
+  const finished: Doc[] = await col.find({ status: { $nin: ['queued', 'running', 'paused'] } }).limit(200).toArray();
+  for (const t of finished) {
+    await col.deleteOne({ _id: t._id });
+    await brainAudit(db, 'task_deleted', t.provider, `${String(t.goal ?? '').slice(0, 60)} (${String(t._id).slice(0, 8)})`);
+  }
+  await brainAudit(db, 'tasks_cleared', 'system', `${finished.length} finished task(s) removed`);
+  return { ok: true, deleted: finished.length };
+}
+
 export async function deleteTask(db: any, id: string): Promise<Doc> {
   const col = db.collection('tasks');
   const t: Doc | null = await col.findOne({ _id: id });

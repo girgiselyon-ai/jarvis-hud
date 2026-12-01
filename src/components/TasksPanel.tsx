@@ -61,6 +61,17 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
     await load();
   };
 
+  const [confirmClear, setConfirmClear] = useState(false);
+  const finished = tasks.filter((t) => !LIVE.includes(t.status) && t.status !== 'paused');
+  const clearFinished = async () => {
+    if (!confirmClear) { setConfirmClear(true); return; }
+    setConfirmClear(false);
+    const r = await post({ action: 'delete_finished', confirm: true });
+    if (r.ok === false) setErr(String(r.error ?? 'clear failed'));
+    setOpen(null);
+    await load();
+  };
+
   const load = useCallback(async () => {
     try {
       const r = await fetch('/api/tasks', { headers: authHeaders() });
@@ -115,7 +126,14 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
       <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">10 // BACKGROUND TASKS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">steps saved in Mongo . pause / stop / steer . all calls through the gateway</span>
+        <span className="flex items-center gap-2">
+          <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">steps saved in Mongo . pause / stop / steer . all calls through the gateway</span>
+          {finished.length > 0 && (
+            <button className={btn} title={confirmClear ? 'Press again to delete every finished task for good' : 'Delete all finished tasks in one click (asks once more, audited)'} onClick={() => void clearFinished()}>
+              {confirmClear ? `SURE? DELETE ${finished.length}` : `CLEAR FINISHED (${finished.length})`}
+            </button>
+          )}
+        </span>
       </div>
       <div className="flex gap-2 flex-wrap">
         <input className={`${field} flex-1`} placeholder="Goal for a new task" value={goal} maxLength={1000} onChange={(e) => setGoal(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && void create()} />
