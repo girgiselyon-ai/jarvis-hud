@@ -289,7 +289,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           const pendDrive = (Array.isArray(da) ? da : da?.actions ?? []).filter((x: any) => x.status === 'pending_approval').length;
           const pendDev = (dv?.commands ?? []).filter((x: any) => x.status === 'pending_approval' || x.status === 'pending').length;
           const mk = (id: string, name: string, tone: Tone, raw: any): Omit<Node, 'phase' | 'r' | 'speed'> => ({ id: 'sys:' + id, name, kind: 'system', tone, raw });
-          const wikiPend = (wk?.proposals ?? []).length, corePend = (cm?.proposals ?? []).length, ghPend = (gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length, draftSkills = skills.filter((x) => x.status === 'draft').length + reg.filter((x) => x.kind === 'agent' && x.status === 'draft').length;
+          const wikiPend = (wk?.proposals ?? []).length + (wk?.pages ?? []).filter((x: any) => x.status === 'draft').length, corePend = (cm?.proposals ?? []).length, ghPend = (gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length, draftSkills = skills.filter((x) => x.status === 'draft').length + reg.filter((x) => x.kind === 'agent' && x.status === 'draft').length;
           const mockServers = servers.filter((x: any) => x.mode !== 'live').length;
           const noKey = pl.filter((p: any) => p.state === 'no_credential' || p.state === 'credential_failed').length;
           const items = [
@@ -512,7 +512,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       const sp: Array<{ id: string; x: number; y: number }> = [{ id: 'core', x: core.x, y: core.y }];
       pos.forEach(({ n, x, y }, i) => {
         const s = P(x, y);
-        sp.push({ id: n.id, x: s.x, y: s.y });
+        sp.push({ id: n.id, x: s.x, y: s.y, ap: Number(n.raw?.approvals?.count ?? 0) } as { id: string; x: number; y: number });
         if (n.kind === 'stage') return;
         if (n.tone === 'off') return;
         g.strokeStyle = `${fillOf(n)}33`;

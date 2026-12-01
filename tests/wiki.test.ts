@@ -29,3 +29,23 @@ test('edit of an existing page is only a proposal; secrets refused; stale propos
   assert.equal(((await wikiDecide(db, p.id, true)) as any).ok, false);
   assert.equal(((await wikiPropose(db, { title: 'Key', body: 'token sk-abcdefghijklmnopqrstuvwxyz123456' })) as any).ok, false);
 });
+test('a JARVIS wiki draft shows in the inbox as an approval item (bell + cosmos dot)', async () => {
+  const { inbox } = await import('../api/_lib/inbox.ts');
+  const db = fakeDb();
+  const r: any = await wikiPropose(db, { title: 'Stoic Ethics', body: 'Virtue is the only good.' });
+  assert.equal(r.kind, 'draft');
+  const box: any = await inbox(db);
+  const item = box.items.find((i: any) => i.type === 'wiki');
+  assert.ok(item, 'draft wiki page must appear in the inbox');
+  assert.equal(item.id, r.slug);
+  assert.deepEqual(item.body, { action: 'wiki_approve_draft', slug: r.slug });
+});
+test('chat context learns about a fresh approval (decisionsNote)', async () => {
+  const { decisionsNote } = await import('../api/chat.ts');
+  const db = fakeDb();
+  const r: any = await wikiPropose(db, { title: 'Stoic Ethics', body: 'Virtue is the only good.' });
+  await wikiApproveDraft(db, r.slug);
+  const note = await decisionsNote(db);
+  assert.ok(note.includes('wiki draft approved'), note);
+  assert.ok(note.includes('stoic-ethics'), note);
+});

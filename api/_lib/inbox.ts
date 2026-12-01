@@ -22,12 +22,13 @@ const cut = (s: unknown, n = 120): string => String(s ?? '').replace(/\s+/g, ' '
 
 export async function inbox(db: any): Promise<{ total: number; counts: Record<string, number>; items: InboxItem[]; notices: Array<{ at: string; type: string; detail: string }> }> {
   const items: InboxItem[] = [];
-  const [dev, drive, gh, core, wiki, restore, spend, gw] = await Promise.all([
+  const [dev, drive, gh, core, wiki4, wiki5, restore, spend, gw] = await Promise.all([
     db.collection('dev_commands').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('drive_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('gh_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('core_proposals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('wiki_proposals').find({ status: 'pending' }).sort({ at: -1 }).limit(20).toArray(),
+    db.collection('wiki_pages').find({ status: 'draft' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('restore_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(5).toArray(),
     db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
@@ -70,6 +71,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       endpoint: '/api/companion', body: { action: 'core_decide', id: String(p._id), approve: true },
     });
   }
+  const [wiki, wikiDrafts] = [wiki4, wiki5];
   for (const p of wiki as Doc[]) {
     items.push({
       id: String(p._id), type: 'wiki', at: String(p.at ?? ''),
@@ -77,6 +79,15 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       detail: cut(p.body, 140),
       where: 'wiki',
       endpoint: '/api/companion', body: { action: 'wiki_decide', id: String(p._id), approve: true },
+    });
+  }
+  for (const p of wikiDrafts as Doc[]) {
+    items.push({
+      id: String(p._id), type: 'wiki', at: String(p.createdAt ?? ''),
+      title: `Wiki draft: ${cut(p.title, 60)}`,
+      detail: cut(p.body, 140),
+      where: 'wiki',
+      endpoint: '/api/companion', body: { action: 'wiki_approve_draft', slug: String(p._id) },
     });
   }
   for (const r of restore as Doc[]) {

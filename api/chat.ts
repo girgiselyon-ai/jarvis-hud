@@ -565,6 +565,22 @@ export async function connectionNote(db: any): Promise<string> {
   return note;
 }
 
+/** Elyon's latest approve/reject decisions, so the brain knows a proposal it was waiting on is now
+ *  decided and can continue instead of asking for an approval that already happened. */
+export async function decisionsNote(db: any): Promise<string> {
+  const TYPES = ['wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted', 'core_proposal_approved', 'core_proposal_rejected', 'drive_action_approved', 'drive_action_rejected', 'gw_action_approved', 'gw_action_rejected', 'gh_pr_approved', 'gh_pr_rejected', 'restore_applied', 'restore_rejected', 'agent_approved', 'agent_unapproved', 'registry_approved'];
+  try {
+    const rows: any[] = await db.collection('net_audit').find({}).sort({ at: -1 }).limit(200).toArray();
+    const cutoff = Date.now() - 2 * 3600 * 1000;
+    const recent = rows.filter((a) => TYPES.includes(String(a.type)) && new Date(a.at).getTime() >= cutoff).slice(0, 5);
+    if (!recent.length) return '';
+    const fmt = recent.map((a) => `${String(a.type).replace(/_/g, ' ')}: ${String(a.target ?? '')}${a.detail ? ` (${String(a.detail).slice(0, 60)})` : ''}`).join('; ');
+    return ` Recent owner decisions, already carried out (do not ask for these approvals again; if you were waiting on one, continue the task it was blocking): ${fmt}.`;
+  } catch {
+    return '';
+  }
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
@@ -634,7 +650,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     ev('brain_selected', { brain: plan.brain, kind: plan.kind, fallback: !!plan.fallback });
     if (dbRef) {
       coreBlock = await coreContext(dbRef);
-      connNote = await connectionNote(dbRef);
+      connNote = await connectionNote(dbRef) + await decisionsNote(dbRef);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
     }
   } catch {
