@@ -10,7 +10,7 @@ import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFr
 import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
-interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage' | 'run'; tone: Tone; r: number; speed: number; phase: number; raw: any }
+interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage' | 'run' | 'trace'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
 
 const COLORS: Record<Tone, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
@@ -32,6 +32,21 @@ const ago = (iso?: string | null) => {
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
 const LIVE = ['queued', 'running'];
+
+/** The newest trace becomes a chain of small nodes on an inner ring: each event the server really recorded for that prompt. */
+const TRACE_RING = 0.62;
+const TRACE_MAX = 12;
+const TRACE_STEP_TONE = (e: any): Tone => (e.ok === false || e.step === 'error' ? 'wait' : e.mock === true ? 'mock' : 'live');
+function buildTraceNodes(traces: any[]): Node[] {
+  const fresh = traces.filter((t) => t && Date.now() - new Date(t.updatedAt ?? 0).getTime() < 600000);
+  const t = fresh[0];
+  if (!t || !Array.isArray(t.events)) return [];
+  return t.events.slice(-TRACE_MAX).map((e: any, i: number) => ({
+    id: `trace:${i}`, name: String(e.step), kind: 'trace' as const, tone: TRACE_STEP_TONE(e),
+    r: TRACE_RING, speed: 0.00009, phase: (i / TRACE_MAX) * Math.PI * 2 + 2.1,
+    raw: { event: e, trace: t },
+  }));
+}
 
 const themeRgb = (): [number, number, number] => {
   const v = getComputedStyle(document.body).getPropertyValue('--primary-rgb') || '157,107,255';
@@ -79,6 +94,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   // A chat prompt starts its own live story from the real activity trace, for 5 minutes after the last one.
   const chatStory = (): Story | null => (act.query && (act.thinking || (act.lastRunAt && Date.now() - new Date(act.lastRunAt).getTime() < 300000)) ? storyFromActivity(act.query, act.steps, act.thinking) : null);
   const [focusRun, setFocusRun] = useState('');
+  // Server-side chat trace (metadata only) + brain audit tail: what the system really did per prompt.
+  const tracesRef = useRef<any[]>([]);
+  const [traces, setTraces] = useState<any[]>([]);
+  const auditsRef = useRef<Array<{ at: string; type: string; target: string; detail: string }>>([]);
   const focusedStory = (): Story | null => {
     if (!focusRun) return null;
     const r = (runsRef.current as any[]).find((x) => x.id === focusRun);
@@ -198,10 +217,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         if (bigRef.current) {
           const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
           const post = (action: string) => J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
-          const [ws, ds, da, dv, rn, mc, gh, cm, kn, wk, lm] = await Promise.all([
+          const [ws, ds, da, dv, rn, mc, gh, cm, kn, wk, lm, tr, au] = await Promise.all([
             J('/api/companion?webstatus=1'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'), J('/api/companion'),
             J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }), post('mcp_list'), post('gh_list'), post('core_list'), post('know_list'), post('wiki_list'), post('limits_get'),
+            post('trace_list'), J('/api/network?audit=1&types=brain_,mock_,ladder_,vision_,run_&limit=12'),
           ]);
+          tracesRef.current = tr?.traces ?? []; auditsRef.current = au?.entries ?? [];
+          setTraces(tracesRef.current);
           const servers: any[] = mc?.servers ?? [];
           const reg = listRegistry();
           const skills = reg.filter((x) => x.kind === 'skill'), plugins = reg.filter((x) => x.kind === 'plugin');
@@ -241,7 +263,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           tone: (x.status === 'running' ? 'live' : x.status === 'done' ? 'mock' : 'draft') as Tone,
           r: 1.12, speed: 0.00006, phase: (i / Math.max(1, Math.min(rnRuns.length, 11) + 4)) * Math.PI * 2 + 1.1,
         })) : [];
-        nodes.current = [...provs, ...ags, ...tks, ...rns, ...sys, ...actNodes.current, ...stageNodes.current];
+        nodes.current = [...provs, ...ags, ...tks, ...rns, ...sys, ...buildTraceNodes(tracesRef.current), ...actNodes.current, ...stageNodes.current];
         setList(nodes.current);
         setTasks(t.tasks ?? []);
         setStatus(`${provs.length} providers . ${ags.length} agents`);
@@ -253,6 +275,24 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     const timer = setInterval(() => void load(), 10000);
     return () => clearInterval(timer);
   }, []);
+
+  // While a prompt is in flight, refresh the server trace every 3s so the chain grows live.
+  useEffect(() => {
+    if (!act.thinking || !bigRef.current) return;
+    const tickTrace = async () => {
+      try {
+        const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'trace_list' }) });
+        const j = await r.json();
+        tracesRef.current = j?.traces ?? [];
+        setTraces(tracesRef.current);
+        nodes.current = [...nodes.current.filter((n) => n.kind !== 'trace'), ...buildTraceNodes(tracesRef.current)];
+        setList(nodes.current);
+      } catch { /* trace poll is best-effort */ }
+    };
+    void tickTrace();
+    const t = setInterval(() => void tickTrace(), 3000);
+    return () => clearInterval(t);
+  }, [act.thinking]);
 
   useEffect(() => {
     const c = cv.current;
@@ -406,6 +446,18 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.setLineDash([]); g.globalAlpha = 1;
         }
       }
+      // The server trace chain: each recorded event links to the next, and intake links to the brain node.
+      const trN = sp.filter((q) => q.id.startsWith('trace:'));
+      if (trN.length) {
+        const brainN = atN('sys:brain');
+        const link = (a: { x: number; y: number }, b: { x: number; y: number }, col: string, alpha: number) => {
+          g.strokeStyle = col; g.globalAlpha = alpha; g.setLineDash([3, 3]); g.lineDashOffset = -((now / 80) % 6);
+          g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+          g.setLineDash([]); g.globalAlpha = 1;
+        };
+        for (let i = 1; i < trN.length; i++) link(trN[i - 1], trN[i], '#e7e2ff', 0.4);
+        if (brainN && trN[0]) link(trN[0], brainN, '#b79aff', 0.5);
+      }
       screen.current = sp;
       const arc = arcRef.current;
       if (arc) {
@@ -431,6 +483,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         else if (n.kind === 'task') g.rect(s.x - 5 * k, s.y - 4 * k, 10 * k, 8 * k);
         else if (n.kind === 'activity') g.arc(s.x, s.y, 3 * k, 0, Math.PI * 2);
         else if (n.kind === 'system') g.roundRect(s.x - 6 * k, s.y - 6 * k, 12 * k, 12 * k, 3 * k);
+        else if (n.kind === 'trace') g.arc(s.x, s.y, 3.5 * k, 0, Math.PI * 2);
         else { g.moveTo(s.x, s.y - 6 * k); g.lineTo(s.x + 6 * k, s.y); g.lineTo(s.x, s.y + 6 * k); g.lineTo(s.x - 6 * k, s.y); g.closePath(); }
         g.fill();
         g.shadowBlur = 0;
@@ -439,7 +492,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.beginPath(); g.arc(s.x, s.y, (lit ? 12 + 2 * Math.sin(now / 200) : 9) * k, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
-        g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
+        if (n.kind !== 'trace' || isSel) g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
       });
       if (sty && sty.stages[sty.active]) {
         const sa = pos.findIndex((p) => p.n.id === 'stage:' + sty.active);
@@ -528,6 +581,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     title = `STORY . ${sg?.label ?? ''}`; tone = sg?.status === 'waiting' ? 'wait' : sg?.status === 'done' ? 'live' : sg?.status === 'active' ? 'mock' : 'off';
     rows.push(['status', `${String(sg?.status ?? '').toUpperCase()}${story?.source === 'mock' ? ' . MOCK' : story?.replay ? ' . REPLAY' : ' . LIVE'}`], ['what', sg?.detail ?? ''], ['step', story ? `${story.step}/${story.maxSteps}` : ''], ['run', story ? `${story.scenario}: ${story.goal.slice(0, 80)}` : '']);
     if (sg?.status === 'waiting') rows.push(['gate', story?.source === 'live' ? 'open AGENTS > PULL REQUESTS and APPROVE the hash. Nothing moves until you do.' : 'MOCK: a real run would stop here until you APPROVE.']);
+  } else if (node?.kind === 'trace') {
+    const x = node.raw;
+    const evs = (x.trace?.events ?? []) as Array<Record<string, unknown>>;
+    title = 'SERVER TRACE . REAL RECORD'; tone = node.tone;
+    rows.push(['turn', String(x.trace?.id ?? '').slice(0, 24)], ['state', x.trace?.done ? `DONE . ${evs.length} events` : `IN FLIGHT . ${evs.length} events so far`], ['this event', `${String(x.event?.step ?? '')}${x.event?.ms !== undefined ? ` . ${x.event.ms}ms` : ''}`]);
+    rows.push(['events', evs.map((e) => String(e.step)).join(' > ').slice(0, 180)]);
+    rows.push(['rule', 'metadata only: step names, provider/model, status, sizes, timings. No prompt text, no reply text.']);
+    const brainAudits = auditsRef.current.slice(0, 5);
+    if (brainAudits.length) rows.push(['recent brain audits', brainAudits.map((a) => `${a.type} (${a.target})`).join(' . ').slice(0, 170)]);
   } else if (node?.kind === 'activity') {
     const x = node.raw;
     title = 'ACTIVITY'; tone = node.tone;
@@ -541,6 +603,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
+      {bigRef.current && traces.length > 0 && (
+        <span className="text-[var(--text-dim)]" title="Real server-side record of the latest prompt (metadata only)">
+          TRACE: {traces[0].done ? 'DONE' : 'LIVE'} . {(traces[0].events ?? []).length} events
+        </span>
+      )}
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {full && <span className="flex items-center gap-1">
         <button type="button" title="zoom out (or mouse wheel)" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={() => zoomBy(1 / 1.25)}>ZOOM -</button>

@@ -201,11 +201,11 @@ async function fetchTitle(contents: unknown[]): Promise<string> {
 }
 
 /** Streams the reply: text deltas go to onDelta as they arrive; tool calls come at the end. */
-async function postChat(contents: unknown[], onDelta?: (soFar: string) => void): Promise<ChatReply> {
+async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, turnId = '', round = 0): Promise<ChatReply> {
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, images: takeImages(), project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents) }),
+    body: JSON.stringify({ contents, images: round === 0 ? takeImages() : [], project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents), turnId, round }),
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
@@ -330,6 +330,8 @@ async function runTextCommand(raw: string): Promise<void> {
   }
   try {
     beginRun(raw);
+    // One id per user turn: the server-side trace and the tool reports below share it (metadata only).
+    const turnId = `t-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
     const past = recentTurns();
     addStep('Request received', raw.slice(0, 60), 'done');
     { const ap = getActiveProject(); addStep('Memory recalled', ap ? `${ap.facts.length} facts in ${ap.name}` : 'no active project', 'done'); }
@@ -362,7 +364,7 @@ async function runTextCommand(raw: string): Promise<void> {
         void auditLocal(`unreachable: ${why}`);
       }
     }
-    const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live);
+    const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live, turnId, 0);
     let text = first.text;
     let route = first.route;
     if (route) {
@@ -379,7 +381,10 @@ async function runTextCommand(raw: string): Promise<void> {
         functionCall: { name: call.name, args: call.args, id: call.id },
       }));
       const responseParts = await Promise.all(calls.map(async (call) => {
+        const tStart = Date.now();
         const result = await executeToolCall(call.name, call.args);
+        // Report the tool selection into the same server-side trace (metadata only).
+        void fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'trace_tool', turnId, name: call.name, status: result.status, ms: Date.now() - tStart, round }) }).catch(() => {});
         addStep(`Tool: ${call.name}`, result.outcome ? `${result.status} / ${result.outcome}` : result.status, result.status === 'executed' && result.outcome !== 'unverified' ? 'done' : 'warn');
         logTerminal(
           `TOOL EXEC // ${call.name} ${JSON.stringify(call.args)} -> ${result.status.toUpperCase()}`,
@@ -388,7 +393,7 @@ async function runTextCommand(raw: string): Promise<void> {
         return { functionResponse: { name: call.name, id: call.id, response: result } };
       }));
       convo2.push({ role: 'model', parts: modelParts }, { role: 'user', parts: responseParts });
-      const next = await postChat(convo2 as any, live);
+      const next = await postChat(convo2 as any, live, turnId, round + 1);
       text = next.text || text;
       route = next.route ?? route;
       calls = next.functionCalls;

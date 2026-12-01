@@ -3,6 +3,7 @@ import { coreContext } from './_lib/core.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, brainChain, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
+import { sanitizeTurnId, traceEvent, tracePush, type TraceEvent } from './_lib/trace.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
  * /api/chat serverless function, so it must not pull the browser SDK in.
@@ -582,6 +583,14 @@ export default async function handler(req: any, res: any): Promise<void> {
     return;
   }
 
+  // Chat trace (metadata only): one record per user turn, read by the Cosmos. Never breaks the chat.
+  const turnId = sanitizeTurnId(req.body?.turnId);
+  const t0 = Date.now();
+  const events: TraceEvent[] = [];
+  const ev = (step: string, meta: Record<string, unknown> = {}): void => { events.push(traceEvent(step, meta)); };
+  const flush = async (done = false): Promise<void> => { if (dbRef2 && events.length) { const batch = events.splice(0); await tracePush(dbRef2, turnId, batch, done); } };
+  let dbRef2: any = null;
+
   if (req.body?.mode === 'title') {
     try {
       const sample = contents
@@ -616,15 +625,21 @@ export default async function handler(req: any, res: any): Promise<void> {
   let coreBlock = '';
   let connNote = '';
   const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote;
+  ev('intake', { chars: String(req.body?.query ?? '').length || JSON.stringify(contents).length, images: Array.isArray(req.body?.images) ? cleanImages(req.body.images).length : 0, stream: req.body?.stream === true, round: Number(req.body?.round) || 0 });
   try {
     dbRef = await getDb();
+    dbRef2 = dbRef;
+    await flush();
     plan = await planBrain(dbRef);
+    ev('brain_selected', { brain: plan.brain, kind: plan.kind, fallback: !!plan.fallback });
     if (dbRef) {
       coreBlock = await coreContext(dbRef);
       connNote = await connectionNote(dbRef);
+      ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
     }
   } catch {
     plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
+    ev('brain_selected', { brain: 'groq', kind: 'groq', fallback: true });
   }
   if (plan.kind === 'mock') {
     const q = String(req.body?.query ?? '').slice(0, 120);
@@ -640,6 +655,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     } else {
       res.status(200).json({ text, functionCalls: [], route: mockRoute });
     }
+    ev('reply_sent', { chars: text.length, ms: Date.now() - t0, mock: true });
+    await flush(true);
     await brainAudit(dbRef, 'mock_reply', plan.brain, 'simulated, no spend');
     return;
   }
@@ -697,6 +714,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const vm = process.env.GEMINI_API_KEY ? `gemini/${process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest'}` : `groq/${process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct'}`;
       await brainAudit(dbRef, 'vision_images_sent', vm, `${images.length} image(s), shown to the vision brain only after the user ticked SHOW`);
       const vr = await callVision().catch(() => null);
+      ev('vision_branch', { images: images.length, model: vm, ok: !!(vr && vr.ok) });
       if (vr && vr.ok) {
         response = vr;
         route.model = vm;
@@ -737,11 +755,13 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     for (const c of response ? [] : cands) {
       let r: Response | null = null;
+      const c0 = Date.now();
       try {
         r = await c.call();
       } catch {
         r = null;
       }
+      ev('candidate_attempt', { provider: c.brain, model: c.model, ok: !!(r && r.ok), status: r ? r.status : 0, ms: Date.now() - c0 });
       if (r && r.ok) {
         response = r;
         route.provider = c.brain;
@@ -771,6 +791,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
+      let streamChars = 0;
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-transform');
@@ -797,6 +818,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           const delta = j?.choices?.[0]?.delta ?? {};
           if (typeof delta.content === 'string' && delta.content) {
             text += delta.content;
+            streamChars += delta.content.length;
             res.write(`data: ${JSON.stringify({ d: delta.content })}\n\n`);
           }
           for (const tc of Array.isArray(delta.tool_calls) ? delta.tool_calls : []) {
@@ -817,12 +839,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         return { id: c.id, name: c.name, args };
       });
-      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls, route })}\n\n`);
+      ev('reply_sent', { chars: streamChars, ms: Date.now() - t0, mock: false });
+      await flush(true);
+      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls, route, traceId: turnId || undefined })}\n\n`);
       res.end();
       return;
     }
     const data: any = await response.json();
     if (!response.ok) {
+      ev('error', { where: `provider ${response.status}`, ms: Date.now() - t0 });
+      await flush(true);
       res.status(response.status).json({ error: data?.error?.message ?? 'generate failed' });
       return;
     }
@@ -840,8 +866,12 @@ export default async function handler(req: any, res: any): Promise<void> {
       },
     );
 
-    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls, route });
+    ev('reply_sent', { chars: String(message.content ?? '').trim().length, ms: Date.now() - t0, mock: false });
+    await flush(true);
+    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls, route, traceId: turnId || undefined });
   } catch (error) {
+    ev('error', { where: 'handler', ms: Date.now() - t0 });
+    await flush(true);
     res.status(500).json({ error: error instanceof Error ? error.message : 'generate failed' });
   }
 }

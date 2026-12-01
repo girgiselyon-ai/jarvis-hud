@@ -20,6 +20,7 @@ import { backupToDrive } from './_lib/backup.js';
 import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
+import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
 import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
@@ -168,6 +169,14 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+      if (a === 'trace_tool') {
+        // Client reports a tool the model picked (metadata only: name, status, ms) into the same turn trace.
+        const tid = sanitizeTurnId(b.turnId);
+        if (tid) await tracePush(db, tid, [traceEvent('tool', { name: String(b.name ?? '').slice(0, 40), status: String(b.status ?? '').slice(0, 20), ms: Number(b.ms) || 0, round: Number(b.round) || 0 })]);
+        res.status(200).json({ ok: true });
+        return;
+      }
+      if (a === 'trace_list') { res.status(200).json({ traces: await traceList(db, 10) }); return; }
       if (a.startsWith('run_')) {
         if (a === 'run_start') { const r = await runStart(db, b.goal, b.agentId, b.mode, b.project); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'run_step') { res.status(200).json(await runStep(db, String(b.id ?? ''))); return; }
