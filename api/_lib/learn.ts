@@ -106,7 +106,7 @@ export async function learnFromTurn(db: any, user: string, ask: (system: string,
   if (pending >= MAX_PENDING) return { ok: true, skipped: 'proposals waiting' };
   await bump(db);
   let raw = '';
-  try { raw = await ask(LEARN_PROMPT, user); } catch { return { ok: true, skipped: 'model unavailable' }; }
+  try { raw = await ask(LEARN_PROMPT, user); } catch { raw = ''; }
   let cands = parseCandidates(raw);
   if (!cands.length) cands = heuristicCandidates(user);
   const made = await queueLearned(db, user, cands);
