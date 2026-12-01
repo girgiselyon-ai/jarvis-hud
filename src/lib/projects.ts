@@ -955,7 +955,7 @@ export function deleteConversation(id: string): void {
 }
 
 export function appendMessage(role: ConvoMessage['role'], text: string, route?: string): void {
-  const clean = text.trim().slice(0, 2000);
+  const clean = text.trim().slice(0, text.includes('<<<PAGE TEXT') ? 7500 : 2000);
   if (!clean) return;
   let convo = activeConversation();
   if (!convo) convo = newConversation();
@@ -979,10 +979,22 @@ export function appendMessage(role: ConvoMessage['role'], text: string, route?: 
 export function recentTurns(limit = 12): Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> {
   const convo = activeConversation();
   if (!convo) return [];
-  return convo.messages.slice(-limit).map((m) => ({
+  const tail = convo.messages.slice(-limit);
+  // A page JARVIS already read must stay available to follow-up questions, even after more than `limit` messages.
+  const page = [...convo.messages].reverse().find((m) => m.role === 'user' && m.text.includes('<<<PAGE TEXT'));
+  const withPage = page && !tail.includes(page) ? [page, ...tail] : tail;
+  return withPage.map((m) => ({
     role: m.role === 'user' ? ('user' as const) : ('model' as const),
     parts: [{ text: m.text }],
   }));
+}
+
+/** True when this page was already read in the active conversation (same address, ignoring a trailing slash). */
+export function pageAlreadyRead(url: string): boolean {
+  const norm = (u: string) => u.trim().replace(/\/+$/, '').toLowerCase();
+  const want = norm(url);
+  const re = new RegExp(`reading ${want.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/?[. ,]`);
+  return (activeConversation()?.messages ?? []).some((m) => m.role === 'user' && m.text.includes('<<<PAGE TEXT') && re.test(m.text.toLowerCase()));
 }
 
 /** Sets a conversation title (model-generated or user-renamed). */

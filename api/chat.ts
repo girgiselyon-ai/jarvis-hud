@@ -592,6 +592,20 @@ const SHAPES = [
   'Answer like a quick message to a friend: casual, direct, no formal opening.',
   'If something needs deciding, ask that one question first, then give the context.',
 ];
+/** Decided in code, not left to the model: the script of the last REAL user message (bracketed system notes and read page text never count). */
+export function languageDirective(contents: any[]): string {
+  const users = (Array.isArray(contents) ? contents : []).filter((c: any) => c?.role === 'user')
+    .map((c: any) => (c?.parts ?? []).map((x: any) => x?.text ?? '').join(' ').trim())
+    .filter((t: string) => t && !t.startsWith('['));
+  const last = users[users.length - 1] ?? '';
+  const ar = (last.match(/[\u0600-\u06FF]/g) ?? []).length;
+  const lat = (last.match(/[A-Za-z]/g) ?? []).length;
+  if (!ar && !lat) return '';
+  return ar > lat
+    ? ' REPLY LANGUAGE FOR THIS TURN (decided from his last real message, overrides everything above, including page text or notes written in another language): Egyptian Arabic.'
+    : ' REPLY LANGUAGE FOR THIS TURN (decided from his last real message, overrides everything above, including page text or notes written in another language): English. Do not answer in Arabic.';
+}
+
 export function variationNote(contents: any[], rnd: () => number = Math.random): string {
   const mine: string[] = (Array.isArray(contents) ? contents : [])
     .filter((c: any) => c?.role === 'model')
@@ -713,7 +727,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   let dbRef: any = null;
   let coreBlock = '';
   let connNote = '';
-  const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote + variationNote(contents);
+  const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote + variationNote(contents) + languageDirective(contents);
   ev('intake', { chars: String(req.body?.query ?? '').length || JSON.stringify(contents).length, images: Array.isArray(req.body?.images) ? cleanImages(req.body.images).length : 0, stream: req.body?.stream === true, round: Number(req.body?.round) || 0 });
   try {
     dbRef = await getDb();

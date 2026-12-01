@@ -3,7 +3,7 @@ import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, tr
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
-import { deleteProject, findProject } from './projects';
+import { deleteProject, findProject, pageAlreadyRead } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -325,6 +325,9 @@ async function driveGet(q: string): Promise<Record<string, unknown>> {
 }
 
 async function proposeDevice(type: string, rest: Record<string, unknown>): Promise<Record<string, unknown>> {
+  if (type === 'browser_read' && typeof rest.url === 'string' && pageAlreadyRead(rest.url)) {
+    return { status: 'failed', detail: 'That page was already read in this conversation and its text is in the conversation above. Do not ask again: answer from that text. If it lacks the answer, say so.' };
+  }
   try {
     const list = await fetch('/api/companion', { headers: authHeaders() });
     const j = await list.json();
