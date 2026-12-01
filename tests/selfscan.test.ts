@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyRoutes, scanBundle, cookieFlags, parseAudit } from '../scripts/selfscan-lib.mjs';
+import { KNOWN_NON_SECRET_ENV, classifyRoutes, scanBundle, cookieFlags, parseAudit } from '../scripts/selfscan-lib.mjs';
 import { runSelfScan, allowedHosts } from '../api/_lib/selfscan.ts';
 import { fakeDb } from './fakedb.ts';
 import handler from '../api/companion.ts';
@@ -117,4 +117,8 @@ test('vercel.json sets the security headers the scan asks for', async () => {
   for (const k of ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options', 'referrer-policy', 'permissions-policy']) assert.ok(h[k], k);
   assert.match(h['content-security-policy'], /frame-ancestors 'none'/);
   assert.doesNotMatch(h['content-security-policy'], /script-src[^;]*unsafe-(inline|eval)/);
+});
+
+test('only exact known build labels are excluded from the env-value search', () => {
+  assert.deepEqual(KNOWN_NON_SECRET_ENV, ['TURBO_CI_VENDOR_ENV_KEY']);
 });

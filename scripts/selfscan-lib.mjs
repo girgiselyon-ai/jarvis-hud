@@ -27,6 +27,9 @@ const SECRET_PATTERNS = [
 ];
 
 /** Looks for secrets in the files a browser would download. Never returns the matched text, only what kind and where. */
+/** Build-system markers whose names look secret-like but whose values are public labels (for example the CI vendor name). Exact names only. */
+export const KNOWN_NON_SECRET_ENV = ['TURBO_CI_VENDOR_ENV_KEY'];
+
 export function scanBundle(files, envValues = []) {
   const hits = [];
   for (const { name, text } of files) {
@@ -85,7 +88,9 @@ export function buildStatic(root = process.cwd(), { runAudit = true } = {}) {
     const routes = classifyRoutes(readDir('api', '.ts'));
     let sessionText = ''; try { sessionText = fs.readFileSync('api/_lib/session.ts', 'utf8'); } catch { /* none */ }
     const dist = readDir('dist/assets', '.js').concat(readDir('dist', '.html'));
-    const envValues = Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET|PASSWORD|URI|PASSCODE/i.test(k)).map(([k, v]) => ({ name: k, value: String(v ?? '') })).filter((e) => e.value.length >= 12);
+    const secretish = Object.entries(process.env).filter(([k]) => /KEY|TOKEN|SECRET|PASSWORD|URI|PASSCODE/i.test(k)).map(([k, v]) => ({ name: k, value: String(v ?? '') })).filter((e) => e.value.length >= 12);
+    const excluded = secretish.filter((e) => KNOWN_NON_SECRET_ENV.includes(e.name)).map((e) => e.name);
+    const envValues = secretish.filter((e) => !KNOWN_NON_SECRET_ENV.includes(e.name));
     let audit = { ran: false, reason: 'not run' };
     if (runAudit) {
       const r = spawnSync('npm', ['audit', '--omit=dev', '--json'], { encoding: 'utf8', timeout: 90_000 });
@@ -99,7 +104,7 @@ export function buildStatic(root = process.cwd(), { runAudit = true } = {}) {
       onVercel: !!process.env.VERCEL,
       routes,
       cookie: cookieFlags(sessionText),
-      bundle: { filesScanned: dist.length, hits: scanBundle(dist, envValues), envValuesChecked: envValues.length },
+      bundle: { filesScanned: dist.length, hits: scanBundle(dist, envValues), envValuesChecked: envValues.length, excluded },
       source: sourcePatterns([...walk('src'), ...walk('api')]),
       audit,
       configuredHeaders: Array.isArray(vercel.headers) ? vercel.headers.length : 0,
