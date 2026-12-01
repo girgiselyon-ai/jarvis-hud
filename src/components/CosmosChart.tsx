@@ -119,6 +119,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const liveAgentsRef = useRef<Set<string>>(new Set());
   const liveRunsRef = useRef<Set<string>>(new Set());
   const reloadRef = useRef<() => void>(() => {});
+  // A story finishing in front of the user: the stage ring closes and flashes green (done) or red (failed/stopped). Only a live transition flashes, never a story that was already finished.
+  const endFlash = useRef<{ key: string; done: boolean; halted: boolean; kind: 'ok' | 'bad' | null; at: number }>({ key: '', done: false, halted: false, kind: null, at: 0 });
   // D: a fresh notice pulses its node for 60s. E: the scrubber picks which trace the ring shows.
   const noticePulseRef = useRef<Map<string, number>>(new Map());
   const [selTrace, setSelTrace] = useState<string | null>(null);
@@ -530,6 +532,28 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.strokeStyle = done ? `${COLORS.live}aa` : 'rgba(150,150,180,0.35)'; g.lineWidth = done ? 2 : 1; g.setLineDash(done ? [] : [3, 5]);
           g.beginPath(); g.moveTo(sp2[i].x, sp2[i].y); g.lineTo(sp2[i + 1].x, sp2[i + 1].y); g.stroke();
           if (done && sty.stages[i + 1].status === 'active' && !waitNow) { const q = (now / 700) % 1; g.fillStyle = COLORS.mock; g.beginPath(); g.arc(sp2[i].x + (sp2[i + 1].x - sp2[i].x) * q, sp2[i].y + (sp2[i + 1].y - sp2[i].y) * q, 3, 0, Math.PI * 2); g.fill(); }
+        }
+        {
+          const k = `${sty.source}|${sty.scenario}|${sty.goal}`, ef = endFlash.current;
+          if (ef.key === k && !sty.replay) {
+            if (sty.done && !ef.done) { ef.kind = 'ok'; ef.at = now; }
+            else if (sty.halted && !ef.halted) { ef.kind = 'bad'; ef.at = now; }
+          }
+          ef.key = k; ef.done = !!sty.done; ef.halted = !!sty.halted;
+          const closed = sty.done && sp2.length > 2;
+          const age = now - ef.at, flashing = ef.kind && age < 1600;
+          const col = ef.kind === 'bad' ? '#ff4d4d' : COLORS.live;
+          if (closed || (sty.halted && sp2.length > 2)) {
+            // the circle closes: last stage joins the first
+            g.strokeStyle = sty.halted ? '#ff4d4daa' : `${COLORS.live}aa`; g.lineWidth = 2; g.setLineDash([]);
+            g.beginPath(); g.moveTo(sp2[sp2.length - 1].x, sp2[sp2.length - 1].y); g.lineTo(sp2[0].x, sp2[0].y); g.stroke();
+          }
+          if (flashing) {
+            const pulse = 0.5 + 0.5 * Math.sin(age / 90);
+            g.save(); g.shadowColor = col; g.shadowBlur = 18 + 14 * pulse; g.strokeStyle = col; g.globalAlpha = (1 - age / 1600) * (0.6 + 0.4 * pulse); g.lineWidth = 4;
+            g.beginPath(); sp2.forEach((q, i) => (i ? g.lineTo(q.x, q.y) : g.moveTo(q.x, q.y))); g.closePath(); g.stroke();
+            g.restore();
+          }
         }
         g.setLineDash([]); g.lineWidth = 1;
         const at = (id: string) => sp.find((q) => q.id === id);
