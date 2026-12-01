@@ -581,6 +581,30 @@ export function withImages(messages: GroqMessage[], images: Array<{ mime: string
   return out;
 }
 
+/** Concrete anti-repetition: name the openings and endings JARVIS already used lately and ban them, and pick one random shape for this reply.
+ *  A general "be varied" rule is ignored by small models; a specific ban list and a random shape are not. */
+const SHAPES = [
+  'Open with the answer itself in the first three words.',
+  'Reply in one short sentence if the question allows it.',
+  'Start from the most specific detail in the question, not from a greeting.',
+  'Use two short sentences, no list, no sign-off.',
+  'Lead with what you did or found, then one plain line of detail.',
+  'Answer like a quick message to a friend: casual, direct, no formal opening.',
+  'If something needs deciding, ask that one question first, then give the context.',
+];
+export function variationNote(contents: any[], rnd: () => number = Math.random): string {
+  const mine: string[] = (Array.isArray(contents) ? contents : [])
+    .filter((c: any) => c?.role === 'model')
+    .map((c: any) => (c?.parts ?? []).map((x: any) => x?.text ?? '').join(' ').replace(/\s+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(-4);
+  const words = (t: string, n: number, end = false): string => { const w = t.split(' '); return (end ? w.slice(-n) : w.slice(0, n)).join(' '); };
+  const starts = [...new Set(mine.map((t) => words(t, 4)))];
+  const ends = [...new Set(mine.map((t) => words(t, 4, true)))];
+  const shape = SHAPES[Math.floor(rnd() * SHAPES.length)];
+  return ` STYLE FOR THIS REPLY ONLY: ${shape}${starts.length ? ` Do NOT begin with any of these openings you already used: ${starts.map((x) => `"${x}"`).join(', ')}.` : ''}${ends.length ? ` Do NOT end with any of these endings you already used: ${ends.map((x) => `"${x}"`).join(', ')}.` : ''} Never repeat a sentence you wrote earlier in this conversation.`;
+}
+
 /** Adds the active project and its memory to the standing instruction. */
 function systemPrompt(project: any): string {
   if (!project || typeof project.name !== 'string' || project.name.length === 0) {
@@ -689,7 +713,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   let dbRef: any = null;
   let coreBlock = '';
   let connNote = '';
-  const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote;
+  const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote + variationNote(contents);
   ev('intake', { chars: String(req.body?.query ?? '').length || JSON.stringify(contents).length, images: Array.isArray(req.body?.images) ? cleanImages(req.body.images).length : 0, stream: req.body?.stream === true, round: Number(req.body?.round) || 0 });
   try {
     dbRef = await getDb();
