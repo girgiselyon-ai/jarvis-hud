@@ -44,5 +44,10 @@
         }
       ]
     }
-  ]
+  ],
+  "functions": {
+    "api/companion.ts": {
+      "includeFiles": "node_modules/pptxgenjs/dist/pptxgen.cjs.js"
+    }
+  }
 }

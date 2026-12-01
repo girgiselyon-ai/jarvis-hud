@@ -16,3 +16,12 @@ test('pptx with an image writes a zip', async () => {
   const out = (await p.write({ outputType: 'nodebuffer' } as any)) as Buffer;
   assert.equal(out.slice(0, 2).toString(), 'PK');
 });
+
+test('pptxgenjs is loaded lazily (a static import crashed the whole function on Vercel) and a deck still builds', async () => {
+  const fs = await import('node:fs');
+  const src = fs.readFileSync('api/_lib/office-export.ts', 'utf8');
+  assert.doesNotMatch(src, /^import\s+(?!type)[^;]*from 'pptxgenjs'/m);
+  const { buildPptx } = await import('../api/_lib/office-export.ts');
+  const r: any = await buildPptx('t', { title: 'T', slides: [{ title: 'a', bullets: ['b'] }] } as any);
+  assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+});

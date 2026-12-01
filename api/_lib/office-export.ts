@@ -3,7 +3,8 @@
 // These are exported files, not live Google Docs/Sheets/Slides. Latin and Arabic text are stored as-is (Office apps shape text themselves).
 import { Document, Packer, Paragraph, HeadingLevel, TextRun } from 'docx';
 import ExcelJS from 'exceljs';
-import PptxGenJS from 'pptxgenjs';
+import type PptxGenJSType from 'pptxgenjs';
+import { createRequire } from 'node:module';
 import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
 import { safeName } from './exporters.js';
@@ -79,10 +80,18 @@ export async function buildXlsx(name: string, d: XlsxInput): Promise<OfficeOk | 
   return finish('xlsx', fname, (await wb.xlsx.writeBuffer()) as Buffer);
 }
 
+/** pptxgenjs ships an ES build that Vercel's Node cannot load ("Cannot use import statement outside a module"), which took the whole
+ *  function down at load. Load it lazily through require so Node picks its CommonJS build, and only when a deck is requested. */
+function loadPptx(): typeof PptxGenJSType {
+  const req = createRequire(process.cwd().replace(/\/?$/, '/') + 'package.json');
+  const m = req('pptxgenjs');
+  return (m && m.default ? m.default : m) as typeof PptxGenJSType;
+}
+
 export async function buildPptx(name: string, d: PptxInput): Promise<OfficeOk | OfficeErr> {
   const fname = nameFor(name, 'pptx'); if (!fname) return err('File name is not allowed.');
   if (!d || !d.title || !Array.isArray(d.slides) || !d.slides.length || d.slides.length > 60) return err('A deck needs a title and 1 to 60 slides.');
-  const p = new PptxGenJS(); p.title = tidy(d.title).slice(0, 120); p.author = 'JARVIS'; p.layout = 'LAYOUT_16x9';
+  const PptxGenJS = loadPptx(); const p = new PptxGenJS(); p.title = tidy(d.title).slice(0, 120); p.author = 'JARVIS'; p.layout = 'LAYOUT_16x9';
   const cover = p.addSlide(); cover.background = { color: '0B1B24' };
   cover.addText(tidy(d.title), { x: 0.7, y: 2.2, w: 8.6, h: 1.2, fontSize: 36, bold: true, color: '7FE7FF', fontFace: 'Arial' });
   for (const s of d.slides) {
