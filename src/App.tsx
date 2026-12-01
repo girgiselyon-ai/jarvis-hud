@@ -133,16 +133,13 @@ function Shell() {
           ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-stretch">
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-                <SonarPanel />
-                <HomeActivity />
-                <HomeTasks />
+                <CosmosBoxes label="Left boxes" boxes={[{ id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </section>
               <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
                 <CosmosChart big />
               </section>
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
-                <HomeChat />
-                <ProvidersCard />
+                <CosmosBoxes label="Right boxes" boxes={[{ id: 'chat', title: 'CHAT', node: <HomeChat /> }, { id: 'providers', title: 'PROVIDERS', node: <ProvidersCard /> }]} />
               </section>
             </div>
           )

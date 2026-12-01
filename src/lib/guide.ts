@@ -114,7 +114,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'cosmosboxes', title: 'Cosmos side boxes: fold and hide', tags: 'cosmos boxes sidebar fold collapse hide show radar activity tasks chat layout',
     lines: [
-      'The left and right boxes (RADAR, ACTIVITY, TASKS, CHAT) sit inside the Cosmos. Tap a box title to fold it up; the boxes below rise into the space. Tap again to open it.',
+      'The side boxes (RADAR, ACTIVITY, TASKS, CHAT, PROVIDERS) work the same in FULL SCREEN and CENTERED view. Tap a box title to fold it up; the boxes below rise into the space. Tap again to open it.',
       'The small chips above each column (- RADAR, + TASKS ...) hide or bring back a box. Your choices are saved in this browser.',
     ],
   },
