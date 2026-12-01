@@ -201,3 +201,23 @@ test('status reports live connection and scopes without exposing secrets', async
   assert.ok(!JSON.stringify(s).includes('rt-1'));
   assert.equal(gwConfigured(), true);
 });
+
+test('a Google error is reported with its status and reason, never shown as an empty inbox', async () => {
+  const db = await connectedDb();
+  const q = await queueGwAction(db, 'gmail_list', { query: 'x', max: 3 }, 'user');
+  assert.equal(q.ok, true);
+  const id = (q as any).id;
+  const hash = (await listGwActions(db)).find((x: any) => x.id === id).hash;
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.startsWith('https://oauth2.googleapis.com/token')) return jsonRes({ access_token: 'at-1' });
+    if (u.includes('/messages?')) return jsonRes({ error: { message: 'Gmail API has not been used in project 1 before or it is disabled.' } }, 403);
+    return real(url, init);
+  }) as any;
+  try {
+    const r = await decideGwAction(db, id, true, hash);
+    assert.equal(r.ok, false);
+    assert.match((r as any).error, /Gmail said 403: Gmail API has not been used/);
+  } finally { globalThis.fetch = real; }
+});

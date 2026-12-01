@@ -320,17 +320,25 @@ export async function decideGwAction(db: any, id: string, approve: boolean, hash
   return ok ? { ok: true, result, data } : { ok: false, error: result };
 }
 
+/** Google's own error status and message (an API-level reason, never mail content), so a failed call says why instead of looking like an empty inbox. */
+function googleFail(who: string, status: number, j: any): string {
+  const why = String(j?.error?.message ?? j?.error_description ?? '').replace(/\s+/g, ' ').slice(0, 160);
+  return `${who} said ${status}${why ? `: ${why}` : ''}`;
+}
+
 async function runGw(db: any, type: GwType, a: Doc): Promise<{ ok: boolean; result: string; data?: Doc }> {
   const token = await accessToken(db);
   if (!token) return { ok: false, result: 'Gmail/Calendar is not connected' };
   if (type === 'gmail_list') {
     const q = new URLSearchParams({ maxResults: String(a.max), fields: 'messages(id)' });
     if (a.query) q.set('q', String(a.query));
-    const l: any = await (await fetch(`${GMAIL}/messages?${q}`, { headers: hdr(token) })).json().catch(() => ({}));
+    const lr = await fetch(`${GMAIL}/messages?${q}`, { headers: hdr(token) });
+    const l: any = await lr.json().catch(() => ({}));
+    if (!lr.ok) return { ok: false, result: googleFail('Gmail', lr.status, l) };
     const ids: string[] = (l.messages ?? []).map((m: Doc) => String(m.id)).slice(0, Number(a.max));
     const metas: MsgMeta[] = [];
     for (const id of ids) { const m = await gmailMeta(token, id); if (m) metas.push(m); }
-    return { ok: true, result: `${metas.length} email(s) listed (sender, subject, date only)`, data: { messages: metas } };
+    return { ok: true, result: metas.length ? `${metas.length} email(s) listed (sender, subject, date only)` : '0 emails matched this search (Gmail answered normally, the list is empty)', data: { messages: metas } };
   }
   if (type === 'gmail_read') {
     const r = await fetch(`${GMAIL}/messages/${encodeURIComponent(a.messageId)}?format=full`, { headers: hdr(token) });
@@ -358,7 +366,9 @@ async function runGw(db: any, type: GwType, a: Doc): Promise<{ ok: boolean; resu
   }
   if (type === 'cal_list') {
     const q = new URLSearchParams({ timeMin: a.timeMin, timeMax: a.timeMax, maxResults: String(a.max), singleEvents: 'true', orderBy: 'startTime', fields: 'items(id,summary,start,end,location)' });
-    const j: any = await (await fetch(`${CAL}/calendars/primary/events?${q}`, { headers: hdr(token) })).json().catch(() => ({}));
+    const cr = await fetch(`${CAL}/calendars/primary/events?${q}`, { headers: hdr(token) });
+    const j: any = await cr.json().catch(() => ({}));
+    if (!cr.ok) return { ok: false, result: googleFail('Calendar', cr.status, j) };
     const events = (j.items ?? []).map((e: Doc) => ({ id: e.id, summary: String(e.summary ?? '').slice(0, 200), start: e.start?.dateTime ?? e.start?.date ?? '', end: e.end?.dateTime ?? e.end?.date ?? '', location: String(e.location ?? '').slice(0, 200) }));
     return { ok: true, result: `${events.length} event(s) on the primary calendar`, data: { events } };
   }

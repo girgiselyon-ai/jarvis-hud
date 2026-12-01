@@ -31,15 +31,15 @@ function writeSeen(ids: Set<string>): void {
 }
 
 /** The approved Google action's result, shown where the button was pressed. Content stays on his screen; the model never sees it. */
-function GwResultCard({ title, result, data, onClose }: { title: string; result: string; data: any; onClose: () => void }) {
+function GwResultCard({ title, result, data, ok = true, onClose }: { title: string; result: string; data: any; ok?: boolean; onClose: () => void }) {
   const d = data && typeof data === 'object' ? data : null;
   const msgs: any[] = Array.isArray(d?.messages) ? d.messages : [];
   const events: any[] = Array.isArray(d?.events) ? d.events : [];
   const isRead = d && typeof d.body === 'string';
   return (
-    <div className="border border-[var(--primary)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1 bg-[rgba(var(--primary-rgb),0.06)]">
+    <div className={`border ${ok ? 'border-[var(--primary)]' : 'border-[var(--alert)]'} rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1 bg-[rgba(var(--primary-rgb),0.06)]`}>
       <div className="flex items-center justify-between gap-2">
-        <b className="text-[var(--primary)]">DONE . {title}</b>
+        <b className={ok ? 'text-[var(--primary)]' : 'text-[var(--alert)]'}>{ok ? 'DONE' : 'FAILED'} . {title}</b>
         <button type="button" className="hud-btn px-2 py-0.5 text-[9px]" onClick={onClose}>DISMISS</button>
       </div>
       <span className="text-[var(--text-main)]">{result}</span>
@@ -79,7 +79,7 @@ export function NotificationCenter() {
   const [data, setData] = useState<Inbox>(EMPTY);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
-  const [gwResult, setGwResult] = useState<{ title: string; result: string; data: unknown } | null>(null);
+  const [gwResult, setGwResult] = useState<{ title: string; result: string; data: unknown; ok?: boolean } | null>(null);
   const pendRun = usePendingRun();
   const regItems = useSyncExternalStore(subscribeProjects, listRegistry);
   const draftItems = regItems.filter((i) => i.status !== 'approved');
@@ -167,7 +167,7 @@ export function NotificationCenter() {
     try {
       const r = await fetch(it.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) setErr(String(j.error ?? 'refused'));
+      if (!r.ok) { setErr(String(j.error ?? 'refused')); if (it.type === 'gworkspace') setGwResult({ title: it.title, result: String(j.error ?? 'refused'), data: null, ok: false }); }
       else {
         setErr('');
         await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`);
@@ -210,7 +210,7 @@ export function NotificationCenter() {
             </div>
             <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Waiting for your decision: {data.total}. Every approval here sends exactly what the owning panel would send, hash included; if an item changed it is refused.</div>
             {err && <div className="font-mono-tech text-[10px] text-[var(--alert)]">{err}</div>}
-            {gwResult && <GwResultCard title={gwResult.title} result={gwResult.result} data={gwResult.data} onClose={() => setGwResult(null)} />}
+            {gwResult && <GwResultCard title={gwResult.title} result={gwResult.result} data={gwResult.data} ok={gwResult.ok !== false} onClose={() => setGwResult(null)} />}
 
             {pendRun && (
               <div className="border border-[var(--accent)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
