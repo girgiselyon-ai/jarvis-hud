@@ -38,6 +38,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch',
   'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied',
   'selfscan_report',
+  // a due reminder must reach him
+  'reminder_due',
   // memory and knowledge outcomes
   'core_added', 'core_edited', 'core_deleted', 'core_share', 'core_proposal_approved', 'core_proposal_rejected',
   'wiki_draft_created', 'wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted',
@@ -61,6 +63,8 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
   'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
   'drive_connect_started', 'gw_connect_started', 'local_check',
+  // reminder management clicks are their own feedback
+  'reminder_added', 'reminder_dismissed',
   // bulk chatter
   'knowledge_part', 'chat_attach_shared', 'chat_attach_stored', 'chat_attach_withheld',
   // already covered by an inbox approval item (would double-notify)
