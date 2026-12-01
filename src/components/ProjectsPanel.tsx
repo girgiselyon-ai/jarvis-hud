@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   createProject,
   deleteProject,
@@ -15,6 +15,8 @@ import {
   switchProject,
   useProjects,
 } from '../lib/projects';
+import { ProjectReview } from './ProjectReview';
+import { downloadProject } from '../lib/projectReview';
 import { ProjectNotes } from './ProjectNotes';
 import { ProjectDecisions } from './ProjectDecisions';
 import { PROJECT_TEMPLATES, templateById } from '../lib/projectTemplates';
@@ -33,6 +35,13 @@ export function ProjectsPanel() {
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
   const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions'>('plan')
+  const [review, setReview] = useState(false);
+  useEffect(() => {
+    const open = () => { try { if (sessionStorage.getItem('jarvis_open_review')) { sessionStorage.removeItem('jarvis_open_review'); setReview(true); } } catch { /* private mode */ } };
+    open();
+    window.addEventListener('jarvis:open-review', open);
+    return () => window.removeEventListener('jarvis:open-review', open);
+  }, []);
   const [wiz, setWiz] = useState<{ name: string; goal: string; audience: string; constraints: string; deadline: string; template: string } | null>(null);
   const pending = listProposals();
   const undoLabel = canUndo();
@@ -86,6 +95,8 @@ export function ProjectsPanel() {
       )}
 
       <ProjectsDashboard />
+      <div className="flex gap-2 flex-wrap items-center"><button type="button" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" onClick={() => setReview((v) => !v)}>{review ? 'CLOSE WEEKLY REVIEW' : 'WEEKLY REVIEW'}</button></div>
+      {review && <div className="hud-panel px-3.5 py-2"><ProjectReview onClose={() => setReview(false)} /></div>}
       <div className="grid grid-cols-1 lg:grid-cols-[300px_1fr] gap-3">
         <div className="hud-panel corner-brackets p-3 flex flex-col gap-2 lg:max-h-[65vh]">
           <form className="flex gap-1.5" onSubmit={(event) => { event.preventDefault(); if (!newName.trim()) return; const project = createProject(newName); logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info'); setNewName(''); }}>
@@ -133,6 +144,7 @@ export function ProjectsPanel() {
           ) : (
             <>
               <div className="panel-header pb-2 font-orbitron text-xs font-bold tracking-widest text-[var(--primary)] truncate">{active.name.toUpperCase()}</div>
+              <button type="button" className="hud-btn px-2 py-0.5 self-end font-mono-tech text-[10px]" onClick={() => downloadProject(active)} title="Download this project as a Markdown file: brief, plan, decisions, notes, memory">EXPORT .MD</button>
               <SectionBar label="project sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
                 { id: 'plan', label: 'PLAN', badge: (active.plan ?? []).filter((x) => x.status !== 'done').length },
                 { id: 'memory', label: 'MEMORY', badge: active.facts.length },

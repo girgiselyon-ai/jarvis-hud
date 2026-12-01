@@ -123,3 +123,31 @@ test('notes are stored and passed to JARVIS as data', () => {
   updateProject(p.id, { notes: 'call the printer' });
   assert.equal(projectContext()?.notes, 'call the printer');
 });
+
+import { archiveSuggestions, idleDays, projectMarkdown, weeklyReview, exportFileName } from '../src/lib/projectReview.ts';
+test('idle projects are suggested for archive, never archived by themselves', () => {
+  const p = createProject('Idle one');
+  const later = new Date(Date.now() + 40 * 86400000);
+  assert.ok(idleDays(findProject(p.id)!, later) >= 39);
+  assert.ok(archiveSuggestions(later).some((x) => x.project.id === p.id));
+  assert.ok(!archiveSuggestions(new Date()).some((x) => x.project.id === p.id));
+  assert.equal(findProject(p.id)!.status, 'active');
+  updateProject(p.id, { plan: [{ id: 'z', title: 'in flight', status: 'doing' }] });
+  assert.ok(!archiveSuggestions(new Date(Date.now() + 90 * 86400000)).some((x) => x.project.id === p.id));
+});
+test('weekly review flags a plan with nothing in progress', () => {
+  const p = createProject('Rev');
+  updateProject(p.id, { plan: [{ id: 'a', title: 'one', status: 'todo' }, { id: 'b', title: 'two', status: 'done' }] });
+  const l = weeklyReview().find((x) => x.projectId === p.id)!;
+  assert.equal(l.done, 1);
+  assert.ok(l.flags.includes('nothing in progress'));
+  assert.deepEqual(l.next, ['one']);
+});
+test('markdown export carries brief, plan, decisions, notes and memory', () => {
+  const p = createProject('Export Me', '', { brief: { goal: 'G' }, notes: 'N1' });
+  updateProject(p.id, { plan: [{ id: 'a', title: 'step', status: 'done', due: '2026-12-01' }] });
+  addDecision(p.id, 'Dec one', 'why');
+  const md = projectMarkdown(findProject(p.id)!);
+  for (const part of ['# Export Me', '- goal: G', '- [x] step (due 2026-12-01)', 'Dec one (because why)', 'N1']) assert.ok(md.includes(part), part);
+  assert.equal(exportFileName(findProject(p.id)!), 'export-me.md');
+});

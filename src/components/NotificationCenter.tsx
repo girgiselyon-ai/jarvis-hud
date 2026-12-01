@@ -6,6 +6,7 @@ import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } 
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 import { ApprovalCard } from './ApprovalCard';
+import { archiveSuggestions, reviewDue } from '../lib/projectReview';
 import { LocalApprovals, useLocalApprovals } from './LocalApprovals';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
@@ -93,8 +94,9 @@ export function NotificationCenter() {
   const [dayTick, setDayTick] = useState(0);
   useEffect(() => { const t = setInterval(() => setDayTick((n) => n + 1), 300000); return () => clearInterval(t); }, []);
   const dueNow = dueSteps();
+  const reviewNow = listProjects().some((p) => (p.status ?? 'active') === 'active') && (reviewDue() || archiveSuggestions().length > 0);
   void dayTick;
-  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length + local.count + dueNow.length;
+  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length + local.count + dueNow.length + (reviewNow ? 1 : 0);
 
   // A new plan draft or project memory proposal announces itself once, like the registry drafts.
   const toldDue = useRef<Set<string> | null>(null);
@@ -254,6 +256,13 @@ export function NotificationCenter() {
               </div>
             )}
             <LocalApprovals bare onOpen={() => setOpen(false)} />
+            {reviewNow && (
+              <div className="border border-[rgba(var(--primary-rgb),0.3)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1" data-review-due>
+                <b className="text-[var(--primary)]">WEEKLY REVIEW</b>
+                <span>{reviewDue() ? 'A week passed since your last review.' : ''}{archiveSuggestions().length ? ` ${archiveSuggestions().length} idle project(s) could be archived.` : ''} Computed from your own records.</span>
+                <button type="button" className="hud-btn px-2 py-0.5 w-max" onClick={() => { try { sessionStorage.setItem('jarvis_open_review', '1'); } catch { /* private mode */ } window.dispatchEvent(new Event('jarvis:open-review')); window.location.hash = 'work/projects'; setOpen(false); }}>OPEN REVIEW</button>
+              </div>
+            )}
             {dueNow.length > 0 && (
               <section className="flex flex-col gap-1" data-due-steps>
                 <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">DUE STEPS <span className="text-[var(--text-dim)]">({dueNow.length})</span></div>
@@ -274,7 +283,7 @@ export function NotificationCenter() {
               </div>
             )}
 
-            {groups.length === 0 && !pendRun && drafts === 0 && local.count === 0 && dueNow.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
+            {groups.length === 0 && !pendRun && drafts === 0 && local.count === 0 && dueNow.length === 0 && !reviewNow && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">Nothing is waiting. </div>}
 
             {groups.map((t) => (
               <section key={t} className="flex flex-col gap-1.5">
