@@ -66,7 +66,7 @@ export function Header() {
         : 'bg-[rgba(var(--primary-rgb),0.15)] border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)]';
 
   return (
-    <header className="relative z-10 hud-panel corner-brackets px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-nowrap items-center justify-between gap-2 sm:gap-3 overflow-x-auto">
+    <header className="relative z-10 hud-panel corner-brackets px-2.5 py-1.5 sm:px-3 sm:py-2 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 sm:gap-3 overflow-hidden">
       {logoutError&&<p role="alert" className="w-full font-mono-tech text-xs text-[var(--alert)]">{logoutError}</p>}
       <div className="flex shrink-0 items-center gap-2 sm:gap-3">
         <button type="button" aria-label="Go to Home" title="Home" onClick={() => { window.location.hash = 'home'; window.scrollTo({ top: 0 }); }} className="w-7 h-7 sm:w-9 sm:h-9 rounded-lg border border-[var(--primary)] flex items-center justify-center bg-[rgba(var(--primary-rgb),0.12)] shadow-[0_0_12px_rgba(var(--primary-rgb),0.4)]">
@@ -96,23 +96,25 @@ export function Header() {
             <KillSwitch />
             {wake.status === 'listening' && <span className="font-mono-tech text-[10px] px-2 py-0.5 rounded border border-[var(--primary)] text-[var(--primary)] tracking-wider">WAKE: LISTENING</span>}
           </div>
-          <p className="font-mono-tech text-[9px] sm:text-[10px] text-[var(--text-dim)] tracking-wider leading-tight whitespace-nowrap">
+          <p className="hidden lg:block font-mono-tech text-[9px] sm:text-[10px] text-[var(--text-dim)] tracking-wider leading-tight whitespace-nowrap">
             {COPY.tagline}
           </p>
         </div>
       </div>
 
+      {/* Real stats, tiered by width so the row never overflows: UPTIME+HEALTH
+          from xl up, REQ 24H and PROVIDERS join on wide screens. Nothing scrolls. */}
       <div className="hidden xl:flex shrink-0 flex-nowrap items-center gap-3 font-mono-tech text-[11px] text-[var(--text-dim)]">
         <div title="Session uptime (real)">
           UPTIME: <span id="sysUptime" className="text-[var(--primary)]">{state.uptime}</span>
         </div>
-        <div title="Real provider calls in the last 24 hours, failures in brackets">
+        <div className="hidden 2xl:block" title="Real provider calls in the last 24 hours, failures in brackets">
           REQ 24H: <span className={real && real.fail24 > 0 ? 'text-[var(--warn)]' : 'text-[var(--primary)]'}>{real ? `${real.req24} (${real.fail24}f)` : '—'}</span>
         </div>
         <div title="Verdict of the last real provider smoke test">
           HEALTH: <span className={real?.health === 'GREEN' ? 'text-[var(--ok)]' : real?.health === 'RED' ? 'text-[var(--danger)]' : 'text-[var(--warn)]'}>{real?.health ?? '—'}</span>
         </div>
-        <div title="Providers enabled and ready, out of all configured providers">
+        <div className="hidden 2xl:block" title="Providers enabled and ready, out of all configured providers">
           PROVIDERS: <span className="text-[var(--primary)]">{real ? `${real.live}/${real.total}` : '—'}</span>
         </div>
       </div>
@@ -121,7 +123,7 @@ export function Header() {
         <NotificationCenter />
         <BrainSelector />
 
-        <div className="flex items-center gap-1.5 self-center" role="group" aria-label="HUD colour">
+        <div className="hidden lg:flex items-center gap-1.5 self-center" role="group" aria-label="HUD colour">
           {([['base', '#9d6bff', 'Mauve (default)'], ['mark7', '#00f0ff', 'Cyan'], ['solar', '#f5c542', 'Gold']] as const).map(([t, c, label]) => (
             <button key={t} type="button" title={label} aria-label={`HUD colour ${label}`} aria-pressed={state.theme === t} onClick={() => setHudTheme(t)}
               className={`w-3 h-3 rounded-full border transition-transform hover:scale-125 ${state.theme === t ? 'ring-1 ring-offset-1 ring-offset-transparent ring-white/70 scale-110' : 'opacity-60'}`}
