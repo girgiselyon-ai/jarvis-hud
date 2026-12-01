@@ -7,6 +7,7 @@ import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
 import { HomeChat } from './components/HomeChat';
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
 import { LocalApprovals } from './components/LocalApprovals';
 import { HomeActivity } from './components/HomeActivity';
@@ -129,6 +130,7 @@ function Shell() {
           FULL ? (
             <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
               <CosmosChart full />
+              <div className="absolute z-20 left-1/2 -translate-x-1/2 top-2"><ProjectSwitcher /></div>
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
                 <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'projects', title: 'PROJECTS', node: <ProjectsDashboard compact /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </aside>
@@ -144,6 +146,7 @@ function Shell() {
                 <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'projects', title: 'PROJECTS', node: <ProjectsDashboard compact /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </section>
               <section className="lg:col-span-6 flex flex-col gap-3 sm:gap-4">
+                <ProjectSwitcher className="self-end" />
                 <CosmosChart big />
               </section>
               <section className="lg:col-span-3 flex flex-col gap-3 sm:gap-4">
