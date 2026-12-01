@@ -483,6 +483,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         if (brainN && trN[0]) link(trN[0], brainN, '#b79aff', 0.5);
       }
       screen.current = sp;
+      if (typeof window !== 'undefined' && /[?&]cosmosdebug=1/.test(window.location.search)) (window as any).__cosmosNodes = sp;
       const arc = arcRef.current;
       if (arc) {
         renderArcCore(arc, now);
