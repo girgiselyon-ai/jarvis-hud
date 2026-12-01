@@ -20,7 +20,7 @@ const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> =
   mouse_click: [{ k: 'x', ph: 'x px' }, { k: 'y', ph: 'y px' }],
   clipboard_set: [{ k: 'text', ph: 'clipboard text', area: true }],
 };
-const RISK_CLASS = { low: 'text-[var(--primary)]', read: 'text-[var(--accent)]', high: 'text-[#ff2a55] font-bold' } as const;
+const RISK_CLASS = { low: 'text-[var(--primary)]', read: 'text-[var(--accent)]', high: 'text-[var(--danger)] font-bold' } as const;
 
 function Shot({ id, onSave }: { id: string; onSave: () => void }) {
   const [img, setImg] = useState('');

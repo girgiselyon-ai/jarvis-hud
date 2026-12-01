@@ -85,8 +85,8 @@ function Shell() {
   const [loc, setLoc] = useState<Loc>(readLoc);
   const [sides, setSides] = useState(() => { const wide = window.innerWidth >= 900; return { l: wide, r: wide }; });
   useEffect(() => {
-    // The brain selector owns the theme; only set a default if it has not.
-    if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'astral');
+    // The saved manual colour owns the theme; only set a default if it has not.
+    if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'base');
     syncThemeColors();
     loadProjects();
     void syncProjects();

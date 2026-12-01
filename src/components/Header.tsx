@@ -5,6 +5,7 @@ import { BrainSelector } from './BrainSelector';
 import { NotificationCenter } from './NotificationCenter';
 import { useWake } from '../lib/wake';
 import { useHud } from '../lib/store';
+import { setHudTheme } from '../lib/hudActions';
 
 export function Header() {
   const [loggingOut,setLoggingOut]=useState(false);
@@ -24,7 +25,7 @@ export function Header() {
 
   const badgeTone =
     state.alertLevel === 'critical'
-      ? 'bg-[rgba(255,42,85,0.18)] border-[#ff2a55] text-[#ff2a55]'
+      ? 'bg-[rgba(var(--danger-rgb),0.18)] border-[var(--danger)] text-[var(--danger)]'
       : state.alertLevel === 'caution'
         ? 'bg-[rgba(var(--accent-rgb),0.18)] border-[var(--accent)] text-[var(--accent)]'
         : 'bg-[rgba(var(--primary-rgb),0.15)] border-[rgba(var(--primary-rgb),0.4)] text-[var(--primary)]';
@@ -79,7 +80,16 @@ export function Header() {
 
       <div className="flex flex-wrap items-center gap-2 sm:gap-3 ml-auto sm:ml-0">
         <NotificationCenter />
-        <BrainSelector />
+        <div className="flex flex-col items-center gap-1">
+          <BrainSelector />
+          <div className="flex items-center gap-1.5" role="group" aria-label="HUD colour">
+            {([['base', '#9d6bff', 'Mauve (default)'], ['mark7', '#00f0ff', 'Cyan'], ['solar', '#f5c542', 'Gold']] as const).map(([t, c, label]) => (
+              <button key={t} type="button" title={label} aria-label={`HUD colour ${label}`} aria-pressed={state.theme === t} onClick={() => setHudTheme(t)}
+                className={`w-3 h-3 rounded-full border transition-transform hover:scale-125 ${state.theme === t ? 'ring-1 ring-offset-1 ring-offset-transparent ring-white/70 scale-110' : 'opacity-60'}`}
+                style={{ background: c, borderColor: 'rgba(255,255,255,0.35)' }} />
+            ))}
+          </div>
+        </div>
 
         <div className="text-right font-mono-tech pl-1.5 sm:pl-2 border-l border-[rgba(var(--primary-rgb),0.25)]">
           <div id="hudClock" className="text-xs sm:text-base font-bold text-[var(--primary)] glow-text leading-tight">

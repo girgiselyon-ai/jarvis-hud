@@ -11,9 +11,9 @@ export function ConfirmBanner() {
   return (
     <div className="flex flex-col gap-2">
       {p && (
-        <div role="alertdialog" className="hud-panel corner-brackets p-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--danger,#f87171)' }}>
+        <div role="alertdialog" className="hud-panel corner-brackets p-3 flex items-center justify-between gap-3 flex-wrap" style={{ borderColor: 'var(--danger,#ff2a55)' }}>
           <div className="font-mono-tech text-xs">
-            <div className="font-orbitron text-[11px] tracking-widest text-[var(--danger,#f87171)]">CONFIRMATION NEEDED: {p.title}</div>
+            <div className="font-orbitron text-[11px] tracking-widest text-[var(--danger,#ff2a55)]">CONFIRMATION NEEDED: {p.title}</div>
             <div className="text-[var(--text-dim)]">{p.detail} Expires in 90 seconds.</div>
           </div>
           <div className="flex gap-2">
