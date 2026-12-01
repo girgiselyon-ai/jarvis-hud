@@ -488,11 +488,13 @@ export function isImportantMail(m: { from: string; to: string; subject: string; 
   return direct;
 }
 
-export async function gwWatchTick(db: any, now = new Date()): Promise<Doc> {
+export async function gwWatchTick(db: any, now = new Date(), minGapMin = 0): Promise<Doc> {
   const w = await getWatch(db);
   if (!w.enabled) return { skipped: 'off' };
+  if (minGapMin && w.lastTickAt && now.getTime() - new Date(w.lastTickAt).getTime() < minGapMin * 60_000) return { skipped: 'recent' };
   const conn: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
   if (!conn?.ct) return { skipped: 'not connected' };
+  await db.collection('gw_watch').updateOne({ _id: 'main' }, { $set: { lastTickAt: now.toISOString() } }, { upsert: true });
   const token = await accessToken(db);
   if (!token) return { skipped: 'no access' };
   const rem = db.collection('reminders');
