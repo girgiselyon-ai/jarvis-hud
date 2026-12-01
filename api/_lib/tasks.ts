@@ -81,6 +81,17 @@ export async function control(db: any, id: string, action: 'pause' | 'resume' | 
   return { ok: true };
 }
 
+/** Delete a task outright. Live tasks (queued/running/paused) refuse: stop them first. */
+export async function deleteTask(db: any, id: string): Promise<Doc> {
+  const col = db.collection('tasks');
+  const t: Doc | null = await col.findOne({ _id: id });
+  if (!t) return { ok: false, error: 'task not found' };
+  if (['queued', 'running', 'paused'].includes(t.status)) return { ok: false, error: `task is ${t.status} - stop it before deleting` };
+  await col.deleteOne({ _id: id });
+  await brainAudit(db, 'task_deleted', t.provider, `${String(t.goal ?? '').slice(0, 60)} (${id.slice(0, 8)})`);
+  return { ok: true };
+}
+
 const parsePlan = (text: string, max: number): string[] =>
   text
     .split('\n')

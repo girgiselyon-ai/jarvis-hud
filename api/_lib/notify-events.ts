@@ -58,7 +58,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // routine success noise
   'mcp_call', 'web_search', 'web_fetch', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed',
   // user-initiated confirmations (the click itself is the feedback)
-  'task_pause', 'task_resume', 'task_stop', 'task_steer', 'device_pair_code', 'drive_upload_started',
+  'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'device_pair_code', 'drive_upload_started',
   'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
   'drive_connect_started', 'gw_connect_started', 'local_check',
   // bulk chatter

@@ -3,6 +3,14 @@ import { authHeaders } from '../lib/projects';
 
 interface T { id: string; goal: string; status: string; outcome?: string; steps: unknown[]; plan: string[] }
 
+/** A row opens that task in the TASKS tab: stash the id, ping the panel when it
+ *  is already on screen, and jump to the tab. */
+function openTask(id: string): void {
+  try { sessionStorage.setItem('jarvis_open_task', id); } catch { /* private mode */ }
+  window.dispatchEvent(new CustomEvent('jarvis:open-task', { detail: id }));
+  window.location.hash = 'tasks/tasks';
+}
+
 export function HomeTasks() {
   const [tasks, setTasks] = useState<T[]>([]);
   const [err, setErr] = useState('');
@@ -30,7 +38,9 @@ export function HomeTasks() {
       </div>
       <div className="flex flex-col gap-1.5 font-mono-tech text-[11px]">
         {tasks.slice(0, 5).map((t) => (
-          <div key={t.id} className="bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)] flex items-center justify-between gap-2">
+          <div key={t.id} role="button" tabIndex={0} title="Open this task in the TASKS tab"
+            onClick={() => openTask(t.id)} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openTask(t.id); } }}
+            className="bg-black/30 px-2.5 py-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.15)] flex items-center justify-between gap-2 cursor-pointer hover:border-[rgba(var(--primary-rgb),0.45)] hover:bg-black/40 transition-colors">
             <span className="truncate text-[var(--text-main)]">{t.goal}</span>
             <span className={`shrink-0 text-[10px] tracking-widest ${['queued', 'running'].includes(t.status) ? 'text-[var(--accent)]' : 'text-[var(--primary)]'}`}>
               {t.status.toUpperCase()}

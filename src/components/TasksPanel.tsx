@@ -35,7 +35,31 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
   const [urls, setUrls] = useState('');
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const busy = useRef(false);
+
+  // A task row elsewhere (home CURRENT TASKS) opens that task here.
+  useEffect(() => {
+    const fromStore = () => {
+      try {
+        const id = sessionStorage.getItem('jarvis_open_task');
+        if (id) { sessionStorage.removeItem('jarvis_open_task'); setOpen(id); }
+      } catch { /* private mode */ }
+    };
+    const onOpen = (e: Event) => setOpen(String((e as CustomEvent).detail));
+    fromStore();
+    window.addEventListener('jarvis:open-task', onOpen);
+    return () => window.removeEventListener('jarvis:open-task', onOpen);
+  }, []);
+
+  const del = async (id: string) => {
+    if (confirmDelete !== id) { setConfirmDelete(id); return; }
+    setConfirmDelete(null);
+    const r = await post({ action: 'delete', id, confirm: true });
+    if (r.ok === false) setErr(String(r.error ?? 'delete failed'));
+    if (open === id) setOpen(null);
+    await load();
+  };
 
   const load = useCallback(async () => {
     try {
@@ -150,6 +174,17 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
               {t.notes.map((n, i) => (
                 <div key={i} className="font-mono-tech text-[11px] text-[var(--text-dim)]">steer: {n.text}</div>
               ))}
+            </div>
+          )}
+          {!LIVE.includes(t.status) && t.status !== 'paused' && (
+            <div className="flex gap-1.5 flex-wrap items-center">
+              <button
+                className={btn}
+                title={confirmDelete === t.id ? 'Press again to delete this task for good' : 'Delete this task (asks once more)'}
+                onClick={() => void del(t.id)}
+              >
+                {confirmDelete === t.id ? 'SURE?' : 'DELETE'}
+              </button>
             </div>
           )}
           {(LIVE.includes(t.status) || t.status === 'paused') && (

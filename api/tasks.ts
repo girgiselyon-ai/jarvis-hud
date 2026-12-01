@@ -4,7 +4,7 @@ import { requireSession } from './_lib/session.js';
 import { deleteAgent, listAgents, saveAgent, setAgentStatus } from './_lib/agents.js';
 import { listDigests, saveDigest } from './_lib/digest.js';
 import { listRoutines, runDue, saveQuiet, saveRoutine, setRoutine } from './_lib/routines.js';
-import { advanceTasks, control, createTask, listTasks, tick } from './_lib/tasks.js';
+import { advanceTasks, control, createTask, deleteTask, listTasks, tick } from './_lib/tasks.js';
 
 /** Constant-time check of the external scheduler's secret. No secret configured means the cron door is shut. */
 export function cronAuthorized(header: unknown, secret: string | undefined): boolean {
@@ -67,6 +67,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     else if (b.action === 'routines_due') res.status(200).json(await runDue(db));
     else if (b.action === 'tick') res.status(200).json(await tick(db, id));
     else if (['pause', 'resume', 'stop', 'steer'].includes(b.action)) res.status(200).json(await control(db, id, b.action, b.note));
+    else if (b.action === 'delete') res.status(200).json(b.confirm === true ? await deleteTask(db, id) : { ok: false, error: 'delete needs confirm' });
     else res.status(400).json({ error: 'unknown action' });
   } catch (e: any) {
     await resetDb();
