@@ -7,6 +7,10 @@
     {
       "source": "/oauth/drive",
       "destination": "/api/companion?drive=callback"
+    },
+    {
+      "source": "/oauth/workspace",
+      "destination": "/api/companion?gw=callback"
     }
   ],
   "git": {

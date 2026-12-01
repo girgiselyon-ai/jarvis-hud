@@ -29,6 +29,69 @@ interface BackupSet { stamp: string; complete: boolean; files: Array<{ name: str
 interface RestorePlanRow { part: string; collection: string; docs: number; sample: string[] }
 interface RestoreProposal { id: string; hash: string; plan: RestorePlanRow[]; stamp: string }
 
+interface GwActionRow { id: string; type: string; desc: string; risk: string; args: Record<string, any>; labels: Record<string, any>; hash: string; status: string; source: string; createdAt: string; result: string | null; data: any }
+/** Gmail/Calendar proposals: nothing runs until the user approves the exact payload shown here. */
+function GwApprovals() {
+  const [rows, setRows] = useState<GwActionRow[] | null>(null);
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => {
+    try {
+      const r = await fetch('/api/companion?gwactions=1', { headers: authHeaders() });
+      if (r.ok) { const j = await r.json(); setRows(j.actions ?? []); }
+    } catch { /* keep last known */ }
+  }, []);
+  useEffect(() => { void load(); }, [load]);
+  const decide = async (x: GwActionRow, approve: boolean) => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'gw_decide', id: x.id, approve, hash: x.hash }) });
+    const j = await r.json().catch(() => ({}));
+    setNote(r.ok ? (approve ? `Done: ${j.result ?? 'ran'}` : 'Rejected. Nothing ran.') : `Failed: ${j.error ?? 'error'}`);
+    await load();
+  };
+  const label = (x: GwActionRow): string => {
+    if (x.labels?.message) return `"${x.labels.message.subject}" from ${x.labels.message.from} (${x.labels.message.date})`;
+    if (x.labels?.event) return `"${x.labels.event.summary}" (${x.labels.event.start})`;
+    if (x.labels?.send) return `to ${(x.labels.send.to ?? []).join(', ')}, subject "${x.labels.send.subject}", ${x.labels.send.bodyChars} chars, body sha256 ${x.labels.send.bodySha256}`;
+    if (x.type === 'gmail_list') return x.args?.query ? `search "${x.args.query}", up to ${x.args.max}` : `inbox, up to ${x.args?.max ?? 10}`;
+    if (x.type === 'cal_list') return `${x.args?.timeMin ?? ''} to ${x.args?.timeMax ?? ''}`;
+    return '';
+  };
+  const pending = (rows ?? []).filter((x) => x.status === 'pending_approval');
+  const recent = (rows ?? []).filter((x) => x.status !== 'pending_approval').slice(0, 6);
+  return (
+    <div className="flex flex-col gap-1 border-t border-[rgba(var(--primary-rgb),0.2)] pt-2">
+      <div className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+        <span>Proposals waiting for your decision{pending.length ? <b className="text-[var(--alert)]"> {pending.length} WAITING</b> : <b className="text-[var(--text-dim)]"> none</b>}</span>
+        <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)]" onClick={() => void load()}>REFRESH</button>
+      </div>
+      {note && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{note}</span>}
+      {pending.map((x) => (
+        <div key={x.id} className="flex flex-col gap-1 rounded-lg border border-[rgba(var(--primary-rgb),0.4)] px-2 py-1.5">
+          <span className="font-mono-tech text-[10px] text-[var(--text-main)]">{x.desc} <b className="text-[var(--text-dim)]">({x.risk} risk, asked by {x.source === 'model' ? 'JARVIS' : 'you'})</b></span>
+          <span className="font-mono-tech text-[10px] text-[var(--primary)] break-all">{label(x)}</span>
+          {x.type === 'gmail_send' && <span className="font-mono-tech text-[10px] whitespace-pre-wrap break-all text-[var(--text-dim)]">{String(x.args?.body ?? '').slice(0, 500)}</span>}
+          <span className="font-mono-tech text-[9px] text-[var(--text-dim)]">approving runs exactly this, hash {x.hash.slice(0, 12)}</span>
+          <span className="flex gap-2">
+            <button type="button" className="border border-[var(--primary)] px-2 py-0.5 font-mono-tech text-[10px] text-[var(--primary)]" onClick={() => void decide(x, true)}>APPROVE AND RUN</button>
+            <button type="button" className="border border-[var(--alert)] px-2 py-0.5 font-mono-tech text-[10px] text-[var(--alert)]" onClick={() => void decide(x, false)}>REJECT</button>
+          </span>
+        </div>
+      ))}
+      {recent.length > 0 && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Recent:</span>}
+      {recent.map((x) => (
+        <div key={x.id} className="font-mono-tech text-[10px] text-[var(--text-dim)]">
+          <span>{x.type} . {x.status}{x.result ? ` . ${x.result}` : ''}</span>
+          {x.status === 'done' && x.data && (
+            <details>
+              <summary className="cursor-pointer text-[var(--primary)]">result</summary>
+              <pre className="whitespace-pre-wrap break-all">{String(typeof x.data === 'string' ? x.data : JSON.stringify(x.data, null, 1)).slice(0, 4000)}</pre>
+            </details>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
   const [sets, setSets] = useState<BackupSet[] | null>(null);
   const [stamp, setStamp] = useState('');
@@ -140,6 +203,20 @@ export function SettingsPanel() {
     } catch { /* keep last known */ }
   }, []);
   useEffect(() => { void loadDrive(); }, [loadDrive]);
+  const [gw, setGw] = useState<{ configured: boolean; connected: boolean; email: string | null; scopes?: string | null } | null>(null);
+  const [dGw, setDGw] = useState<boolean | null>(null);
+  const [gwNote, setGwNote] = useState(() => {
+    const q = new URLSearchParams(window.location.search).get('gw');
+    return q === 'connected' ? 'Gmail and Calendar connected.' : q === 'failed' ? 'Gmail/Calendar connection failed or expired, or not exactly the four approved scopes were granted. Nothing was saved. Try again.' : '';
+  });
+  const loadGw = useCallback(async () => {
+    try {
+      const r = await fetch('/api/companion?gwstatus=1', { headers: authHeaders() });
+      if (r.ok) setGw(await r.json());
+    } catch { /* keep last known */ }
+  }, []);
+  useEffect(() => { void loadGw(); }, [loadGw]);
+  const gwOn = dGw ?? !!gw?.connected;
   const [web, setWeb] = useState<{ enabled: boolean; keyed: boolean } | null>(null);
   const [dWeb, setDWeb] = useState<boolean | null>(null);
   useEffect(() => { void fetch('/api/companion?webstatus=1', { headers: authHeaders() }).then((r) => r.json()).then(setWeb).catch(() => undefined); }, []);
@@ -156,7 +233,7 @@ export function SettingsPanel() {
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null;
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null || dGw !== null;
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -167,6 +244,12 @@ export function SettingsPanel() {
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
     if (dWeb !== null) { const r = await driveCall('web_enable', { on: dWeb }); setWeb(r.j as never); changed.push(`webSearch=${dWeb}`); }
     if (dAuto !== null) { await driveCall('drive_auto_create', { on: dAuto }); changed.push(`driveAutoCreate=${dAuto}`); }
+    if (dGw === false) { await driveCall('gw_disconnect'); changed.push('gmailCalendar=off'); setGwNote('Gmail and Calendar disconnected. Access revoked at Google and the saved token deleted.'); }
+    if (dGw === true) {
+      const r = await driveCall('gw_start');
+      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'gmailCalendar=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
+      setGwNote(r.j.error ?? 'could not start the connection');
+    }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files go back to MOCK mode. Files already in your Drive stay there.'); }
     if (dDrive === true) {
       const r = await driveCall('drive_start');
@@ -174,19 +257,21 @@ export function SettingsPanel() {
       setDriveNote(r.j.error ?? 'could not start the connection');
     }
     await loadDrive();
+    await loadGw();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null);
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
-  const [sec, setSec] = useState<'general' | 'drive' | 'web' | 'data' | 'security'>('general');
+  const [sec, setSec] = useState<'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security'>('general');
 
   const secs = [
     { id: 'general', label: 'GENERAL', badge: dIdle !== null || dTitle !== null || dBrain !== null ? '*' : '' },
     { id: 'drive', label: 'DRIVE AND BACKUP', badge: dDrive !== null || dAuto !== null ? '*' : '' },
+    { id: 'gmail', label: 'GMAIL AND CALENDAR', badge: dGw !== null ? '*' : '' },
     { id: 'web', label: 'SEARCH AND VOICE', badge: dWeb !== null || dWake !== null ? '*' : '' },
     { id: 'data', label: 'EXPORT AND IMPORT' },
     { id: 'security', label: 'SECURITY AND ABOUT' },
@@ -272,6 +357,20 @@ export function SettingsPanel() {
         {drive?.connected && <RestoreFromBackup onNote={setDriveNote} />}
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+      </div>
+        </>
+      )}
+      {sec === 'gmail' && (
+        <>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read and send Gmail, and your calendar. Every single action asks for your approval first, with its exact content.</div>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+          <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
+          <input type="checkbox" aria-label="Gmail and Calendar" checked={gwOn} onChange={(e) => setDGw(e.target.checked === !!gw?.connected ? null : e.target.checked)} />
+        </label>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Separate from Drive: its own Google consent with exactly four permissions: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own. Turn on, press SAVE, and Google asks you to allow JARVIS. Every read, send, trash and calendar change is a proposal below that you approve or reject: nothing runs on its own, and approvals expire after 15 minutes. Turning it off revokes the access at Google and deletes the saved token.{gw && !gw.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
+        {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
+        {gw?.connected && <GwApprovals />}
       </div>
         </>
       )}
