@@ -328,7 +328,9 @@ async function proposeDevice(type: string, rest: Record<string, unknown>): Promi
   try {
     const list = await fetch('/api/companion', { headers: authHeaders() });
     const j = await list.json();
-    const dev = (j.devices ?? []).find((d: any) => !d.revoked);
+    const real = (j.devices ?? []).find((d: any) => !d.revoked && !d.cloud);
+    const cloud = type === 'browser_read' || type === 'browser_shot' ? (j.devices ?? []).find((d: any) => !d.revoked && d.cloud) : undefined;
+    const dev = real ?? cloud;
     if (!dev) return { status: 'failed', detail: 'no paired device; the user must pair one in the COMPANION tab' };
     const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'queue', source: 'model', deviceId: dev.id, type, args: rest }) });
     const out = await r.json();

@@ -124,7 +124,7 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'A web page cannot control your phone or computer, so JARVIS uses a small companion you pair once with a one-time code. The companion only runs a fixed list of commands.',
       'Every command waits in COMPANION for your approval with a hash, and expires if you do not decide in time. Output is never treated as instructions.',
-      'BROWSER: ask JARVIS to read or photograph a public web page. The companion opens it in a clean headless Chrome or Edge on your PC with no cookies and no logins, and only public https pages (no localhost, no private or IP addresses). You see the text or picture in COMPANION after you approve; page text is untrusted and is never fed back as instructions. Clicking or typing in a page is not part of this and stays a separate high-risk approval.',
+      'BROWSER: ask JARVIS to read or photograph a public web page. The companion opens it in a clean headless Chrome or Edge on your PC with no cookies and no logins, and only public https pages (no localhost, no private or IP addresses). You see the text or picture in COMPANION after you approve; page text is untrusted and is never fed back as instructions. With no PC connected, JARVIS cloud browser (listed in DEVICES, always available) does the same from the server: public https pages only, same approval of the exact payload, no cookies or logins, up to 20 runs a day, and the first run can take several seconds. Clicking or typing in a page is not part of this and stays a separate high-risk approval.',
     ],
   },
   {

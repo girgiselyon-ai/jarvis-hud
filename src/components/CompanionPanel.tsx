@@ -5,7 +5,7 @@ import { continueAfterDecision } from '../lib/jarvis';
 import { SectionBar } from './TabFrame';
 import { ApprovalCard } from './ApprovalCard';
 
-interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
+interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean; cloud?: boolean }
 interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
 interface WL { risk: 'low' | 'read' | 'high'; desc: string }
 const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> = {
@@ -89,6 +89,7 @@ export function CompanionPanel() {
 
   const active = devices.filter((d) => !d.revoked);
   const dev = f.deviceId || active[0]?.id || '';
+  const realActive = active.filter((d) => !d.cloud);
   const queue = async () => {
     const args: Record<string, unknown> = { ...f.v };
     if (f.type === 'mouse_click') { args.x = Number(f.v.x); args.y = Number(f.v.y); }
@@ -123,11 +124,11 @@ export function CompanionPanel() {
           On the PC: <code>node jarvis-companion.mjs --url {typeof location !== 'undefined' ? location.origin : ''} --code CODE</code> (file is in the repo under companion/). Whitelist: {Object.keys(types).join(', ')}. Add <code>--local-confirm</code> to also confirm risky actions in the PC window.
         </div>
         <div className="flex flex-col gap-1.5">
-          {devices.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no devices paired</div>}
+          {realActive.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no PC paired. The cloud browser below still works for public web pages.</div>}
           {devices.map((d) => (
             <div key={d.id} className="flex items-center justify-between gap-2 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-              <span>{d.name} . {d.revoked ? 'REVOKED' : d.lastSeen && Date.now() - Date.parse(d.lastSeen) < 30000 ? 'ONLINE' : 'OFFLINE'}</span>
-              {!d.revoked && <button className={btn} onClick={() => { if (window.confirm('Revoke this device? It must be paired again with a new code.')) void post({ action: 'revoke', id: d.id }); }}>REVOKE</button>}
+              <span>{d.name} . {d.cloud ? 'ALWAYS AVAILABLE . only reads or photographs public web pages' : d.revoked ? 'REVOKED' : d.lastSeen && Date.now() - Date.parse(d.lastSeen) < 30000 ? 'ONLINE' : 'OFFLINE'}</span>
+              {!d.revoked && !d.cloud && <button className={btn} onClick={() => { if (window.confirm('Revoke this device? It must be paired again with a new code.')) void post({ action: 'revoke', id: d.id }); }}>REVOKE</button>}
             </div>
           ))}
         </div>
@@ -135,7 +136,7 @@ export function CompanionPanel() {
 
       {sec === 'new' && <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
         <div className="panel-header pb-2"><span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">NEW COMMAND</span></div>
-        {active.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--alert)]">No paired device. Pair one in 1 DEVICES first.</div>}
+        {realActive.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--alert)]">No paired PC. Only the cloud browser is available (browser_read, browser_shot). Pair a PC in 1 DEVICES for everything else.</div>}
         <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Pick the device and the command, fill the fields, press REQUEST. Nothing runs yet: it goes to 3 QUEUE and waits for your APPROVE on the exact payload.</div>
         <div className="flex gap-2 flex-wrap items-center">
           <select className={input} value={dev} onChange={(e) => setF({ ...f, deviceId: e.target.value })}>

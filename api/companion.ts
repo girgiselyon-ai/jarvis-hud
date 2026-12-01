@@ -15,6 +15,7 @@ import { runSelfScan } from './_lib/selfscan.js';
 import { mediaCatalog, mediaQuote, mediaRun } from './_lib/media-jobs.js';
 import { saveDestinations, savePlanAction, saveRunAction } from './_lib/save-plan.js';
 import { inbox } from './_lib/inbox.js';
+import { CLOUD_ID, CLOUD_NAME, runCloudCommand } from './_lib/cloudbrowser.js';
 import { smokeRun, smokeLast } from './_lib/smoke.js';
 import { RISK_TABLE } from './_lib/risk.js';
 import { backupToDrive } from './_lib/backup.js';
@@ -255,6 +256,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       } else if (a === 'approve' || a === 'reject') {
         const r = await decideCommand(db, String(b.id ?? ''), a === 'approve', String(b.hash ?? ''));
         if (!r.ok) { res.status(400).json({ error: r.error }); return; }
+        if (a === 'approve') { const c: any = await db.collection('dev_commands').findOne({ _id: String(b.id ?? '') }); if (c?.deviceId === CLOUD_ID) await runCloudCommand(db, c._id); }
       } else if (a === 'revoke') {
         if (!(await revokeDevice(db, String(b.id ?? '')))) { res.status(400).json({ error: 'unknown device' }); return; }
       } else {
@@ -316,7 +318,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(405).json({ error: 'method not allowed' });
       return;
     }
-    const devices = (await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked }));
+    const devices = [...(await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked })), { id: CLOUD_ID, name: CLOUD_NAME, createdAt: null, lastSeen: null, revoked: false, cloud: true }];
     const commands = (await db.collection('dev_commands').find({}).sort({ createdAt: -1 }).limit(20).toArray()).map((c: any) => ({ id: c._id, deviceId: c.deviceId, type: c.type, args: c.args, status: c.status, source: c.source ?? 'user', hash: c.hash ?? '', hasImage: !!c.image, createdAt: c.createdAt, approvedUntil: c.approvedUntil ?? null, result: c.result ?? null }));
     res.status(200).json({ devices, commands, whitelist: WHITELIST, approvalSeconds: APPROVAL_SECONDS });
   } catch {

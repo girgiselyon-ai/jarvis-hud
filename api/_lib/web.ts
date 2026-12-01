@@ -97,7 +97,7 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
   return { ok: false, error: `no search provider answered (${notes.join('; ')})` };
 }
 
-const privateIp = (ip: string): boolean => {
+export const privateIp = (ip: string): boolean => {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);
     return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) || a >= 224;

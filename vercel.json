@@ -51,7 +51,8 @@
   ],
   "functions": {
     "api/companion.ts": {
-      "includeFiles": "node_modules/pptxgenjs/dist/pptxgen.cjs.js"
+      "includeFiles": "{node_modules/pptxgenjs/dist/pptxgen.cjs.js,node_modules/@sparticuz/chromium/bin/**}",
+      "maxDuration": 60
     }
   }
 }

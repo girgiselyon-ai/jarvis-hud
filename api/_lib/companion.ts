@@ -179,8 +179,10 @@ export async function authDevice(db: any, token: string): Promise<Doc | null> {
 }
 
 export async function queueCommand(db: any, deviceId: string, type: unknown, args: unknown, source: 'user' | 'model' = 'user'): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const dev: Doc | null = await db.collection('dev_devices').findOne({ _id: deviceId });
+  const isCloud = deviceId === 'cloud';
+  const dev: Doc | null = isCloud ? { _id: 'cloud', name: 'JARVIS cloud browser' } : await db.collection('dev_devices').findOne({ _id: deviceId });
   if (!dev || dev.revoked) return { ok: false, error: 'unknown or revoked device' };
+  if (isCloud && type !== 'browser_read' && type !== 'browser_shot') return { ok: false, error: 'the cloud browser only reads or photographs public web pages' };
   const v = validateCommand(type, args);
   if (!v.ok) return v;
   const pending = (await db.collection('dev_commands').find({ status: 'pending_approval' }).toArray()).length;
