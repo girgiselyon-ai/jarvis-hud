@@ -130,7 +130,8 @@ export function NotificationCenter() {
     const t = setInterval(() => void load(), 20000);
     const onFocus = () => void load();
     window.addEventListener('focus', onFocus);
-    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
+    window.addEventListener('jarvis:inbox-refresh', onFocus);
+    return () => { clearInterval(t); window.removeEventListener('focus', onFocus); window.removeEventListener('jarvis:inbox-refresh', onFocus); };
   }, [load]);
 
   // A newly due reminder announces itself once: terminal line, bell pulse, and a browser notification when allowed.
