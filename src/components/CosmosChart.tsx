@@ -96,6 +96,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [focusRun, setFocusRun] = useState('');
   // Server-side chat trace (metadata only) + brain audit tail: what the system really did per prompt.
   const tracesRef = useRef<any[]>([]);
+  // 3D view: drag rotates the brain (ry left/right, rx up/down); idle 30s -> slow spin; double-click resets.
+  const viewRef = useRef({ ry: 0, rx: 0, lastInteract: -1e15 });
+  const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
+  const suppressClickRef = useRef(0);
   const [traces, setTraces] = useState<any[]>([]);
   const auditsRef = useRef<Array<{ at: string; type: string; target: string; detail: string }>>([]);
   const focusedStory = (): Story | null => {
@@ -197,7 +201,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const pl = n.providers ?? [];
         const al = t.agents ?? [];
         const provs: Node[] = pl.map((p: any, i: number) => ({
-          id: p.id, name: p.name, kind: 'provider' as const, raw: p,
+          id: p.id, name: p.name, kind: 'provider' as const,
+          raw: { ...p, connect: p.state === 'no_credential' || p.state === 'credential_failed' ? { place: 'settings/providers', label: 'ENTER KEY' } : undefined },
           tone: !p.policy.enabled ? 'off' : p.state === 'ready' ? 'live' : p.state === 'mock_ready' ? 'mock' : 'off',
           r: bigRef.current ? 0.46 : 0.52, speed: 0.00018, phase: (i / Math.max(1, pl.length)) * Math.PI * 2,
         }));
@@ -233,21 +238,24 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           const pendDrive = (Array.isArray(da) ? da : da?.actions ?? []).filter((x: any) => x.status === 'pending_approval').length;
           const pendDev = (dv?.commands ?? []).filter((x: any) => x.status === 'pending_approval' || x.status === 'pending').length;
           const mk = (id: string, name: string, tone: Tone, raw: any): Omit<Node, 'phase' | 'r' | 'speed'> => ({ id: 'sys:' + id, name, kind: 'system', tone, raw });
+          const wikiPend = (wk?.proposals ?? []).length, corePend = (cm?.proposals ?? []).length, ghPend = (gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length, draftSkills = skills.filter((x) => x.status === 'draft').length + reg.filter((x) => x.kind === 'agent' && x.status === 'draft').length;
+          const mockServers = servers.filter((x: any) => x.mode !== 'live').length;
+          const noKey = pl.filter((p: any) => p.state === 'no_credential' || p.state === 'credential_failed').length;
           const items = [
-            mk('drive', 'Drive', ds?.connected ? 'live' : 'mock', { title: 'GOOGLE DRIVE', rows: [['status', ds?.connected ? `LIVE . ${ds.email}` : 'MOCK, not connected'], ['scope', 'only the JARVIS folder (drive.file)'], ['auto-create', ds?.autoCreate ? 'ON (create only, never overwrite)' : 'OFF, every write asks'], ['waiting', `${pendDrive} Drive action(s) need your approval`]] }),
-            mk('skills', `Skills ${skills.length}`, skills.length ? 'live' : 'off', { title: 'SKILLS LIBRARY', rows: [['total', `${skills.length} (${skills.filter((x) => x.status === 'approved').length} approved, ${skills.filter((x) => x.needs).length} need something)`], ['run', 'only when you start them']] }),
-            mk('plugins', `MCP ${servers.length}`, servers.some((x) => x.mode === 'live' && x.allow.length) ? 'live' : servers.length ? 'mock' : plugins.length ? 'draft' : 'off', { title: 'MCP SERVERS AND PLUGINS', rows: [['servers', servers.length ? servers.map((x) => `${x.name} (${x.mode.toUpperCase()}, ${x.allow.length} allowed)`).join(', ') : 'none added yet'], ['library entries', `${plugins.length} listed, ${plugins.filter((x) => x.needs).length} need a client or runner`], ['rule', 'no tool runs until you allow it; stdio servers cannot run here']] }),
-            mk('core', `Core ${(cm?.entries ?? []).length}`, (cm?.entries ?? []).length ? 'live' : 'off', { title: 'CORE MEMORY', rows: [['entries', `${(cm?.entries ?? []).length}/100 (${(cm?.entries ?? []).filter((x: any) => x.category === 'personal').length} personal, ${(cm?.entries ?? []).filter((x: any) => x.category === 'general').length} general)`], ['shared with AI', `${(cm?.entries ?? []).filter((x: any) => x.share).length}`], ['proposals waiting', `${(cm?.proposals ?? []).length}`], ['rule', 'JARVIS proposes only, you approve']] }),
+            mk('drive', 'Drive', ds?.connected ? 'live' : 'mock', { approvals: pendDrive ? { count: pendDrive, place: 'library/files', label: 'FILES' } : undefined, connect: ds?.connected ? undefined : { place: 'settings/companion', label: 'CONNECT GOOGLE' }, title: 'GOOGLE DRIVE', rows: [['status', ds?.connected ? `LIVE . ${ds.email}` : 'MOCK, not connected'], ['scope', 'only the JARVIS folder (drive.file)'], ['auto-create', ds?.autoCreate ? 'ON (create only, never overwrite)' : 'OFF, every write asks'], ['waiting', `${pendDrive} Drive action(s) need your approval`]] }),
+            mk('skills', `Skills ${skills.length}`, skills.length ? 'live' : 'off', { approvals: draftSkills ? { count: draftSkills, place: 'library/helpers', label: 'HELPERS' } : undefined, title: 'SKILLS LIBRARY', rows: [['total', `${skills.length} (${skills.filter((x) => x.status === 'approved').length} approved, ${skills.filter((x) => x.needs).length} need something)`], ['run', 'only when you start them']] }),
+            mk('plugins', `MCP ${servers.length}`, servers.some((x) => x.mode === 'live' && x.allow.length) ? 'live' : servers.length ? 'mock' : plugins.length ? 'draft' : 'off', { connect: mockServers ? { place: 'library/tools', label: 'CONNECT MCP' } : undefined, title: 'MCP SERVERS AND PLUGINS', rows: [['servers', servers.length ? servers.map((x) => `${x.name} (${x.mode.toUpperCase()}, ${x.allow.length} allowed)`).join(', ') : 'none added yet'], ['library entries', `${plugins.length} listed, ${plugins.filter((x) => x.needs).length} need a client or runner`], ['rule', 'no tool runs until you allow it; stdio servers cannot run here']] }),
+            mk('core', `Core ${(cm?.entries ?? []).length}`, (cm?.entries ?? []).length ? 'live' : 'off', { approvals: corePend ? { count: corePend, place: 'library/memory', label: 'MEMORY' } : undefined, title: 'CORE MEMORY', rows: [['entries', `${(cm?.entries ?? []).length}/100 (${(cm?.entries ?? []).filter((x: any) => x.category === 'personal').length} personal, ${(cm?.entries ?? []).filter((x: any) => x.category === 'general').length} general)`], ['shared with AI', `${(cm?.entries ?? []).filter((x: any) => x.share).length}`], ['proposals waiting', `${(cm?.proposals ?? []).length}`], ['rule', 'JARVIS proposes only, you approve']] }),
             mk('knowledge', `Know ${(kn?.docs ?? []).length}`, (kn?.docs ?? []).length ? 'live' : 'off', { title: 'CORE KNOWLEDGE', rows: [['documents', `${(kn?.docs ?? []).length}/10`], ['stored', `${((kn?.docs ?? []).reduce((n: number, d: any) => n + d.chars, 0)).toLocaleString('en')} characters in Drive JARVIS/knowledge`], ['sections', [...new Set((kn?.docs ?? []).map((d: any) => d.section))].join(', ') || 'none'], ['rule', 'JARVIS gets 2 passages per search, as data']] }),
-            mk('wiki', `Wiki ${(wk?.pages ?? []).length}`, (wk?.pages ?? []).length ? 'live' : 'off', { title: 'JARVIS WIKI', rows: [['pages', `${(wk?.pages ?? []).filter((x: any) => x.status === 'approved').length} approved, ${(wk?.pages ?? []).filter((x: any) => x.status === 'draft').length} draft`], ['edits waiting', `${(wk?.proposals ?? []).length}`], ['links', `${(wk?.pages ?? []).reduce((n: number, x: any) => n + x.links.length, 0)}`], ['rule', 'new pages are drafts, edits need your approval']] }),
-            mk('github', `PRs ${(gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length}`, gh?.mode === 'LIVE' && (gh?.repos ?? []).length ? 'live' : (gh?.repos ?? []).length ? 'mock' : 'off', { title: 'GITHUB PULL REQUESTS', rows: [['status', gh?.mode === 'LIVE' ? 'LIVE . token on the server' : 'MOCK, no token yet'], ['allowed repos', (gh?.repos ?? []).length ? (gh.repos as string[]).join(', ') : 'none yet (add in AGENTS > PULL REQUESTS)'], ['waiting for your approval', String((gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length)], ['rule', 'you approve the exact hash . branch and PR only . never merges']] }),
+            mk('wiki', `Wiki ${(wk?.pages ?? []).length}`, (wk?.pages ?? []).length ? 'live' : 'off', { approvals: wikiPend ? { count: wikiPend, place: 'library/wiki', label: 'WIKI' } : undefined, title: 'JARVIS WIKI', rows: [['pages', `${(wk?.pages ?? []).filter((x: any) => x.status === 'approved').length} approved, ${(wk?.pages ?? []).filter((x: any) => x.status === 'draft').length} draft`], ['edits waiting', `${(wk?.proposals ?? []).length}`], ['links', `${(wk?.pages ?? []).reduce((n: number, x: any) => n + x.links.length, 0)}`], ['rule', 'new pages are drafts, edits need your approval']] }),
+            mk('github', `PRs ${(gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length}`, gh?.mode === 'LIVE' && (gh?.repos ?? []).length ? 'live' : (gh?.repos ?? []).length ? 'mock' : 'off', { approvals: ghPend ? { count: ghPend, place: 'work/pr', label: 'PULL REQUESTS' } : undefined, title: 'GITHUB PULL REQUESTS', rows: [['status', gh?.mode === 'LIVE' ? 'LIVE . token on the server' : 'MOCK, no token yet'], ['allowed repos', (gh?.repos ?? []).length ? (gh.repos as string[]).join(', ') : 'none yet (add in AGENTS > PULL REQUESTS)'], ['waiting for your approval', String((gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length)], ['rule', 'you approve the exact hash . branch and PR only . never merges']] }),
             mk('health', lm?.smoke ? `Health ${String(lm.smoke.overall).toUpperCase()}` : 'Health', lm?.smoke ? (lm.smoke.overall === 'green' ? 'live' : 'mock') : 'off', { title: 'HEALTH . LIMITS . RISK', rows: [['smoke test', lm?.smoke ? `${String(lm.smoke.overall).toUpperCase()} at ${new Date(lm.smoke.at).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo' })}` : 'not run yet (PROVIDERS tab)'], ...(lm?.providers ?? []).map((p: any) => [p.label, `${p.state}, ${p.today} calls today${p.errors429 ? `, ${p.errors429} limit hits` : ''}${p.reqLeft !== null ? `, ${p.reqLeft} left` : ''}`]), ['risk levels', 'READ auto . WRITE, money and deletion need your APPROVE']] }),
             mk('summary', 'Summary', t?.digest?.enabled ? 'live' : 'off', { title: 'MORNING SUMMARY', rows: [['status', t?.digest?.enabled ? `ON . daily at ${t.digest.at}` : 'OFF (switch on in ROUTINES)'], ['last', (t?.digests ?? [])[0] ? `${t.digests[0].day}: ${String(t.digests[0].text).split('\n')[0]}` : 'none yet'], ['rule', 'plain facts from your own records, no model call']] }),
             mk('web', 'Web', ws?.enabled === false ? 'off' : ws?.mode === 'live' ? 'live' : 'mock', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily' : 'MOCK, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
             mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
-            mk('device', 'Device', devs.length ? 'live' : 'off', { title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
+            mk('device', 'Device', devs.length ? 'live' : 'off', { approvals: pendDev ? { count: pendDev, place: 'settings/companion', label: 'COMPANION' } : undefined, title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
             mk('approvals', `Waiting ${pendDrive + pendDev}`, pendDrive + pendDev ? 'live' : 'draft', { title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['note', 'approve or reject them in FILES / COMPANION']] }),
-            mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { title: 'BRAIN AND FALLBACK', rows: [['main', 'Google Gemini'], ['fallback', 'every Gemini model in order, then the ladder in PROVIDERS in the order you saved (Groq sits where you put it). A missing key is skipped, a local provider is skipped from the cloud (logged).'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
+            mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'mock', { connect: noKey ? { place: 'settings/providers', label: 'ENTER KEY' } : undefined, title: 'BRAIN AND FALLBACK', rows: [['main', 'Google Gemini'], ['fallback', 'every Gemini model in order, then the ladder in PROVIDERS in the order you saved (Groq sits where you put it). A missing key is skipped, a local provider is skipped from the cloud (logged).'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
           ];
           sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));
         }
@@ -335,9 +343,25 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         return COLORS[tOf(n)];
       };
       const waitNow = !!sty?.waiting, doneNow = !!sty?.done;
+      const vw = viewRef.current;
+      if (now - vw.lastInteract > 30000) vw.ry += 0.00035;
+      // Every node sits on a 3D shell (orbit angle + per-kind elevation), the whole cloud rotates with the view.
+      const elevOf = (n: Node): number => {
+        const h = (n.id.charCodeAt(1) || 3) + (n.id.charCodeAt(n.id.length - 1) || 7);
+        const jitter = ((h % 7) - 3) * 0.045;
+        const base = n.kind === 'provider' ? 0.14 : n.kind === 'agent' ? 0.3 : n.kind === 'task' ? 0.42 : n.kind === 'run' ? 0.38 : n.kind === 'trace' ? 0.18 : n.kind === 'stage' ? 0.26 : 0.32;
+        return (h % 2 ? 1 : -1) * base + jitter;
+      };
+      const cosY = Math.cos(vw.ry), sinY = Math.sin(vw.ry), cosX = Math.cos(vw.rx), sinX = Math.sin(vw.rx);
       const pos = nodes.current.map((n) => {
         const a = n.phase + now * n.speed;
-        return { n, x: cx + Math.cos(a) * RX * n.r, y: cy + Math.sin(a) * RY * n.r };
+        const el = elevOf(n);
+        const ox = Math.cos(a) * n.r, oy = Math.sin(el) * n.r, oz = Math.sin(a) * n.r;
+        const wx = ox * cosY - oz * sinY;
+        let wz = ox * sinY + oz * cosY;
+        const wy = oy * cosX - wz * sinX;
+        wz = oy * sinX + wz * cosX;
+        return { n, x: cx + wx * RX, y: cy + (wz * 0.85 + wy * 0.35) * RY, depth: wy };
       });
       // camera: ease toward the selected node (or back to full view)
       const target = selRef.current ? pos.find((p) => p.n.id === selRef.current) : null;
@@ -466,15 +490,20 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
       }
       g.font = isFull ? '11px monospace' : '9px monospace';
-      pos.forEach(({ n }, i) => {
+      const drawOrder = pos.map((_, i) => i).sort((a2, b2) => (pos[a2].depth ?? 0) - (pos[b2].depth ?? 0));
+      drawOrder.forEach((i) => {
+        const n = pos[i].n;
         const s = sp[i + 1];
+        const depth = Math.max(-1.2, Math.min(1.2, pos[i].depth ?? 0));
+        const depthScale = 1 + depth * 0.22;
+        g.globalAlpha = 0.5 + 0.5 * ((depth + 1.2) / 2.4);
         const isSel = selRef.current === n.id;
         const tn = tOf(n);
         const col = fillOf(n);
         const hl: any = (sty as any)?.__hl;
         const lit = !!hl && (hl.agent === n.id || hl.prov === n.id || hl.skills === n.id || hl.mcp === n.id || hl.mem === n.id);
         const pulse = tn === 'wait' ? 1 + 0.25 * Math.sin(now / 260) : 1;
-        const k = (isSel ? 1.8 : Math.min(cm.z, 1.3)) * pulse;
+        const k = (isSel ? 1.8 : Math.min(cm.z, 1.3)) * pulse * depthScale;
         g.shadowColor = col; g.shadowBlur = tn === 'off' ? 0 : tn === 'wait' ? 30 : isSel ? 22 : 10;
         g.fillStyle = col;
         g.beginPath();
@@ -493,6 +522,22 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
         if (n.kind !== 'trace' || isSel) g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
+        // Interactive markers: amber pulsing dot = approvals waiting (with count); gray dot = needs connecting.
+        const appr = (n.raw as any)?.approvals, conn = (n.raw as any)?.connect;
+        if (appr?.count) {
+          g.globalAlpha = 0.6 + 0.4 * Math.sin(now / 280);
+          g.fillStyle = COLORS.wait; g.shadowColor = COLORS.wait; g.shadowBlur = 12;
+          g.beginPath(); g.arc(s.x + 10 * k, s.y - 10 * k, 4.5 * k, 0, Math.PI * 2); g.fill();
+          g.shadowBlur = 0; g.globalAlpha = 1;
+          g.fillStyle = '#120a00'; g.font = `bold ${Math.max(8, 7 * k)}px monospace`; g.textAlign = 'center';
+          g.fillText(String(appr.count), s.x + 10 * k, s.y - 10 * k + 2.6 * k);
+          g.textAlign = 'start'; g.font = isFull ? '11px monospace' : '9px monospace';
+        } else if (conn) {
+          g.fillStyle = '#8b86a8'; g.globalAlpha = 0.9;
+          g.beginPath(); g.arc(s.x + 10 * k, s.y - 10 * k, 3.5 * k, 0, Math.PI * 2); g.fill();
+          g.globalAlpha = 1;
+        }
+        g.globalAlpha = 1;
       });
       if (sty && sty.stages[sty.active]) {
         const sa = pos.findIndex((p) => p.n.id === 'stage:' + sty.active);
@@ -532,7 +577,29 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     };
   }, []);
 
+  const onPointerDown = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    dragRef.current = { x: e.clientX, y: e.clientY, moved: false };
+    viewRef.current.lastInteract = performance.now();
+  };
+  const onPointerMoveDrag = (e: React.PointerEvent<HTMLCanvasElement>): void => {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moved && Math.abs(dx) + Math.abs(dy) < 5) return;
+    d.moved = true;
+    viewRef.current.ry += dx * 0.006;
+    viewRef.current.rx = Math.max(-1.1, Math.min(1.1, viewRef.current.rx + dy * 0.006));
+    d.x = e.clientX; d.y = e.clientY;
+    viewRef.current.lastInteract = performance.now();
+  };
+  const onPointerUp = (): void => {
+    if (dragRef.current?.moved) suppressClickRef.current = Date.now();
+    dragRef.current = null;
+    viewRef.current.lastInteract = performance.now();
+  };
+  const onDoubleClick = (): void => { viewRef.current.ry = 0; viewRef.current.rx = 0; viewRef.current.lastInteract = performance.now(); };
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (Date.now() - suppressClickRef.current < 300) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
     let best: { id: string; d: number } | null = null;
@@ -694,6 +761,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           {rows.map(([k, v]) => (
             <div key={k} className="flex gap-2"><span className="text-[var(--text-dim)] w-16 shrink-0">{k}</span><span className="text-[var(--text-main)] break-words">{v}</span></div>
           ))}
+          {(node?.raw?.approvals || node?.raw?.connect) && (
+            <div className="flex flex-wrap gap-1.5 mt-1">
+              {node.raw.approvals && (
+                <>
+                  <a href={`#${node.raw.approvals.place}`} className="hud-btn px-2 py-0.5 text-[10px]">OPEN {node.raw.approvals.label} ({node.raw.approvals.count})</a>
+                  <button type="button" className="hud-btn px-2 py-0.5 text-[10px]" onClick={() => document.getElementById('notifBell')?.click()}>OPEN NOTIFY</button>
+                </>
+              )}
+              {node.raw.connect && <a href={`#${node.raw.connect.place}`} className="hud-btn px-2 py-0.5 text-[10px]">{node.raw.connect.label}</a>}
+            </div>
+          )}
           <div className="flex gap-2">
             <span className="text-[var(--text-dim)] w-16 shrink-0">now</span>
             <span className="text-[var(--text-main)]">
@@ -709,7 +787,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   if (full) {
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
-        <canvas ref={cv} onClick={onClick} className="w-full h-full block cursor-pointer" aria-label="Providers and agents orbiting JARVIS" />
+        <canvas ref={cv} onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click to reset" />
         {narrow ? (
           <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
         ) : (
@@ -729,7 +807,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       </div>
       {storyBar}
       {nowPanel}
-      <canvas ref={cv} onClick={onClick} className="w-full block cursor-pointer" style={{ height: big ? 560 : 340 }} data-x="" aria-label="Providers and agents orbiting JARVIS" />
+      <canvas ref={cv} onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click to reset" />
       {detail}
     </div>
   );
