@@ -1,4 +1,5 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
+import { PERSONA_EN } from '../src/lib/persona.js';
 import { coreContext } from './_lib/core.js';
 import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
@@ -26,7 +27,7 @@ interface ToolDeclaration {
 
 /** Shared by the browser bundle and the /api/chat serverless proxy. */
 export const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + IDENTITY + ' ' + HONESTY;
+  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 

@@ -1,6 +1,6 @@
 # JARVIS Persona - DRAFT for Elyon's review
 
-Status: DRAFT ONLY. Not wired into any live behavior. Nothing in the running app reads this file.
+Status: APPROVED by Elyon. The EN blocks are wired into chat context via src/lib/persona.ts (regenerate: node scripts/build-persona.mjs).
 This text is the personality of JARVIS: how it speaks and what it values. It is style and values
 only. It carries none of Elyon's memories, private life or data, and it never will.
 

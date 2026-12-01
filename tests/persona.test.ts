@@ -33,3 +33,20 @@ test('persona draft is style and values only, and says so itself', () => {
   // It must explicitly forbid sharing the owner's private life.
   assert.match(persona, /never shares or hints at Elyon's private memories/i);
 });
+
+test('the wired persona matches the approved doc exactly (no drift)', async () => {
+  const { PERSONA_EN } = await import('../src/lib/persona.ts');
+  const body = persona.split('---').slice(1).join('---');
+  const re = /## (.+?) \/ [^\n]+\n\nEN:\n([\s\S]*?)\n\nAR:\n/g;
+  const parts: string[] = [];
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(body))) parts.push(`${m[1].trim()}. ${m[2].split('\n').map((l) => l.trim()).filter(Boolean).join(' ')}`);
+  assert.equal(PERSONA_EN, parts.join(' '), 'src/lib/persona.ts is stale: run node scripts/build-persona.mjs');
+});
+
+test('the wired persona is in the chat system instruction', async () => {
+  const { SYSTEM_INSTRUCTION } = await import('../api/chat.ts');
+  const { PERSONA_EN } = await import('../src/lib/persona.ts');
+  assert.ok(SYSTEM_INSTRUCTION.includes(PERSONA_EN));
+  assert.doesNotMatch(SYSTEM_INSTRUCTION, /British wit/);
+});
