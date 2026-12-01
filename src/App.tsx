@@ -116,7 +116,7 @@ function Shell() {
           <>
         {(
           FULL ? (
-            <div className="cosmos-stage">
+            <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
               <CosmosChart full />
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
                 <SonarPanel />
