@@ -759,7 +759,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     ev('brain_selected', { brain: plan.brain, kind: plan.kind, fallback: !!plan.fallback });
     if (dbRef) {
       coreBlock = await coreContext(dbRef);
-      const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''));
+      const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''), 2, String(req.body?.projectId ?? '').slice(0, 80));
       connNote = await connectionNote(dbRef) + await decisionsNote(dbRef) + recall.note;
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });

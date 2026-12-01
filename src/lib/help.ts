@@ -5,7 +5,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   chat: {
     title: 'CONVERSATIONS',
     what: 'Every chat you had with JARVIS, saved so you can come back to it.',
-    steps: ['Left: the list. Search matches titles and message text.', 'Click one to read the whole thread on the right.', 'RENAME or DELETE sits under each row; delete asks twice.', '+ NEW starts an empty conversation.'],
+    steps: ['Left: the list. Search matches titles and message text.', 'Click one to read the whole thread on the right.', 'RENAME or DELETE sits under each row; delete asks twice.', 'Each chat belongs to a project, so a project only sees its own chats and memory. The buttons above the list switch between this project, GENERAL (no project, its memory goes to Core) and ALL. Older chats stay in GENERAL until you decide otherwise.', '+ NEW starts an empty conversation.'],
   },
 
   projects: {

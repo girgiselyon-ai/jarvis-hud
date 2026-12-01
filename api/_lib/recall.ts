@@ -25,7 +25,7 @@ export function recallKeywords(text: string, max = 8): string[] {
 
 const esc = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-export async function recallPastConvos(db: any, query: string, excludeConvoId?: string, limit = 2): Promise<{ note: string; hits: number }> {
+export async function recallPastConvos(db: any, query: string, excludeConvoId?: string, limit = 2, projectId = ''): Promise<{ note: string; hits: number }> {
   const kws = recallKeywords(query);
   if (!kws.length || !db) return { note: '', hits: 0 };
   let convos: Doc[] = [];
@@ -34,11 +34,13 @@ export async function recallPastConvos(db: any, query: string, excludeConvoId?: 
       .collection('conversations')
       .find({ 'messages.text': { $regex: kws.map(esc).join('|'), $options: 'i' } })
       .sort({ updatedAt: -1 })
-      .limit(8)
+      .limit(24)
       .toArray();
   } catch {
     return { note: '', hits: 0 };
   }
+  // Projects are isolated: a project chat recalls only its own project's chats; a general or older chat recalls only general ones.
+  convos = convos.filter((c) => (projectId ? c.projectId === projectId : !c.projectId)).slice(0, 8);
   const need = Math.min(2, kws.length);
   const cand: Array<{ score: number; at: string; title: string; snippet: string }> = [];
   for (const c of convos) {

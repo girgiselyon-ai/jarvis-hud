@@ -131,6 +131,8 @@ export interface Conversation {
   messages: ConvoMessage[];
   /** True once the title was set by the model or renamed by the user. */
   titled?: boolean;
+  /** The project this chat belongs to. null = a general chat; missing = a chat from before projects owned chats (behaves as before). */
+  projectId?: string | null;
 }
 let convos: Conversation[] = [];
 let activeConvoId: string | null = null;
@@ -403,6 +405,18 @@ export function getActiveProject(): Project | null {
   return projects.find((project) => project.id === activeId) ?? null;
 }
 
+/** The project the current chat works in. A project chat is pinned to its project, a general chat has none (its memory goes to Core), an older chat follows the active project as before. */
+export function chatProject(): Project | null {
+  const convo = activeConversation();
+  if (convo && convo.projectId === null) return null;
+  if (convo && typeof convo.projectId === 'string') return projects.find((p) => p.id === convo.projectId) ?? null;
+  return getActiveProject();
+}
+/** True when the current chat is a general one (no project): memory proposals go to Core. */
+export function isGeneralChat(): boolean {
+  return activeConversation()?.projectId === null;
+}
+
 export function createProject(name: string, note = '', details: ProjectDetails = {}): Project {
   const trimmed = name.trim();
   const project: Project = {
@@ -463,17 +477,19 @@ export function findProject(reference: string): Project | null {
   );
 }
 
-export function switchProject(reference: string): Project | null {
+export function switchProject(reference: string, moveChat = false): Project | null {
   const project = findProject(reference);
   if (!project) return null;
   activeId = project.id;
+  // The person switching in the UI lands in that project's latest chat (or a fresh one on the next message). A model-driven switch never moves the chat under the user.
+  if (moveChat) activeConvoId = convos.find((c) => c.projectId === project.id)?.id ?? null;
   persist();
   emit();
   return project;
 }
 
 export function rememberFact(text: string, reference?: string, meta: FactMeta = {}, source: FactSource = 'user'): ProjectFact | null {
-  const target = reference ? findProject(reference) : getActiveProject();
+  const target = reference ? findProject(reference) : chatProject();
   const trimmed = text.trim();
   if (!target || !trimmed) return null;
   const fact: ProjectFact = { id: newId('fact'), text: trimmed, at: new Date().toISOString(), ...cleanMeta(meta), source };
@@ -533,7 +549,7 @@ const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.catego
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
 export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[] } | null {
-  const project = getActiveProject();
+  const project = chatProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
@@ -544,7 +560,9 @@ export function projectContext(query = ''): { name: string; note: string; facts:
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {
   const words = terms(query);
-  const all = projects.flatMap((p) => p.facts.map((f) => ({ p, f })));
+  const convo = activeConversation();
+  const scope = convo && convo.projectId === null ? [] : convo && typeof convo.projectId === 'string' ? projects.filter((p) => p.id === convo.projectId) : projects;
+  const all = scope.flatMap((p) => p.facts.map((f) => ({ p, f })));
   const matched = words.length === 0 ? all : all.filter(({ f }) => words.some((w) => `${f.text} ${(f.tags ?? []).join(' ')} ${f.category ?? ''}`.toLowerCase().includes(w)));
   return matched
     .sort((a, b) => score(b.f, words) - score(a.f, words))
@@ -834,7 +852,7 @@ export function canUndo(): string | null {
 
 /** JARVIS never writes memory directly: it proposes, and the user approves. */
 export function proposeFact(text: string, reference?: string, meta: FactMeta = {}, updateId?: string): MemoryProposal | null {
-  const target = reference ? findProject(reference) : getActiveProject();
+  const target = reference ? findProject(reference) : chatProject();
   const trimmed = text.trim();
   if (!target || !trimmed) return null;
   const proposal: MemoryProposal = {
@@ -931,8 +949,10 @@ export function activeConversation(): Conversation | null {
   return convos.find((c) => c.id === activeConvoId) ?? null;
 }
 
-export function newConversation(): Conversation {
-  const convo: Conversation = { id: newId('chat'), title: 'New conversation', updatedAt: new Date().toISOString(), messages: [] };
+/** A new chat belongs to the active project unless `projectId` says otherwise (null = a general chat). */
+export function newConversation(projectId?: string | null): Conversation {
+  const pid = projectId === undefined ? (getActiveProject()?.id ?? null) : projectId;
+  const convo: Conversation = { id: newId('chat'), title: 'New conversation', updatedAt: new Date().toISOString(), messages: [], projectId: pid };
   convos = [convo, ...convos].slice(0, 40);
   activeConvoId = convo.id;
   persist();
@@ -941,8 +961,10 @@ export function newConversation(): Conversation {
 }
 
 export function switchConversation(id: string): void {
-  if (!convos.some((c) => c.id === id)) return;
+  const target = convos.find((c) => c.id === id);
+  if (!target) return;
   activeConvoId = id;
+  if (typeof target.projectId === 'string' && projects.some((p) => p.id === target.projectId)) activeId = target.projectId;
   persist();
   emit();
 }

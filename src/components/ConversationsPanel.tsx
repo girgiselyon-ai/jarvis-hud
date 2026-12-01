@@ -6,6 +6,8 @@ import {
   deleteConversation,
   listConversations,
   newConversation,
+  listProjects,
+  getActiveProject,
   switchConversation,
   useProjects,
 } from '../lib/projects';
@@ -15,7 +17,12 @@ const when = (iso?: string) => (iso ? iso.slice(5, 16).replace('T', ' ') : '');
 // Master-detail: the list on the left, the whole transcript on the right.
 export function ConversationsPanel() {
   useProjects();
-  const convos = listConversations();
+  const all = listConversations();
+  const proj = getActiveProject();
+  const [scope, setScope] = useState<'project' | 'general' | 'all'>('project');
+  const nameOf = (id?: string | null) => (typeof id === 'string' ? (listProjects().find((p) => p.id === id)?.name ?? 'deleted project') : 'General');
+  const eff = scope === 'project' && !proj ? 'all' : scope;
+  const convos = eff === 'all' ? all : eff === 'general' ? all.filter((c) => !c.projectId) : all.filter((c) => c.projectId === proj?.id);
   const active = activeConversation();
   const [renaming, setRenaming] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -32,9 +39,15 @@ export function ConversationsPanel() {
         <div className="flex items-center gap-2">
           <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="search titles and messages" aria-label="search conversations"
             className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 font-mono-tech text-[11px] text-[var(--text-main)] outline-none" />
-          <button type="button" onClick={() => newConversation()} className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest">+ NEW</button>
+          <button type="button" onClick={() => newConversation(eff === 'general' ? null : undefined)} className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" title={eff === 'general' ? 'New general chat (no project)' : proj ? `New chat in ${proj.name}` : 'New chat'}>+ NEW</button>
+          <button type="button" onClick={() => { newConversation(null); setScope('general'); }} className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" title="A chat that belongs to no project. Its memory goes to Core.">+ GENERAL</button>
         </div>
-        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">{shown.length} of {convos.length} conversation(s)</div>
+        <div className="flex gap-1.5 flex-wrap font-mono-tech text-[10px]">
+          {([['project', proj ? proj.name.slice(0, 18).toUpperCase() : 'PROJECT'], ['general', 'GENERAL'], ['all', 'ALL']] as const).map(([k, label]) => (
+            <button key={k} type="button" onClick={() => setScope(k)} className={`hud-btn px-2 py-0.5 tracking-widest ${eff === k ? 'active' : ''}`}>{label}</button>
+          ))}
+        </div>
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">{shown.length} of {convos.length} conversation(s){eff === 'project' && proj ? ` in ${proj.name}` : ''}</div>
         {convos.length === 0 ? (
           <p className="font-mono-tech text-[11px] text-[var(--text-dim)] leading-relaxed">Empty. Talk to JARVIS in HOME and each thread is saved here, or press + NEW.</p>
         ) : (
@@ -52,7 +65,7 @@ export function ConversationsPanel() {
                       className="min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.4)] rounded px-1.5 py-0.5 text-xs text-[var(--text-main)] outline-none" />
                   ) : (
                     <button type="button" className="text-left" onClick={() => switchConversation(convo.id)}>
-                      <span className="block truncate text-[var(--text-main)]">{convo.title}</span>
+                      <span className="block truncate text-[var(--text-main)]">{convo.title}{eff === 'all' ? <span className="text-[9px] text-[var(--primary)]"> . {nameOf(convo.projectId).slice(0, 16)}</span> : null}</span>
                       <span className="block truncate text-[10px] text-[var(--text-dim)]">{convo.messages.length} msg . {when(last?.at)} {last ? `. ${last.text.slice(0, 40)}` : ''}</span>
                     </button>
                   )}

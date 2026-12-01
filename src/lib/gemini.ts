@@ -3,7 +3,7 @@ import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, tr
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
-import { deleteProject, findProject, pageAlreadyRead } from './projects';
+import { deleteProject, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -49,6 +49,20 @@ const SUBSYSTEM_ALIASES: Record<string, string> = {
 };
 
 /** Executes a HUD or project tool call requested by the brain. */
+async function coreRemember(args: Record<string, unknown>): Promise<ToolResult> {
+  if (getCaptureMode() === 'manual_only') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to add it in the Memory panel' };
+  const cat = args.category === 'preferences' ? 'preference' : args.category === 'personal_context' ? 'personal' : 'general';
+  try {
+    const res = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'core_propose', kind: 'add', text: String(args.text ?? ''), category: cat, importance: args.importance }) });
+    const j = (await res.json().catch(() => ({}))) as { ok?: boolean; error?: string };
+    if (!res.ok || !j.ok) return { status: 'failed', detail: `not proposed: ${j.error ?? 'refused'}` };
+  } catch {
+    return { status: 'failed', detail: 'could not reach core memory' };
+  }
+  logTerminal(`CORE MEMORY PROPOSED (AWAITING YOUR APPROVAL): ${String(args.text ?? '').slice(0, 80)}`, 'info');
+  return { status: 'executed', fact: String(args.text ?? ''), detail: 'this is a general chat with no project, so it was proposed to CORE memory; saved after the user approves it' };
+}
+
 export function executeToolCall(name: string, args: Record<string, unknown>): ToolResult | Promise<ToolResult> {
   switch (name) {
     case 'set_hud_protocol': {
@@ -111,12 +125,15 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       return { status: 'executed', outcome: wrote ? 'done' : 'unverified', project: project.name, detail: 'undoable' };
     }
     case 'switch_project': {
+      const bound = activeConversation()?.projectId;
+      if (typeof bound === 'string' && findProject(String(args.name ?? ''))?.id !== bound) return { status: 'failed', detail: 'this chat belongs to its own project; the user switches projects from the Projects tab, which opens that project\'s own chat' };
       const project = switchProject(String(args.name ?? ''));
       if (!project) return { status: 'failed', detail: `no project matching "${args.name ?? ''}"` };
       logTerminal(`PROJECT LINK: ${project.name.toUpperCase()}`, 'info');
       return { status: 'executed', project: project.name, fact: `${project.facts.length} memory entries` };
     }
     case 'remember_fact': {
+      if (isGeneralChat() && !args.project) return coreRemember(args);
       const meta = {
         category: args.category as MemoryCategory | undefined,
         importance: args.importance as number | undefined,

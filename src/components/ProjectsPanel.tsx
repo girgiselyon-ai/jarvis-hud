@@ -90,7 +90,7 @@ export function ProjectsPanel() {
             <div className="flex flex-col gap-1.5 font-mono-tech text-xs overflow-y-auto">
               {projects.map((project) => (
                 <div key={project.id} className={`rounded-lg border px-2.5 py-1.5 flex items-center justify-between gap-2 transition-colors ${active?.id === project.id ? 'border-[rgba(var(--primary-rgb),0.6)] bg-[rgba(var(--primary-rgb),0.1)]' : 'border-[rgba(var(--primary-rgb),0.15)] bg-black/30'}`}>
-                  <button type="button" className="flex flex-col items-start text-left flex-1 min-w-0" onClick={() => { const switched = switchProject(project.id); if (switched) logTerminal(`PROJECT LINK: ${switched.name.toUpperCase()}`, 'info'); }}>
+                  <button type="button" className="flex flex-col items-start text-left flex-1 min-w-0" onClick={() => { const switched = switchProject(project.id, true); if (switched) logTerminal(`PROJECT LINK: ${switched.name.toUpperCase()}`, 'info'); }}>
                     <span className="font-semibold tracking-wider text-[var(--text-main)] truncate max-w-full">{project.name}</span>
                     <span className="text-[10px] text-[var(--text-dim)]">{project.facts.length} memory entries . {(project.status ?? 'active').toUpperCase()}{active?.id === project.id ? ' . OPEN' : ''}</span>
                   </button>

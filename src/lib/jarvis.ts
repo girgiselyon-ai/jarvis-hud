@@ -219,7 +219,7 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, 
   const response = await fetch('/api/chat', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...authHeaders() },
-    body: JSON.stringify({ contents, images: round === 0 ? takeImages() : [], project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents), turnId, round }),
+    body: JSON.stringify({ contents, images: round === 0 ? takeImages() : [], project: projectContext(lastUserText(contents)), stream: true, opMode: getOpMode(), query: lastUserText(contents), projectId: activeConversation()?.projectId ?? '', turnId, round }),
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
