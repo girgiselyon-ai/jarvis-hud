@@ -1,14 +1,27 @@
 type Doc = Record<string, any>;
+const getPath = (d: any, path: string): any => {
+  let cur: any = d;
+  for (const p of path.split('.')) {
+    if (cur == null) return cur;
+    cur = Array.isArray(cur) ? cur.map((x) => x?.[p]).flat() : cur[p];
+  }
+  return cur;
+};
 const match = (d: Doc, q: Doc): boolean =>
   Object.entries(q).every(([k, v]) => {
     if (k === '$or') return (v as Doc[]).some((x) => match(d, x));
-    if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(d[k]);
-    if (v && typeof v === 'object' && '$nin' in v) return !v.$nin.includes(d[k]);
-    if (v && typeof v === 'object' && '$lt' in v) return d[k] < v.$lt;
-    if (v && typeof v === 'object' && '$lte' in v) return d[k] <= v.$lte;
-    if (v && typeof v === 'object' && '$gt' in v) return d[k] > v.$gt;
-    if (v && typeof v === 'object' && '$gte' in v) return d[k] >= v.$gte;
-    return d[k] === v;
+    const val = k.includes('.') ? getPath(d, k) : d[k];
+    if (v && typeof v === 'object' && '$regex' in v) {
+      const re = new RegExp(v.$regex, (v as Doc).$options ?? '');
+      return Array.isArray(val) ? val.some((x) => re.test(String(x))) : re.test(String(val));
+    }
+    if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(val);
+    if (v && typeof v === 'object' && '$nin' in v) return !v.$nin.includes(val);
+    if (v && typeof v === 'object' && '$lt' in v) return val < v.$lt;
+    if (v && typeof v === 'object' && '$lte' in v) return val <= v.$lte;
+    if (v && typeof v === 'object' && '$gt' in v) return val > v.$gt;
+    if (v && typeof v === 'object' && '$gte' in v) return val >= v.$gte;
+    return val === v;
   });
 class Col {
   rows: Doc[] = [];

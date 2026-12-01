@@ -1,5 +1,6 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
 import { coreContext } from './_lib/core.js';
+import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, brainChain, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
@@ -650,8 +651,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     ev('brain_selected', { brain: plan.brain, kind: plan.kind, fallback: !!plan.fallback });
     if (dbRef) {
       coreBlock = await coreContext(dbRef);
-      connNote = await connectionNote(dbRef) + await decisionsNote(dbRef);
+      const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''));
+      connNote = await connectionNote(dbRef) + await decisionsNote(dbRef) + recall.note;
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
+      if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });
     }
   } catch {
     plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
