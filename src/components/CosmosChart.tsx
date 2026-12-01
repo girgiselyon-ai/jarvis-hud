@@ -465,16 +465,22 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <input type="range" min={0} max={Math.max(0, n - 1)} value={Math.min(tick, n - 1)} onChange={(e) => { setPaused(true); setTick(Number(e.target.value)); }} className="w-28" aria-label="step" />
         <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.5, 1, 2, 4].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
       </>; })()}
-      {storyOn && narrLine && story?.scenario === 'chat prompt' && <span data-testid="narration" className="basis-full text-[var(--primary)]">JARVIS: {narrLine}</span>}
-      {story && <>
-        <span className="text-[var(--text-main)]">STAGE {Math.min(story.active + 1, 6)}/6 {story.stages[story.active]?.label}</span>
-        <span className="text-[var(--text-main)]">STEP {story.step}/{story.maxSteps}</span>
-        <span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY . real run' : story.source === 'live' ? 'LIVE' : 'MOCK . no real run'}</span>
-        {story.waiting && <span style={{ color: COLORS.wait }} className="font-bold">WAITING FOR YOUR APPROVAL</span>}
-        {story.done && <span style={{ color: COLORS.live }}>DONE</span>}
-        {story.halted && <span className="text-[var(--alert)]">RUN STOPPED</span>}
-        <span className="flex gap-1">{story.stages.map((x, i) => <span key={x.id} title={x.label} style={{ background: COLORS[x.status === 'done' ? 'live' : x.status === 'active' ? 'mock' : x.status === 'waiting' ? 'wait' : 'off'], opacity: x.status === 'skipped' ? 0.4 : 1 }} className="inline-block w-4 h-1.5 rounded">{i < 0 ? '' : ''}</span>)}</span>
-      </>}
+      {(storyOn && narrLine && story?.scenario === 'chat prompt') || story ? (
+        <div className="basis-full flex flex-col md:flex-row md:items-center gap-x-3 gap-y-1 min-w-0">
+          {storyOn && narrLine && story?.scenario === 'chat prompt' && <span data-testid="narration" className="text-[var(--primary)] md:shrink-0">JARVIS: {narrLine}</span>}
+          {story && <>
+            <span className="flex flex-wrap items-center gap-2 min-w-0">
+              <span className="text-[var(--text-main)]">STAGE {Math.min(story.active + 1, 6)}/6 {story.stages[story.active]?.label}</span>
+              <span className="text-[var(--text-main)]">STEP {story.step}/{story.maxSteps}</span>
+              <span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY . real run' : story.source === 'live' ? 'LIVE' : 'MOCK . no real run'}</span>
+              {story.waiting && <span style={{ color: COLORS.wait }} className="font-bold">WAITING FOR YOUR APPROVAL</span>}
+              {story.done && <span style={{ color: COLORS.live }}>DONE</span>}
+              {story.halted && <span className="text-[var(--alert)]">RUN STOPPED</span>}
+              <span className="flex gap-1">{story.stages.map((x, i) => <span key={x.id} title={x.label} style={{ background: COLORS[x.status === 'done' ? 'live' : x.status === 'active' ? 'mock' : x.status === 'waiting' ? 'wait' : 'off'], opacity: x.status === 'skipped' ? 0.4 : 1 }} className="inline-block w-4 h-1.5 rounded">{i < 0 ? '' : ''}</span>)}</span>
+            </span>
+          </>}
+        </div>
+      ) : null}
     </div>
   ) : null;
   const nowU = story?.stages[story.active]?.uses;
