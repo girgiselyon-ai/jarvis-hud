@@ -405,3 +405,6 @@
             0%, 100% { opacity: 0.75; }
             50% { opacity: 1; }
         }
+
+/* Cosmos story bar: one row, everything keeps its size, overflow scrolls sideways (Elyon's rule). */
+.cosmos-storybar > * { flex-shrink: 0; }

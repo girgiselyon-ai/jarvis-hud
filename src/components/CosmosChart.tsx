@@ -854,7 +854,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
 
   const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
   const storyBar = bigRef.current ? (
-    <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
+    <div className="cosmos-storybar flex flex-nowrap items-center gap-2 overflow-x-auto font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
@@ -862,20 +862,19 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <button type="button" title="Listening language: AUTO follows your browser language. Click to force Arabic or English." onClick={() => { const next = voiceLang === 'auto' ? 'ar-EG' : voiceLang === 'ar-EG' ? 'en-US' : 'auto'; try { localStorage.setItem('jarvis_cosmos_voice_lang', next); } catch { /* ignore */ } setVoiceLang(next); if (voiceRecRef.current) { toggleVoice(); toggleVoice(); } }} className="hud-btn px-1.5 py-0.5 tracking-widest">{voiceLang === 'auto' ? 'AUTO LANG' : voiceLang === 'ar-EG' ? 'عربي' : 'EN'}</button>
       {voiceHeard && <span className="text-[var(--text-dim)] max-w-[240px] truncate" title={voiceHeard}>{voiceHeard}</span>}
       {bigRef.current && traces.length > 0 && (
-        <span className="text-[var(--text-dim)]" title="Real server-side record of the latest prompt (metadata only)">
-          TRACE: {traces[0].done ? 'DONE' : 'LIVE'} . {(traces[0].events ?? []).length} events
-        </span>
-      )}
-      {bigRef.current && traces.length > 0 && (
-        <span className="flex items-center gap-0.5 max-w-full overflow-x-auto" title="Last 50 real server traces. Click one to see its chain on the ring; click again for the latest.">
+        <select
+          className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[210px]"
+          title="Real server-side records of the last 50 prompts (metadata only: steps, model, status, timings). Pick one to see its chain on the ring; back to LATEST returns to the newest."
+          value={selTrace ?? ''}
+          onChange={(e) => setSelTrace(e.target.value || null)}
+        >
+          <option value="">TRACE {traces[0].done ? 'DONE' : 'LIVE'} . {(traces[0].events ?? []).length} ev . latest</option>
           {traces.slice(0, 50).map((t: any) => {
-            const active = selTrace === t.id;
             const hasErr = (t.events ?? []).some((e: any) => e.status === 'error');
-            return <button key={t.id} type="button" onClick={() => setSelTrace(active ? null : t.id)} className={`hud-btn px-1 py-0 text-[9px] ${active ? 'active' : ''}`}>
-              <span style={{ color: !t.done ? '#b79aff' : hasErr ? 'var(--alert)' : '#34d399' }}>●</span>{new Date(t.updatedAt ?? 0).toLocaleTimeString('en-GB', { hour12: false })}
-            </button>;
+            const mark = !t.done ? '...' : hasErr ? 'ERR' : 'ok';
+            return <option key={t.id} value={t.id}>{mark} {new Date(t.updatedAt ?? 0).toLocaleTimeString('en-GB', { hour12: false })} . {(t.events ?? []).length} ev</option>;
           })}
-        </span>
+        </select>
       )}
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {full && <span className="flex items-center gap-1">
@@ -892,7 +891,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)]" value={speed} onChange={(e) => setSpeed(Number(e.target.value))}>{[0.5, 1, 2, 4].map((x) => <option key={x} value={x}>{x}x</option>)}</select>
       </>; })()}
       {storyOn && scn === 'live' && runList.filter((r: any) => r.status === 'running').length > 0 && (
-        <div className="basis-full flex flex-wrap items-center gap-x-3 gap-y-0.5 min-w-0" data-testid="runs-strip">
+        <div className="flex flex-nowrap items-center gap-x-3 gap-y-0.5 min-w-0" data-testid="runs-strip">
           {runList.filter((r: any) => r.status === 'running').map((r: any) => (
             <button key={r.id} type="button" title="focus this run in the story" onClick={() => setFocusRun(focusRun === r.id ? '' : r.id)} className="font-mono-tech text-[10px] text-left min-w-0">
               <span style={{ color: COLORS.live }}>{focusRun === r.id ? '▣' : '▢'} {String(r.agent ?? 'agent')}</span>
@@ -902,7 +901,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         </div>
       )}
       {(storyOn && narrLine && story?.scenario === 'chat prompt') || story ? (
-        <div className="basis-full flex flex-col md:flex-row md:items-center gap-x-3 gap-y-1 min-w-0">
+        <div className="flex flex-nowrap items-center gap-x-3 gap-y-1 min-w-0">
           {storyOn && narrLine && story?.scenario === 'chat prompt' && <span data-testid="narration" className="text-[var(--primary)] md:shrink-0">JARVIS: {narrLine}</span>}
           {story && <>
             <span className="flex flex-wrap items-center gap-2 min-w-0">
