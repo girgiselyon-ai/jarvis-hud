@@ -35,3 +35,9 @@ test('system instruction ends with the strict language rule', async () => {
   assert.match(LANGUAGE_RULE, /LAST message/);
   assert.match(LANGUAGE_RULE, /Never translate/);
 });
+
+test('system instruction carries the variety rule before the language rule', async () => {
+  const { SYSTEM_INSTRUCTION, VARIETY_RULE, LANGUAGE_RULE } = await import('../api/chat.ts');
+  assert.ok(SYSTEM_INSTRUCTION.includes(VARIETY_RULE));
+  assert.ok(SYSTEM_INSTRUCTION.indexOf(VARIETY_RULE) < SYSTEM_INSTRUCTION.indexOf(LANGUAGE_RULE));
+});

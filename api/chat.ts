@@ -30,8 +30,12 @@ interface ToolDeclaration {
 export const LANGUAGE_RULE =
   'LANGUAGE RULE (overrides every other language default, including any default for Elyon): reply in the language of the user\'s LAST message, decided by its script. Arabic letters means reply in Egyptian Arabic; Latin letters in English means reply in English; a mix means the language of most of the words. Never translate the user\'s message and never switch language on your own. Keep technical terms, names and code in their original Latin form inside an Arabic reply. System notes in square brackets are not the user: ignore them when choosing the language and use the language of the last real user message.';
 
+/** Anti-repetition: the model copies its own earlier replies from the history unless told not to. */
+export const VARIETY_RULE =
+  'VARIETY RULE. Before you answer, look at your own earlier replies in this conversation. Do not reuse their opening words, their closing line, their sentence shape or any stock phrase (no repeated greetings, no repeated sign-offs, no "I am here if you need anything" endings, no same emoji or same bullet layout every time). Answer the actual question first, in the shortest natural form, and phrase it freshly each time; a plain one-line reply is often best. Do not restate what the user just said.';
+
 export const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + LANGUAGE_RULE;
+  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + VARIETY_RULE + ' ' + LANGUAGE_RULE;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 
@@ -725,7 +729,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)],
         tools: groqTools,
         tool_choice: 'auto',
-        temperature: deep ? 0.5 : 0.6,
+        temperature: deep ? 0.6 : 0.85,
         max_tokens: deep ? 2500 : 900,
         reasoning_effort: deep ? 'high' : 'low',
         ...(wantStream ? { stream: true } : {}),
@@ -742,7 +746,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         messages: [{ role: 'system', content: sysP(req.body?.project) }, ...(isGem ? withGeminiThoughts(history) : history)],
         tools: groqTools,
         tool_choice: 'auto',
-        temperature: 0.6,
+        temperature: 0.85,
         max_tokens: 1500,
         ...(wantStream ? { stream: true } : {}),
       }),
