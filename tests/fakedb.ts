@@ -3,13 +3,27 @@ const match = (d: Doc, q: Doc): boolean =>
   Object.entries(q).every(([k, v]) => {
     if (k === '$or') return (v as Doc[]).some((x) => match(d, x));
     if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(d[k]);
+    if (v && typeof v === 'object' && '$nin' in v) return !v.$nin.includes(d[k]);
+    if (v && typeof v === 'object' && '$lt' in v) return d[k] < v.$lt;
+    if (v && typeof v === 'object' && '$lte' in v) return d[k] <= v.$lte;
+    if (v && typeof v === 'object' && '$gt' in v) return d[k] > v.$gt;
+    if (v && typeof v === 'object' && '$gte' in v) return d[k] >= v.$gte;
     return d[k] === v;
   });
 class Col {
   rows: Doc[] = [];
   find(q: Doc = {}) {
-    const r = this.rows.filter((d) => match(d, q));
-    const c = { sort: () => c, skip: () => c, limit: () => c, toArray: async () => r };
+    let r = this.rows.filter((d) => match(d, q));
+    const c = {
+      sort: (spec: Doc = {}) => {
+        const [k, dir] = Object.entries(spec)[0] ?? ['', 1];
+        if (k) r = [...r].sort((a, b) => (a[k] < b[k] ? -1 : a[k] > b[k] ? 1 : 0) * (dir === -1 ? -1 : 1));
+        return c;
+      },
+      skip: (n: number) => { r = r.slice(n); return c; },
+      limit: (n: number) => { r = r.slice(0, n); return c; },
+      toArray: async () => r,
+    };
     return c;
   }
   async findOne(q: Doc) { return this.rows.find((d) => match(d, q)) ?? null; }

@@ -113,6 +113,41 @@ export async function runStart(db: any, goalRaw: unknown, agentId?: unknown, mod
 }
 
 const view = (r: Doc): Doc => ({ id: r._id, project: r.project ?? '', mode: r.mode ?? 'research', files: r.files ?? [], folder: r.folder ?? '', goal: r.goal, agent: r.agent, skills: r.skills ?? [], agentTools: r.agentTools ?? [], status: r.status, maxSteps: r.maxSteps, steps: r.steps, report: r.report, title: r.title, saved: r.saved, error: r.error, createdAt: r.createdAt, updatedAt: r.updatedAt });
+/** Scheduler door for runs: advance running runs a few steps so they finish with the HUD closed.
+ *  Coexists with the browser driver through runStep's lockUntil claim: a run the browser holds
+ *  comes back busy and is skipped, never double-stepped. Writes one runner_cron_tick audit line.
+ *  Never starts new runs, never changes settings, never touches spend. */
+export async function advanceRuns(db: any, opts?: { maxRuns?: number; maxStepsPerRun?: number }): Promise<Doc> {
+  const maxRuns = Math.min(11, Math.max(1, Math.floor(Number(opts?.maxRuns) || 2)));
+  const maxSteps = Math.min(10, Math.max(1, Math.floor(Number(opts?.maxStepsPerRun) || 2)));
+  const col = db.collection('runs');
+  const running: Doc[] = await col.find({ status: 'running' }).sort({ updatedAt: 1 }).limit(maxRuns).toArray();
+  const advanced: Doc[] = [];
+  const skipped: Doc[] = [];
+  for (const r of running) {
+    let grew = 0;
+    let why = '';
+    for (let i = 0; i < maxSteps; i++) {
+      const before: Doc | null = await col.findOne({ _id: r._id });
+      if (!before || before.status !== 'running') break;
+      const out = await runStep(db, r._id);
+      if (out.ok !== true) { why = String(out.error ?? 'error'); break; }
+      if (out.busy) { why = 'another driver holds it'; break; }
+      if (out.retryAfter) { why = 'shared brain busy, honoring its wait'; break; }
+      const after: Doc | null = await col.findOne({ _id: r._id });
+      const delta = Math.max(0, (after?.steps?.length ?? 0) - (before.steps?.length ?? 0));
+      grew += delta;
+      if (!after || after.status !== 'running') break;
+      if (delta <= 0) { why = out.note ? String(out.note).slice(0, 80) : 'no progress'; break; }
+    }
+    const cur: Doc | null = await col.findOne({ _id: r._id });
+    if (grew > 0 || (cur && cur.status !== 'running')) advanced.push({ id: r._id, steps: grew, status: cur?.status ?? 'unknown' });
+    else skipped.push({ id: r._id, why: why || 'no progress' });
+  }
+  await brainAudit(db, 'runner_cron_tick', 'runner', `advanced ${advanced.length} run(s) (${advanced.reduce((a, x) => a + (x.steps as number), 0)} steps), skipped ${skipped.length}`);
+  return { advanced, skipped };
+}
+
 export const runGet = async (db: any, id: string): Promise<Doc> => { const r = await db.collection('runs').findOne({ _id: id }); return r ? { ok: true, run: view(r) } : { ok: false, error: 'run not found' }; };
 export const runList = async (db: any): Promise<Doc[]> => (await db.collection('runs').find({}).sort({ createdAt: -1 }).limit(12).toArray()).map(view);
 
