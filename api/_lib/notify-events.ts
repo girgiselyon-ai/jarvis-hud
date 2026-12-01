@@ -1,0 +1,94 @@
+/**
+ * Canonical notification policy for audit events. Every audit type in the codebase must be
+ * classified here: 'notice' (shows in the notification centre) or 'skip' (deliberately quiet).
+ * tests/notify-events.test.ts fails if an audit literal exists in the API sources that is not
+ * classified here, so no event type can silently go without a notification decision.
+ *
+ * Skip rules: routine successful calls (mcp_call, web_search, web_fetch), per-step noise (run_step),
+ * bulk/import chatter (knowledge_part), and types already covered by an inbox approval item
+ * (the *_proposed / approval_requested family) so nothing notifies twice.
+ */
+
+export type NotifyClass = 'notice' | 'skip';
+
+/** Exact types that show as notices. */
+export const NOTICE_TYPES: ReadonlySet<string> = new Set([
+  // runs and tasks
+  'run_started', 'run_done', 'run_failed', 'run_stopped',
+  'task_created', 'task_done', 'task_failed',
+  // routines and digests
+  'routine_created', 'routine_ran', 'routine_skipped', 'routine_paused', 'routine_resumed', 'routine_deleted',
+  'digest_made',
+  // brain
+  'brain_fallback', 'brain_changed', 'smoke_test',
+  // registry (client-reported agent/skill/plugin lifecycle)
+  'registry_draft_created', 'registry_approved', 'registry_disabled', 'registry_removed',
+  // markdown agents
+  'agent_saved', 'agent_deleted',
+  // github
+  'gh_pr_opened', 'gh_pr_approved', 'gh_pr_rejected',
+  // drive and google workspace connections and outcomes
+  'drive_connected', 'drive_disconnected', 'drive_connect_failed',
+  'drive_action_approved', 'drive_action_rejected', 'drive_action_auto',
+  'drive_file_saved', 'drive_file_deleted', 'drive_auto_create', 'drive_user_trash',
+  'gw_connected', 'gw_disconnected', 'gw_connect_failed',
+  'gw_action_approved', 'gw_action_rejected',
+  // security
+  'kill_switch_activated', 'kill_switch_deactivated',
+  'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch',
+  'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied',
+  'selfscan_report',
+  // memory and knowledge outcomes
+  'core_added', 'core_edited', 'core_deleted', 'core_share', 'core_proposal_approved', 'core_proposal_rejected',
+  'wiki_draft_created', 'wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted',
+  // provider and ladder config
+  'provider_enabled', 'provider_disabled', 'provider_mode_mock', 'provider_mode_real', 'credential_removed',
+  'mcp_server_saved', 'mcp_server_removed', 'registry_added', 'registry_removed',
+  'network_policy_updated', 'ladder_saved', 'search_ladder_saved', 'settings_saved',
+  'gh_repos_saved', 'digest_saved', 'quiet_hours_saved', 'mcp_allowlist',
+  // restore and artifacts
+  'restore_applied', 'restore_rejected', 'artifact_saved', 'artifact_save_failed', 'artifact_deleted',
+  // web policy events (success stays quiet)
+  'web_search_failed', 'web_fetch_failed', 'web_search_blocked', 'web_fetch_blocked', 'web_search_refused', 'web_fetch_refused',
+]);
+
+/** Exact types deliberately kept quiet. */
+export const SKIP_TYPES: ReadonlySet<string> = new Set([
+  // routine success noise
+  'mcp_call', 'web_search', 'web_fetch', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed',
+  // user-initiated confirmations (the click itself is the feedback)
+  'task_pause', 'task_resume', 'task_stop', 'task_steer', 'device_pair_code', 'drive_upload_started',
+  'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
+  'drive_connect_started', 'gw_connect_started', 'local_check',
+  // bulk chatter
+  'knowledge_part', 'chat_attach_shared', 'chat_attach_stored', 'chat_attach_withheld',
+  // already covered by an inbox approval item (would double-notify)
+  'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'core_proposed', 'wiki_edit_proposed',
+  'restore_proposed', 'approval_requested', 'device_command_queued',
+]);
+
+/** Dynamic prefixes: audits built as `task_${action}` / `routine_${action}` land here. */
+const NOTICE_PREFIXES = ['registry_'];
+const SKIP_PREFIXES: string[] = [];
+
+export function classifyAudit(type: string): NotifyClass | 'unclassified' {
+  if (NOTICE_TYPES.has(type)) return 'notice';
+  if (SKIP_TYPES.has(type)) return 'skip';
+  for (const p of SKIP_PREFIXES) if (type.startsWith(p)) return 'skip';
+  for (const p of NOTICE_PREFIXES) if (type.startsWith(p)) return 'notice';
+  return 'unclassified';
+}
+
+/** Collapse repeated identical notices inside one fetch window; newest first, capped. */
+export function dedupeNotices<T extends { at: string; type: string; detail: string }>(rows: T[], cap = 12): T[] {
+  const seen = new Set<string>();
+  const out: T[] = [];
+  for (const r of rows) {
+    const k = `${r.type}|${r.detail}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push(r);
+    if (out.length >= cap) break;
+  }
+  return out;
+}

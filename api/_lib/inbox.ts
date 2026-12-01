@@ -4,10 +4,11 @@
  * so the notification centre can only repeat an approval that the owner's own rules already allow.
  */
 type Doc = Record<string, any>;
+import { classifyAudit, dedupeNotices } from './notify-events.js';
 
 export interface InboxItem {
   id: string;
-  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run';
+  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run' | 'gworkspace';
   title: string;
   detail: string;
   at: string;
@@ -21,7 +22,7 @@ const cut = (s: unknown, n = 120): string => String(s ?? '').replace(/\s+/g, ' '
 
 export async function inbox(db: any): Promise<{ total: number; counts: Record<string, number>; items: InboxItem[]; notices: Array<{ at: string; type: string; detail: string }> }> {
   const items: InboxItem[] = [];
-  const [dev, drive, gh, core, wiki, restore, spend] = await Promise.all([
+  const [dev, drive, gh, core, wiki, restore, spend, gw] = await Promise.all([
     db.collection('dev_commands').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('drive_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('gh_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(10).toArray(),
@@ -29,6 +30,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     db.collection('wiki_proposals').find({ status: 'pending' }).sort({ at: -1 }).limit(20).toArray(),
     db.collection('restore_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(5).toArray(),
     db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
+    db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
   ]);
 
   for (const c of dev as Doc[]) {
@@ -95,15 +97,26 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       endpoint: '/api/dispatch', body: { action: 'decide', approvalId: String(a._id), fingerprint: String(a.fingerprint ?? ''), approve: true },
     });
   }
+  for (const a of gw as Doc[]) {
+    const labels = a.labels ?? {};
+    items.push({
+      id: String(a._id), type: 'gworkspace', at: String(a.createdAt ?? ''),
+      title: `Google: ${String(a.type ?? 'action')}`,
+      detail: cut(Object.values(labels as Record<string, unknown>).join(' ') || JSON.stringify(a.args ?? {})),
+      hash: String(a.hash ?? ''), where: 'gworkspace',
+      endpoint: '/api/companion', body: { action: 'gw_decide', id: String(a._id), approve: true, hash: String(a.hash ?? '') },
+    });
+  }
 
   const counts: Record<string, number> = {};
   for (const i of items) counts[i.type] = (counts[i.type] ?? 0) + 1;
 
-  const auditRows: Doc[] = await db.collection('net_audit').find({}).sort({ at: -1 }).limit(120).toArray();
-  const notices = auditRows
-    .filter((a) => /(_done|_failed)$/.test(String(a.type)) || ['brain_fallback', 'gh_pr_opened', 'run_started'].includes(String(a.type)))
-    .slice(0, 8)
-    .map((a) => ({ at: String(a.at ?? ''), type: String(a.type ?? ''), detail: cut(`${a.target ?? ''} ${a.detail ?? ''}`, 110) }));
+  const auditRows: Doc[] = await db.collection('net_audit').find({}).sort({ at: -1 }).limit(400).toArray();
+  const notices = dedupeNotices(
+    auditRows
+      .filter((a) => classifyAudit(String(a.type)) === 'notice')
+      .map((a) => ({ at: String(a.at ?? ''), type: String(a.type ?? ''), detail: cut(`${a.target ?? ''} ${a.detail ?? ''}`, 110) })),
+  );
 
   items.sort((a, b) => (a.at < b.at ? 1 : -1));
   return { total: items.length, counts, items, notices };

@@ -1,17 +1,18 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { authHeaders, listRegistry } from '../lib/projects';
+import { authHeaders, listRegistry, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
 import { logTerminal } from '../lib/store';
+import { useSyncExternalStore } from 'react';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
 interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }> }
 
 const LABEL: Record<string, string> = {
   device: 'DEVICE', drive: 'DRIVE', pull_request: 'PULL REQUEST', core_memory: 'CORE MEMORY',
-  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN',
+  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN', gworkspace: 'GOOGLE',
 };
-const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'registry', 'agent_run'];
+const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'gworkspace', 'registry', 'agent_run'];
 const EMPTY: Inbox = { total: 0, counts: {}, items: [], notices: [] };
 const SEEN_KEY = 'jarvis.inbox.seen';
 
@@ -45,8 +46,25 @@ export function NotificationCenter() {
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
   const pendRun = usePendingRun();
-  const drafts = useMemo(() => listRegistry().filter((i) => i.status !== 'approved').length, [open]);
+  const regItems = useSyncExternalStore(subscribeProjects, listRegistry);
+  const draftItems = regItems.filter((i) => i.status !== 'approved');
+  const drafts = draftItems.length;
   const total = data.total + (pendRun ? 1 : 0) + drafts;
+
+  // A new registry draft (skill/plugin/agent JARVIS just created, or one added by hand) announces itself once,
+  // the moment it appears, not when the drawer happens to open.
+  const knownDrafts = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(draftItems.map((i) => i.id));
+    if (knownDrafts.current === null) { knownDrafts.current = ids; return; }
+    for (const it of draftItems) {
+      if (knownDrafts.current.has(it.id)) continue;
+      logTerminal(`APPROVAL WAITING: REGISTRY . new ${it.kind} "${it.name}" is a draft`, 'warn');
+      setFresh(true);
+      window.setTimeout(() => setFresh(false), 12000);
+    }
+    knownDrafts.current = ids;
+  }, [draftItems]);
 
   const seen = useRef<Set<string> | null>(null);
   const [fresh, setFresh] = useState(false);

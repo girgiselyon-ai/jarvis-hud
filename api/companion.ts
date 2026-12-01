@@ -82,7 +82,18 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a === 'media_catalog') { res.status(200).json({ ok: true, items: mediaCatalog() }); return; }
       if (a === 'media_quote') { const r = mediaQuote(String(b.capabilityId ?? ''), b.params ?? {}); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'media_run') { const r = await mediaRun('session', String(b.capabilityId ?? ''), b.params ?? {}, String(b.approvedHash ?? ''), Number(b.ceilingUsd)); res.status(r.ok ? 200 : 400).json(r); return; }
-      if (a === 'selfscan_run') { const host = String(req.headers?.host ?? '').toLowerCase() || null; res.status(200).json({ ok: true, report: await runSelfScan({ host, env: process.env as any }) }); return; }
+      if (a === 'selfscan_run') { const host = String(req.headers?.host ?? '').toLowerCase() || null; const report = await runSelfScan({ host, env: process.env as any }); const findings = Array.isArray((report as any).findings) ? (report as any).findings.length : Array.isArray((report as any).checks) ? (report as any).checks.length : 0; const overall = String((report as any).overall ?? (report as any).status ?? 'done'); await audit(db, 'selfscan_report', host ?? 'local', `${overall}: ${findings} check(s)`); res.status(200).json({ ok: true, report }); return; }
+      if (a === 'registry_event') {
+        const ev = String(b.event ?? '');
+        const kind = String(b.kind ?? '').slice(0, 12);
+        const name = String(b.name ?? '').slice(0, 60);
+        const allowed: Record<string, string> = { draft_created: 'registry_draft_created', approved: 'registry_approved', disabled: 'registry_disabled', removed: 'registry_removed' };
+        const type = allowed[ev];
+        if (!type || !['agent', 'skill', 'plugin'].includes(kind)) { res.status(400).json({ ok: false, error: 'bad registry event' }); return; }
+        await audit(db, type, kind, name);
+        res.status(200).json({ ok: true });
+        return;
+      }
       if (a === 'studio_build') { const r = await studioBuild(b); res.status(r.ok ? 200 : 400).json(r); return; }
       // Step 3 save step. Owner key is the existing HUD session, same as media_run; the identity layer will supply a real owner id.
       if (a === 'save_destinations') { res.status(200).json(saveDestinations()); return; }

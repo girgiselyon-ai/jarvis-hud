@@ -114,7 +114,10 @@ export async function tick(db: any, id: string): Promise<Doc> {
     // Re-read so a pause, stop or steer that arrived mid-step wins over the stale copy.
     const cur: Doc | null = await col.findOne({ _id: id });
     const keep = cur && ['paused', 'stopped'].includes(cur.status) ? { status: cur.status } : {};
-    await col.updateOne({ _id: id }, { $set: { ...set, ...keep, lockUntil: 0, updatedAt: now() } });
+    const final = { ...set, ...keep };
+    await col.updateOne({ _id: id }, { $set: { ...final, lockUntil: 0, updatedAt: now() } });
+    if (final.status === 'done') await brainAudit(db, 'task_done', t.provider, String(t.goal ?? '').slice(0, 60));
+    else if (final.status === 'failed') await brainAudit(db, 'task_failed', t.provider, String(final.error ?? '').slice(0, 100));
     return { ok: true, task: await col.findOne({ _id: id }) };
   };
   const role = `${IDENTITY}\n\n` + (t.agentPrompt ? `You are the agent "${t.agentName}". Instructions:\n${t.agentPrompt}\n\n` : '');

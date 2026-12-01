@@ -737,6 +737,14 @@ export function listRegistry(): RegistryItem[] {
   return registry;
 }
 
+/** Registry lifecycle goes to the server audit so the notification centre can show it. Never blocks. */
+const reportRegistryEvent = (event: string, kind: string, name: string): void => {
+  try {
+    void fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'registry_event', event, kind, name }) });
+  } catch { /* notification never blocks the action */
+  }
+};
+
 /** New items always start as drafts; only the user approves them. */
 export function draftItem(input: Omit<RegistryItem, 'id' | 'status' | 'createdAt' | 'approvedAt'>): RegistryItem {
   const item: RegistryItem = {
@@ -750,6 +758,7 @@ export function draftItem(input: Omit<RegistryItem, 'id' | 'status' | 'createdAt
   registry = [...registry, item];
   persist();
   emit();
+  reportRegistryEvent('draft_created', item.kind, item.name);
   return item;
 }
 
@@ -769,14 +778,18 @@ export function setItemStatus(id: string, status: RegistryStatus): void {
       ? { ...item, status, approvedAt: status === 'approved' ? new Date().toISOString() : item.approvedAt }
       : item,
   );
+  const changed = registry.find((item) => item.id === id);
   persist();
   emit();
+  if (changed && (status === 'approved' || status === 'disabled')) reportRegistryEvent(status, changed.kind, changed.name);
 }
 
 export function removeItem(id: string): void {
+  const gone = registry.find((item) => item.id === id);
   registry = registry.filter((item) => item.id !== id);
   persist();
   emit();
+  if (gone) reportRegistryEvent('removed', gone.kind, gone.name);
 }
 
 export function listProposals(): MemoryProposal[] {
