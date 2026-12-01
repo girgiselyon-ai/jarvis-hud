@@ -85,3 +85,10 @@ export const FIRST_STEPS: Array<{ id: StepId; text: string; where: string }> = [
   { id: 'approvals', text: 'Open NOTIFY once and see where approvals wait.', where: 'home' },
 ];
 export const stepsLeft = (done: Partial<Record<StepId, boolean>>): number => FIRST_STEPS.filter((s) => !done[s.id]).length;
+
+/** Projects whose name matches what was typed in GO TO. "project x" and "مشروع x" work too. Only moves you; never runs anything. */
+export function projectHits<T extends { id: string; name: string }>(query: string, projects: T[], limit = 4): T[] {
+  const q = query.trim().toLowerCase().replace(/^(open |load |switch to )?(project|مشروع)\s+/, '');
+  if (q.length < 2) return [];
+  return projects.filter((p) => p.name.toLowerCase().includes(q)).slice(0, limit);
+}

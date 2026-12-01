@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { hashOf, searchNav } from '../lib/navTools';
+import { hashOf, projectHits, searchNav } from '../lib/navTools';
+import { listProjects, switchProject } from '../lib/projects';
 
 /** Ctrl+K (or the GO button): type a tab or setting name, Enter jumps there. Only moves you; it never runs anything. */
 export function QuickNav() {
@@ -8,7 +9,9 @@ export function QuickNav() {
   const [q, setQ] = useState('');
   const [i, setI] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
-  const hits = searchNav(q);
+  const nav = searchNav(q);
+  const projs = projectHits(q, listProjects());
+  const hits = [...projs.map((p) => ({ key: `project:${p.id}`, path: `OPEN PROJECT / ${p.name}`, projectId: p.id as string | undefined, dest: 'chat' as const, section: '' })), ...nav.map((h) => ({ ...h, projectId: undefined as string | undefined }))];
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); setOpen((v) => !v); setQ(''); setI(0); }
@@ -20,7 +23,7 @@ export function QuickNav() {
     return () => { window.removeEventListener('keydown', onKey); window.removeEventListener('jarvis:quicknav', onOpen); };
   }, []);
   useEffect(() => { if (open) window.setTimeout(() => ref.current?.focus(), 0); }, [open]);
-  const go = (n: number) => { const h = hits[n]; if (!h) return; window.location.hash = hashOf(h); setOpen(false); };
+  const go = (n: number) => { const h = hits[n]; if (!h) return; if (h.projectId) { switchProject(h.projectId, true); window.location.hash = 'chat'; } else window.location.hash = hashOf(h); setOpen(false); };
   if (!open) return null;
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center pt-[12vh]" role="dialog" aria-label="Go to">

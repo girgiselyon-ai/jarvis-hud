@@ -518,6 +518,47 @@ export function discardPlanDraft(id: string): void {
   if (projects.find((p) => p.id === id)?.planDraft) updateProject(id, { planDraft: null }, 'user');
 }
 
+export interface ProjectBriefing {
+  brief: ProjectBrief;
+  where: string;
+  next: PlanStep[];
+  done: number;
+  total: number;
+  chats: Array<{ id: string; title: string; updatedAt: string; last: string }>;
+  lastActivity: string;
+  waitingProposals: number;
+  draftWaiting: boolean;
+  flags: string[];
+}
+const realText = (t: string): boolean => !!t && !t.startsWith('[') && !t.includes('<<<PAGE TEXT');
+/** Everything JARVIS and the user need to pick a project back up, computed from stored data only. No model call. */
+export function projectBriefing(p: Project): ProjectBriefing {
+  const ov = projectOverview(p);
+  const chats = convos
+    .filter((c) => c.projectId === p.id && c.messages.length > 0)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 3)
+    .map((c) => ({ id: c.id, title: c.title, updatedAt: c.updatedAt, last: ([...c.messages].reverse().find((m) => m.role === 'user' && realText(m.text))?.text ?? '').replace(/\s+/g, ' ').slice(0, 120) }));
+  const flags: string[] = [];
+  if (!p.brief || !Object.keys(p.brief).length) flags.push('no brief yet');
+  if (ov.total === 0 && !p.planDraft) flags.push('no plan yet');
+  if (ov.total > 0 && !(p.plan ?? []).some((x) => x.status === 'doing') && ov.done < ov.total) flags.push('no step is in progress');
+  if (ov.total > 0 && ov.done === ov.total) flags.push('every step is done');
+  if (!p.statusNote) flags.push('where it stands is not written');
+  return {
+    brief: p.brief ?? {},
+    where: ov.where,
+    next: ov.next,
+    done: ov.done,
+    total: ov.total,
+    chats,
+    lastActivity: chats[0]?.updatedAt ?? '',
+    waitingProposals: proposals.filter((x) => x.projectId === p.id).length,
+    draftWaiting: !!p.planDraft,
+    flags,
+  };
+}
+
 /** Where a project stands and what comes next, from the adopted plan only. */
 export function projectOverview(p: Project): { where: string; next: PlanStep[]; done: number; total: number } {
   const steps = p.plan ?? [];
@@ -606,14 +647,14 @@ function score(fact: ProjectFact, words: string[]): number {
 const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
-export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }> } | null {
+export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }>; recentChats?: Array<{ title: string; last: string; at: string }> } | null {
   const project = chatProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
   const top = ranked.slice(0, 12);
   for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
-  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })) };
+  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })), recentChats: projectBriefing(project).chats.map((c) => ({ title: c.title, last: c.last, at: c.updatedAt })) };
 }
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {

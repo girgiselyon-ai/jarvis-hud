@@ -52,7 +52,7 @@ export const SECTIONS: GuideSection[] = [
     id: 'tabs', title: 'The tabs, one by one', tags: 'home work chat library settings projects files memory wiki helpers tools providers usage',
     lines: [
       'HOME: the neural cosmos (providers, agents, tasks and the story of the latest run) plus the chat panel and the radar.',
-      'WORK: PROJECTS (each has a PLAN tab with its brief, where it stands, and its steps; the NEW PROJECT WIZARD collects the details up front; JARVIS can DRAFT a plan but it only counts after you press ADOPT PLAN), TASKS & ROUTINES, RUNS, PULL REQUESTS and ACTIVITY - what you are building and what JARVIS ran for you.',
+      'WORK: PROJECTS (LOAD AND BRIEF ME on the PLAN tab opens the latest chat of the project and asks JARVIS where things stand; type a project name in GO TO (Ctrl+K) to jump straight into it; each has a PLAN tab with its brief, where it stands, and its steps; the NEW PROJECT WIZARD collects the details up front; JARVIS can DRAFT a plan but it only counts after you press ADOPT PLAN), TASKS & ROUTINES, RUNS, PULL REQUESTS and ACTIVITY - what you are building and what JARVIS ran for you.',
       'CHAT: your saved conversations, the live thread and the tasks running right now.',
       'LIBRARY: FILES (Drive and the vault, plus creating files), MEMORY & KNOWLEDGE, WIKI, HELPERS (agents, skills, plugins) and TOOLS (MCP).',
       'SETTINGS: PROVIDERS, ACCESS CENTER, USAGE, DEVICES & ACCESS, SECURITY & AUDIT, GMAIL AND CALENDAR (its own section), PREFERENCES and this HELP.',
