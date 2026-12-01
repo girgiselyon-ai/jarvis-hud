@@ -155,18 +155,85 @@ export function storyFromActivity(query: string, steps: StepLite[], thinking: bo
   return { source: 'live', scenario: 'chat prompt', goal: query, agent: 'JARVIS', provider: prov, stages: st, active, step: steps.length, maxSteps: Math.max(steps.length, 4), waiting: false, done: replied, halted: errored && !replied };
 }
 
+/** Narration phrasing pools: Elyon asked that JARVIS never sounds like a fixed script.
+ *  Each step kind has several honest variants; the caller passes the step's stable id
+ *  as seed so consecutive steps rotate through the pool instead of repeating one line.
+ *  Every variant still says only what the step records. */
+const NARR = {
+  received: [
+    'Request received. Reading it now.',
+    'On it, sir. Give me a moment.',
+    'Heard you loud and clear. Looking into it.',
+    'Understood. Processing that now.',
+    'Got it. Let me take a look.',
+  ],
+  memory: [
+    'Checking memory for context.',
+    'Let me see what I already know about this.',
+    'Pulling up what memory has on this.',
+    'Looking through my notes first.',
+  ],
+  localDown: [
+    'The local brain did not answer. Falling back to the cloud chain.',
+    'No reply from the local brain. Switching to the cloud.',
+    'Local brain is quiet. Moving to the cloud chain.',
+  ],
+  local: [
+    'Using your local brain.',
+    'Your local brain is taking this one.',
+    'Staying local for this, sir.',
+  ],
+  mock: [
+    'No real model answered. This reply comes from the mock brain.',
+    'Heads up, sir: no live brain responded, so the mock brain is answering.',
+    'The brain chain is unreachable. This answer is simulated, not real.',
+  ],
+  fallback: [
+    'The first brain failed, so I switched to a fallback.',
+    'Primary brain dropped out. A backup took over.',
+    'That brain did not hold up. I moved to the next one in line.',
+  ],
+  error: [
+    'Something went wrong. Nothing was done.',
+    'That did not go through. Nothing changed on my side.',
+    'An error stopped that step. Nothing was touched.',
+  ],
+  reply: [
+    'Reply ready.',
+    'Done, sir. Answer is up.',
+    'Here is what I have for you.',
+    'Answer composed.',
+  ],
+} as const;
+
+/** Random pick, never the same pool line twice in a row (Elyon: the fixed script got annoying). */
+const lastPick = new Map<string, number>();
+const pick = (key: string, pool: readonly string[]): string => {
+  let i = Math.floor(Math.random() * pool.length);
+  if (pool.length > 1 && lastPick.get(key) === i) i = (i + 1) % pool.length;
+  lastPick.set(key, i);
+  return pool[i];
+};
+
 /** One short spoken/visible sentence for a trace step. Says what is happening, never claims more than the step records. */
 export function narrateStep(label: string, detail: string): string {
-  if (/^Request received/.test(label)) return 'Request received. I am reading it now.';
-  if (/^Memory recalled/.test(label)) return 'I checked memory for context.';
-  if (/^Local brain unreachable/.test(label)) return 'The local brain did not answer. Falling back to the cloud chain.';
-  if (/^Local brain/.test(label)) return 'Using your local brain.';
-  if (/^Mock brain/.test(label)) return 'No real model answered. This reply comes from the mock brain.';
-  if (/^Route/.test(label)) return `I chose the ${/DEEP/.test(label) ? 'deep' : 'standard'} brain for this.`;
-  if (/^Fallback/.test(label)) return 'The first brain failed, so I switched to a fallback.';
-  if (/^Tool:/.test(label)) return `Calling ${label.replace('Tool: ', '').replace(/_/g, ' ')}. ${/warn|fail|denied/i.test(detail) ? 'It did not complete.' : ''}`.trim();
-  if (/^Error/.test(label)) return 'Something went wrong. Nothing was done.';
-  if (/^Reply composed/.test(label)) return 'Reply ready.';
+  if (/^Request received/.test(label)) return pick('received', NARR.received);
+  if (/^Memory recalled/.test(label)) return pick('memory', NARR.memory);
+  if (/^Local brain unreachable/.test(label)) return pick('localDown', NARR.localDown);
+  if (/^Local brain/.test(label)) return pick('local', NARR.local);
+  if (/^Mock brain/.test(label)) return pick('mock', NARR.mock);
+  if (/^Route/.test(label)) {
+    if (/DEEP/.test(label)) return pick('routeDeep', ['I chose the deep brain for this.', 'This one gets the deep brain, sir.', 'Deep thinking engaged for this.']);
+    return pick('routeStd', ['I chose the standard brain for this.', 'The standard brain handles this.', 'Standard brain is enough here.']);
+  }
+  if (/^Fallback/.test(label)) return pick('fallback', NARR.fallback);
+  if (/^Tool:/.test(label)) {
+    const tool = label.replace('Tool: ', '').replace(/_/g, ' ');
+    if (/warn|fail|denied/i.test(detail)) return pick('toolFail', [`Calling ${tool}. It did not complete.`, `Tried ${tool}. It did not go through.`, `${tool} was called but failed to finish.`]);
+    return pick('tool', [`Calling ${tool}.`, `Using ${tool} now.`, `Let me run ${tool}.`]);
+  }
+  if (/^Error/.test(label)) return pick('error', NARR.error);
+  if (/^Reply composed/.test(label)) return pick('reply', NARR.reply);
   return '';
 }
 

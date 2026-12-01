@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
+import { ProvidersStrip } from './ProvidersStrip';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
@@ -166,13 +167,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     setSel(id);
   };
 
-  // Manual zoom on top of the click-to-focus camera: mouse wheel or the ZOOM buttons, FIT resets to the whole system.
-  const [uz, setUz] = useState(1);
+  // Manual zoom on top of the click-to-focus camera: mouse wheel or voice command.
+  const [, setUz] = useState(1);
   const uzRef = useRef(1);
   const zoomBy = useCallback((f: number) => {
     setUz((v) => { const n = Math.min(3, Math.max(0.5, v * f)); uzRef.current = n; return n; });
   }, []);
-  const zoomFit = () => { uzRef.current = 1; setUz(1); select(null); };
   useEffect(() => {
     const c = cv.current;
     if (!c) return;
@@ -416,7 +416,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       if (w < 40 || h < 40) return; // not laid out yet (or collapsed): nothing sensible to draw, and negative radii throw
       // On a narrow screen the story bar sits on top and the info cards on the bottom: keep the cosmos in the free band between them.
       const nar = bigRef.current && w < 700;
-      const bandTop = nar ? 175 : 0, bandBot = nar ? h * 0.62 : h;
+      const bandTop = nar ? 218 : 0, bandBot = nar ? h * 0.62 : h;
       const cx = w / 2, cy = nar ? (bandTop + bandBot) / 2 : h / 2, R = Math.max(8, nar ? Math.min(w, bandBot - bandTop) / 2 - 14 : Math.min(w, h) / 2 - 18);
       const isFull = fullRef.current;
       const RX = isFull ? Math.min(w * 0.3, R * 1.6) : R * 1.15, RY = isFull ? R * 0.72 : R * 0.78;
@@ -847,9 +847,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       )}
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {full && <span className="flex items-center gap-1">
-        <button type="button" title="zoom out (or mouse wheel)" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={() => zoomBy(1 / 1.25)}>ZOOM -</button>
-        <button type="button" title="zoom in (or mouse wheel)" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={() => zoomBy(1.25)}>ZOOM +</button>
-        {uz !== 1 && <button type="button" title="back to the whole system" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={zoomFit}>FIT {Math.round(uz * 100)}%</button>}
       </span>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
       {storyOn && !(scn === 'live' && liveNow()) && (() => { const n = framesFor().length; return <>
@@ -991,8 +988,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         ) : (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
-        <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
-        <div className={narrow ? 'absolute left-2 right-2 top-10 pointer-events-auto glass-card p-1.5' : 'absolute left-3 top-8 pointer-events-auto glass-card p-1.5'}>{storyBar}</div>
+        <div className={narrow ? 'absolute left-2 right-2 top-1.5 flex flex-col gap-1.5' : 'absolute left-3 top-1.5 flex flex-col gap-1.5 max-w-[min(980px,72%)]'}>
+          <ProvidersStrip status={status} />
+          <div className="pointer-events-auto glass-card p-1.5 self-start max-w-full overflow-x-auto">{storyBar}</div>
+        </div>
         {ctxMenuEl}
       </div>
     );

@@ -279,6 +279,20 @@
             box-shadow: 0 0 10px rgba(var(--primary-rgb), 0.45);
         }
 
+        .sys-switch.small {
+            width: 30px;
+            height: 16px;
+        }
+
+        .sys-switch.small::after {
+            width: 11px;
+            height: 11px;
+        }
+
+        .sys-switch.small.on::after {
+            left: 15px;
+        }
+
         .sys-switch.on::after {
             left: 23px;
             background: var(--primary);

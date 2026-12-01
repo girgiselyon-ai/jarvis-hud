@@ -127,7 +127,6 @@ function Shell() {
               </aside>
               <aside className={`cosmos-side right ${sides.r ? '' : 'closed'}`} aria-label="Right panels">
                 <HomeChat />
-                <ProvidersCard />
               </aside>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>
