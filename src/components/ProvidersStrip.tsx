@@ -14,7 +14,7 @@ const STATE_COLOR: Record<string, string> = {
 export function ProvidersStrip({ status }: { status: string }) {
   const { provs, draft, err, killed, dirty, save, toggle, discard } = useProviders();
   return (
-    <div className="glass-card px-2 py-1.5 flex items-center gap-1.5 overflow-x-auto font-mono-tech text-[10px] pointer-events-auto" aria-label="providers">
+    <div className="glass-card px-2 py-1.5 flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] pointer-events-auto" aria-label="providers">
       {provs.map((p) => {
         const on = p.id in draft ? draft[p.id] : p.policy.enabled;
         return (

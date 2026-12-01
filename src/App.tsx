@@ -209,6 +209,7 @@ function Shell() {
         {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
         {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
         {secId === 'audit' && <TabFrame id="audit"><SecurityPanel /></TabFrame>}
+        {secId === 'gmail' && <TabFrame id="gmail"><SettingsPanel initial="gmail" /></TabFrame>}
         {secId === 'prefs' && <TabFrame id="prefs"><SettingsPanel /></TabFrame>}
         {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
     </>

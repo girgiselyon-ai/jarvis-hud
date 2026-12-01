@@ -823,7 +823,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
 
   const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
   const storyBar = bigRef.current ? (
-    <div className="cosmos-storybar flex flex-nowrap items-center gap-2 overflow-x-auto font-mono-tech text-[10px]">
+    <div className="cosmos-storybar flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
@@ -916,8 +916,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   ) : null;
   // The stage explainer is a DOM box now (not canvas-drawn): it never covers the brain.
   const stageBox = bigRef.current && storyOn && story && story.stages[story.active] ? (
-    <div data-testid="stage-box" className={`${full ? 'glass-card ' : ''}bg-black/40 border rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`} style={{ borderColor: story.waiting ? COLORS.wait : '#b79cff' }}>
-      <span className="font-orbitron text-[11px] tracking-widest" style={{ color: story.waiting ? COLORS.wait : '#b79cff' }}>{`${story.active + 1} ${story.stages[story.active].label}`.toUpperCase()}</span>
+    <div data-testid="stage-box" className={`${full ? 'glass-card ' : ''}bg-black/40 border rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`} style={{ borderColor: story.waiting ? COLORS.wait : 'rgba(var(--primary-rgb),0.25)' }}>
+      <span className="font-orbitron text-[11px] tracking-widest" style={{ color: story.waiting ? COLORS.wait : 'var(--primary)' }}>{`${story.active + 1} ${story.stages[story.active].label}`.toUpperCase()}</span>
       <span className="text-[var(--text-main)] leading-snug">{explainStage(story.active, story.stages[story.active].detail, story.stages[story.active].uses?.provider || story.provider, story.waiting, story.done)}</span>
     </div>
   ) : null;
@@ -988,9 +988,9 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         ) : (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
-        <div className={narrow ? 'absolute left-2 right-2 top-1.5 flex flex-col gap-1.5' : 'absolute left-3 top-1.5 flex flex-col gap-1.5 max-w-[min(980px,72%)]'}>
+        <div className={narrow ? 'absolute left-2 right-2 top-1.5 flex flex-col gap-1.5' : 'absolute inset-x-3 top-1.5 flex flex-col gap-1.5'}>
           <ProvidersStrip status={status} />
-          <div className="pointer-events-auto glass-card p-1.5 self-start max-w-full overflow-x-auto">{storyBar}</div>
+          <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
         {ctxMenuEl}
       </div>

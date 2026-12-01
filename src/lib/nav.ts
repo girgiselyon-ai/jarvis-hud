@@ -24,6 +24,7 @@ export const DESTS: { id: Dest; label: string; sections: Section[] }[] = [
     { id: 'usage', label: 'USAGE', desc: 'What JARVIS used, per provider and account, and what is left.' },
     { id: 'companion', label: 'DEVICES & ACCESS', desc: 'Connected devices and Google access.' },
     { id: 'audit', label: 'SECURITY & AUDIT', desc: 'Self scan, defensive knowledge and a hardening checklist.' },
+    { id: 'gmail', label: 'GMAIL AND CALENDAR', desc: 'Connect Google: read and send Gmail, and your calendar. Every action asks first.' },
     { id: 'prefs', label: 'PREFERENCES', desc: 'Security, voice, privacy and account.' },
     { id: 'guide', label: 'HELP', desc: 'How to use JARVIS.' },
   ] },

@@ -54,7 +54,7 @@ export const SECTIONS: GuideSection[] = [
       'WORK: PROJECTS, TASKS & ROUTINES, RUNS, PULL REQUESTS and ACTIVITY - what you are building and what JARVIS ran for you.',
       'CHAT: your saved conversations, the live thread and the tasks running right now.',
       'LIBRARY: FILES (Drive and the vault, plus creating files), MEMORY & KNOWLEDGE, WIKI, HELPERS (agents, skills, plugins) and TOOLS (MCP).',
-      'SETTINGS: PROVIDERS, ACCESS CENTER, USAGE, DEVICES & ACCESS, PREFERENCES and this HELP.',
+      'SETTINGS: PROVIDERS, ACCESS CENTER, USAGE, DEVICES & ACCESS, SECURITY & AUDIT, GMAIL AND CALENDAR (its own section), PREFERENCES and this HELP.',
     ],
   },
   {
@@ -98,6 +98,15 @@ export const SECTIONS: GuideSection[] = [
       'JARVIS only sees the JARVIS folder in your Drive (the drive.file scope). Everything he saves lives inside it: projects, knowledge, the wiki mirror and backups.',
       'Deleting from Drive moves the file to the trash, so it can be restored for 30 days.',
       'Backups are full copies of the store, and restoring one is a proposal with a hash: you see the plan and the counts before anything is replaced. Keys and tokens are never restored from a backup.',
+    ],
+  },
+  {
+    id: 'gmail', title: 'Gmail and Calendar: connect, read, send', tags: 'gmail email mail calendar event connect google consent proposal read send trash',
+    lines: [
+      'Settings > GMAIL AND CALENDAR is its own sidebar section. Press CONNECT WITH GOOGLE, then SAVE: Google opens its consent page. Four permissions only: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own.',
+      'If Google shows an unverified-app warning, open Advanced and continue: the app is personal and not submitted for Google review.',
+      'When it shows CONNECTED with your email, ask JARVIS in chat to read or list mail or events: he calls propose_gw_action, which queues a proposal. You approve the exact payload in the same section; approvals expire after 15 minutes and nothing runs on its own.',
+      'DISCONNECT revokes the access at Google and deletes the saved token.',
     ],
   },
   {

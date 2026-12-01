@@ -159,7 +159,7 @@ function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
   );
 }
 
-export function SettingsPanel() {
+export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security' }) {
   const [curPass, setCurPass] = useState('');
   const [nextPass, setNextPass] = useState('');
   const [passBusy, setPassBusy] = useState(false);
@@ -266,7 +266,7 @@ export function SettingsPanel() {
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
-  const [sec, setSec] = useState<'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security'>('general');
+  const [sec, setSec] = useState<'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security'>(initial ?? 'general');
 
   const secs = [
     { id: 'general', label: 'GENERAL', badge: dIdle !== null || dTitle !== null || dBrain !== null ? '*' : '' },
@@ -364,10 +364,17 @@ export function SettingsPanel() {
         <>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read and send Gmail, and your calendar. Every single action asks for your approval first, with its exact content.</div>
       <div className="flex flex-col gap-1">
-        <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
+        <div className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
-          <input type="checkbox" aria-label="Gmail and Calendar" checked={gwOn} onChange={(e) => setDGw(e.target.checked === !!gw?.connected ? null : e.target.checked)} />
-        </label>
+          {gwOn ? (
+            <button type="button" aria-label="Disconnect Gmail and Calendar" className="hud-btn px-2.5 py-1 text-[10px] shrink-0" style={{ color: 'var(--alert)' }} onClick={() => setDGw(gw?.connected ? false : null)}>{gw?.connected ? (dGw === false ? 'DISCONNECT (UNSAVED)' : 'DISCONNECT') : 'CANCEL CONNECT'}</button>
+          ) : (
+            <button type="button" aria-label="Connect with Google" className="google-btn shrink-0" onClick={() => setDGw(gw?.connected ? null : true)}>
+              <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
+              {dGw === true ? 'CONNECT WITH GOOGLE (UNSAVED)' : 'CONNECT WITH GOOGLE'}
+            </button>
+          )}
+        </div>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Separate from Drive: its own Google consent with exactly four permissions: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own. Turn on, press SAVE, and Google asks you to allow JARVIS. Every read, send, trash and calendar change is a proposal below that you approve or reject: nothing runs on its own, and approvals expire after 15 minutes. Turning it off revokes the access at Google and deletes the saved token.{gw && !gw.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
         {gw?.connected && <GwApprovals />}

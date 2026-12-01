@@ -1,0 +1,29 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { fakeDb } from './fakedb.ts';
+import { connectionNote } from '../api/chat.ts';
+
+test('chat exposes propose_gw_action so the model can reach Gmail/Calendar through approvals', () => {
+  const src = readFileSync(new URL('../api/chat.ts', import.meta.url), 'utf8');
+  assert.match(src, /name: 'propose_gw_action'/);
+  assert.match(src, /gmail_list \| gmail_read \| gmail_send \| gmail_trash \| cal_list \| cal_create \| cal_update \| cal_delete/);
+  const client = readFileSync(new URL('../src/lib/gemini.ts', import.meta.url), 'utf8');
+  assert.match(client, /case 'propose_gw_action'/);
+  assert.match(client, /action: 'gw_queue'/);
+});
+
+test('connection note tells the model Gmail is connected and to propose, never claim', async () => {
+  const db = fakeDb();
+  await db.collection('gw_conn').insertOne({ _id: 'main', ct: 'x', email: 'e@x.com' });
+  const note = await connectionNote(db);
+  assert.match(note, /Gmail and Calendar ARE connected/);
+  assert.match(note, /propose_gw_action/);
+  assert.match(note, /Never say you read or sent anything before that/);
+});
+
+test('connection note stays honest when Gmail is not connected', async () => {
+  const db = fakeDb();
+  const note = await connectionNote(db);
+  assert.match(note, /Gmail and Calendar are NOT connected/);
+});

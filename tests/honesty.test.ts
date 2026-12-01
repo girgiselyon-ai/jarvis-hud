@@ -34,5 +34,8 @@ test('a connected service drops its warning line', async () => {
   await db.collection('drive_conn').insertOne({ _id: 'main', ct: 'x', iv: 'y', tag: 'z' });
   await db.collection('gw_conn').insertOne({ _id: 'main', ct: 'x', iv: 'y', tag: 'z' });
   const note = await connectionNote(db);
-  assert.equal(note, '');
+  assert.doesNotMatch(note, /NOT connected/);
+  // connected Gmail tells the model to propose via approvals, never to claim
+  assert.match(note, /Gmail and Calendar ARE connected/);
+  assert.match(note, /propose_gw_action/);
 });
