@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
 import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
@@ -95,6 +95,21 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     selRef.current = id;
     setSel(id);
   };
+
+  // Manual zoom on top of the click-to-focus camera: mouse wheel or the ZOOM buttons, FIT resets to the whole system.
+  const [uz, setUz] = useState(1);
+  const uzRef = useRef(1);
+  const zoomBy = useCallback((f: number) => {
+    setUz((v) => { const n = Math.min(3, Math.max(0.5, v * f)); uzRef.current = n; return n; });
+  }, []);
+  const zoomFit = () => { uzRef.current = 1; setUz(1); select(null); };
+  useEffect(() => {
+    const c = cv.current;
+    if (!c) return;
+    const onWheel = (e: WheelEvent) => { e.preventDefault(); zoomBy(e.deltaY < 0 ? 1.2 : 1 / 1.2); };
+    c.addEventListener('wheel', onWheel, { passive: false });
+    return () => c.removeEventListener('wheel', onWheel);
+  }, [zoomBy]);
 
   useEffect(() => {
     if (!bigRef.current) { actNodes.current = []; return; }
@@ -265,13 +280,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       cm.z += (tz - cm.z) * (fullRef.current ? 0.07 : 0.12);
       cm.fx += (tx - (cm.fx || cx)) * (fullRef.current ? 0.07 : 0.12) + (cm.fx ? 0 : cx - cm.fx);
       cm.fy += (ty - (cm.fy || cy)) * (fullRef.current ? 0.07 : 0.12) + (cm.fy ? 0 : cy - cm.fy);
-      const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z, y: cy + (y - cm.fy) * cm.z });
+      const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z * uzRef.current, y: cy + (y - cm.fy) * cm.z * uzRef.current });
       g.lineWidth = 1;
       for (const k of (bigRef.current ? [0.46, 0.72, 1.0, 1.24] : [0.52, 0.84])) {
         g.strokeStyle = isFull ? `rgba(${tc},0.22)` : 'rgba(167,139,250,0.16)';
         const o = P(cx, cy);
         if (isFull) g.setLineDash([2, 7]);
-        g.beginPath(); g.ellipse(o.x, o.y, RX * k * cm.z, RY * k * cm.z, 0, 0, Math.PI * 2); g.stroke();
+        g.beginPath(); g.ellipse(o.x, o.y, RX * k * cm.z * uzRef.current, RY * k * cm.z * uzRef.current, 0, 0, Math.PI * 2); g.stroke();
         g.setLineDash([]);
       }
       for (let i = 0; i < (isFull ? 0 : 26); i++) {
@@ -320,11 +335,38 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.fillText(`${sty.agent} > ${pvN!.name}`, (a1.x + p1.x) / 2, (a1.y + p1.y) / 2 - 8);
           g.textAlign = 'start';
         }
-        const act = sp2[sty.active];
-        const link = (id: string, col: string) => { const t = at(id); if (!t || !act) return; g.strokeStyle = col; g.lineWidth = 2; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(act.x, act.y); g.lineTo(t.x, t.y); g.stroke(); g.setLineDash([]); g.lineWidth = 1; };
-        if (nowU?.skills.length) link('sys:skills', KIND.skill);
-        if (nowU?.plugins.length) link('sys:plugins', KIND.mcp);
-        (sty as any).__hl = { agent: agN?.id && working ? agN.id : '', prov: pvN?.id && working ? pvN.id : '', skills: nowU?.skills.length ? 'sys:skills' : '', mcp: nowU?.plugins.length ? 'sys:plugins' : '' };
+        const RES_MEM = '#38bdf8';
+        const resFor = (u: Story['stages'][number]['uses'] | undefined): Array<[string, string]> => {
+          if (!u) return [];
+          const out: Array<[string, string]> = [];
+          if (u.skills.length) out.push(['sys:skills', KIND.skill]);
+          if (u.plugins.length) out.push(['sys:plugins', KIND.mcp]);
+          if (u.tools.includes('memory')) out.push(['sys:core', RES_MEM]);
+          if (u.tools.some((t) => /web search|web fetch/.test(t))) out.push(['sys:web', RES_MEM]);
+          if (u.tools.some((t) => /gh_propose|GitHub pull request/i.test(t))) out.push(['sys:github', '#c084fc']);
+          return out;
+        };
+        // Every stage links to the resources it actually used (memory, web, GitHub, skills, plugins); the active stage's links are brighter and flow.
+        sty.stages.forEach((s, i) => {
+          const sn = at('stage:' + i);
+          if (!sn || s.status === 'todo' || s.status === 'skipped') return;
+          for (const [id, col] of resFor(s.uses)) {
+            const t = at(id);
+            if (!t) continue;
+            const hot = i === sty.active && working;
+            g.globalAlpha = hot ? 1 : 0.35;
+            g.strokeStyle = col;
+            g.lineWidth = hot ? 2 : 1.2;
+            g.setLineDash([5, 4]);
+            g.lineDashOffset = -((now / 60) % 9);
+            g.beginPath(); g.moveTo(sn.x, sn.y); g.lineTo(t.x, t.y); g.stroke();
+            g.setLineDash([]);
+            g.globalAlpha = 1;
+            g.lineWidth = 1;
+          }
+        });
+        const memUsedAny = sty.stages.some((s) => s.uses.tools.includes('memory'));
+        (sty as any).__hl = { agent: agN?.id && working ? agN.id : '', prov: pvN?.id && working ? pvN.id : '', skills: nowU?.skills.length ? 'sys:skills' : '', mcp: nowU?.plugins.length ? 'sys:plugins' : '', mem: memUsedAny && working ? 'sys:core' : '' };
       }
       screen.current = sp;
       const arc = arcRef.current;
@@ -340,7 +382,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const tn = tOf(n);
         const col = fillOf(n);
         const hl: any = (sty as any)?.__hl;
-        const lit = !!hl && (hl.agent === n.id || hl.prov === n.id || hl.skills === n.id || hl.mcp === n.id);
+        const lit = !!hl && (hl.agent === n.id || hl.prov === n.id || hl.skills === n.id || hl.mcp === n.id || hl.mem === n.id);
         const pulse = tn === 'wait' ? 1 + 0.25 * Math.sin(now / 260) : 1;
         const k = (isSel ? 1.8 : Math.min(cm.z, 1.3)) * pulse;
         g.shadowColor = col; g.shadowBlur = tn === 'off' ? 0 : tn === 'wait' ? 30 : isSel ? 22 : 10;
@@ -457,6 +499,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
+      {full && <span className="flex items-center gap-1">
+        <button type="button" title="zoom out (or mouse wheel)" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={() => zoomBy(1 / 1.25)}>ZOOM -</button>
+        <button type="button" title="zoom in (or mouse wheel)" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={() => zoomBy(1.25)}>ZOOM +</button>
+        {uz !== 1 && <button type="button" title="back to the whole system" className="hud-btn px-1.5 py-0.5 tracking-widest" onClick={zoomFit}>FIT {Math.round(uz * 100)}%</button>}
+      </span>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
       {storyOn && !(scn === 'live' && liveNow()) && (() => { const n = framesFor().length; return <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
@@ -484,6 +531,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     </div>
   ) : null;
   const nowU = story?.stages[story.active]?.uses;
+  const memUsed = !!story && story.stages.some((s) => s.uses.tools.includes('memory'));
   const working = !!story && !story.waiting && !story.done && !story.halted;
   const chip = (t: string, c: string) => <span key={t} className="px-1.5 py-0.5 rounded border" style={{ borderColor: c, color: c }}>{t}</span>;
   const provList = list.filter((n) => n.kind === 'provider');
@@ -501,10 +549,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const nowPanel = bigRef.current && storyOn && story ? (
     <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5`}>
       <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY' : story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
+      {!!story.goal && <div className="flex gap-2 items-start"><span className="text-[var(--text-dim)] w-16 shrink-0">goal</span><span className="text-[var(--text-main)] break-words">{story.goal.slice(0, 90)}</span></div>}
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">agent</span>{story.agent ? chip(story.agent, KIND.agent) : <span className="text-[var(--text-dim)]">none (default JARVIS)</span>}<span style={{ color: working ? COLORS.live : COLORS.wait }}>{working ? '● WORKING' : story.waiting ? '● WAITING FOR YOU' : story.done ? '● DONE' : '● IDLE'}</span></div>
+      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">runner</span>{story.source === 'mock' ? <span className="text-[var(--text-dim)]">mock scenario . no real runner</span> : story.scenario === 'chat prompt' ? <span className="text-[var(--text-dim)]">not a runner job . live chat reply</span> : chip(story.replay ? 'runner job . replay' : 'runner job', KIND.agent)}</div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">provider</span>{(nowU?.provider || (working && story.active < 4 ? story.provider : '')) ? chip(nowU?.provider || story.provider, provColor(nowU?.provider || (working && story.active < 4 ? story.provider : ''))) : <span className="text-[var(--text-dim)]">none at this stage</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">skills</span>{nowU?.skills.length ? nowU.skills.map((x) => chip(x, KIND.skill)) : <span className="text-[var(--text-dim)]">{story.source === 'live' ? 'none referenced by this agent' : 'none'}</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">tools</span>{nowU?.tools.length ? nowU.tools.map((x) => chip(x, '#e7e2ff')) : <span className="text-[var(--text-dim)]">none</span>}</div>
+      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">memory</span>{memUsed ? chip('core memory', '#38bdf8') : <span className="text-[var(--text-dim)]">none recalled</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">plugins</span>{nowU?.plugins.length ? nowU.plugins.map((x) => chip(x, KIND.mcp)) : <span className="text-[var(--text-dim)]">none</span>}</div>
       {legend}
     </div>
