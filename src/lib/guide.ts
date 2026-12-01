@@ -23,6 +23,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'usage', title: 'What JARVIS used and what is left', tags: 'usage spend tokens quota unknown metering cost provider',
     lines: [
+      'ALLOWED MODELS in each provider is a picker, not a text box: opening a provider loads the models its API says your key can use (RELOAD LIST refreshes it), you tick the ones to allow, and the first one ticked is the main model. If the provider cannot be asked (no key yet, or it is down) the list shows the built-in defaults and says why. Loading the list is free and sends no prompt.',
       'USAGE shows what the providers report per account: requests, tokens and spend. Numbers come from the provider only; JARVIS never estimates a cost and shows it as fact.',
       'A provider that has not reported shows UNKNOWN, not zero. An empty screen means nothing has been metered yet, not that usage is free.',
     ],

@@ -221,3 +221,12 @@ export async function planBrain(db: any): Promise<BrainPlan> {
   const ok = (BRAINS as readonly string[]).includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
   return planFor(db, ok ? id : 'groq');
 }
+
+
+/** Pull model ids out of a provider's /models answer. Gemini keeps only models that can generate text; everything is deduped, sorted, capped. */
+export function parseModelList(provider: string, j: any): string[] {
+  let ids: string[] = [];
+  if (provider === 'gemini') ids = (j?.models ?? []).filter((m: any) => (m?.supportedGenerationMethods ?? []).includes('generateContent')).map((m: any) => String(m?.name ?? '').replace(/^models\//, ''));
+  else ids = (j?.data ?? j?.models ?? []).map((m: any) => String(m?.id ?? m?.name ?? ''));
+  return ids.map((x) => x.trim().slice(0, 80)).filter((x, i, a) => x && a.indexOf(x) === i).sort().slice(0, 200);
+}

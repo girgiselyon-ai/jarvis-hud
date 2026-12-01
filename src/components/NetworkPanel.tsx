@@ -49,7 +49,15 @@ export function NetworkPanel() {
   const [err, setErr] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [secret, setSecret] = useState('');
-  const [models, setModels] = useState('');
+  const [mList, setMList] = useState<Record<string, { models: string[]; source: string; why: string; busy?: boolean }>>({});
+  const loadModels = async (id: string) => {
+    setMList((m) => ({ ...m, [id]: { models: m[id]?.models ?? [], source: '', why: '', busy: true } }));
+    try {
+      const r = await fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'list_models', provider: id }) });
+      const j = await r.json();
+      setMList((m) => ({ ...m, [id]: r.ok ? { models: j.models ?? [], source: j.source ?? '', why: j.why ?? '' } : { models: [], source: '', why: j.error ?? 'refused' } }));
+    } catch { setMList((m) => ({ ...m, [id]: { models: [], source: '', why: 'network link unavailable' } })); }
+  };
   const [showAudit, setShowAudit] = useState(false);
   const [gDraft, setGDraft] = useState<Record<string, unknown>>({});
   const [pDraft, setPDraft] = useState<Record<string, Partial<Policy>>>({});
@@ -140,7 +148,6 @@ export function NetworkPanel() {
   const discard = () => {
     setGDraft({});
     setPDraft({});
-    setModels('');
   };
 
   return (
@@ -186,7 +193,7 @@ export function NetworkPanel() {
       <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
         {ov.providers.map((p) => (
           <div key={p.id} className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30">
-            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); setModels(pol(p).allowedModels.join(', ')); }}>
+            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); if (open !== p.id && !mList[p.id]) void loadModels(p.id); }}>
               <span className="text-[var(--text-main)] tracking-wider">{p.name}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
                 {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
@@ -227,9 +234,18 @@ export function NetworkPanel() {
                   <label className="flex flex-col gap-1">MAX SENSITIVITY
                     <select className={input} value={pol(p).maxSensitivityAllowed} onChange={(e) => editProvider(p, { maxSensitivityAllowed: e.target.value })}>{SENS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
                   </label>
-                  <label className="flex flex-col gap-1">ALLOWED MODELS
-                    <input className={input} value={p.id in pDraft && pDraft[p.id].allowedModels ? models : pol(p).allowedModels.join(', ')} onChange={(e) => { setModels(e.target.value); editProvider(p, { allowedModels: e.target.value.split(',').map((m) => m.trim()).filter(Boolean) }); }} placeholder="comma separated" />
-                  </label>
+                  <div className="flex flex-col gap-1 col-span-2" data-testid={`models-${p.id}`}>
+                    <div className="flex items-center gap-3">ALLOWED MODELS (pick; the first picked is the main one)
+                      <button type="button" className="text-[var(--primary)]" onClick={() => void loadModels(p.id)}>{mList[p.id]?.busy ? 'LOADING...' : 'RELOAD LIST'}</button>
+                    </div>
+                    {mList[p.id] && !mList[p.id].busy && <span className="normal-case tracking-normal">{mList[p.id].source === 'live' ? 'live list from the provider' : `built-in defaults (${mList[p.id].why})`}</span>}
+                    <div className="flex flex-wrap gap-1 max-h-32 overflow-y-auto">
+                      {[...new Set([...pol(p).allowedModels, ...(mList[p.id]?.models ?? [])])].map((m) => {
+                        const on = pol(p).allowedModels.includes(m);
+                        return <button key={m} type="button" aria-pressed={on} className={`px-1.5 py-0.5 rounded border normal-case tracking-normal ${on ? 'border-[var(--primary)] text-[var(--primary)]' : 'border-[rgba(var(--primary-rgb),0.2)] text-[var(--text-dim)]'}`} onClick={() => editProvider(p, { allowedModels: on ? pol(p).allowedModels.filter((x) => x !== m) : [...pol(p).allowedModels, m].slice(0, 20) })}>{on ? '\u2713 ' : ''}{m}</button>;
+                      })}
+                    </div>
+                  </div>
                 </div>
                 <div className="flex flex-wrap gap-4 text-[11px] text-[var(--text-main)]">
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).privacyPolicyAccepted} onChange={(e) => editProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>

@@ -2,7 +2,7 @@ import { dlp } from './_lib/gateway.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { BRAINS, badRegistryUrl, geminiModels, geminiSearchModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
+import { BRAINS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
 import dns from 'node:dns/promises';
@@ -329,6 +329,36 @@ export default async function handler(req: any, res: any): Promise<void> {
         const detail = String(b.detail ?? '').slice(0, 120);
         await policies.updateOne({ _id: provider }, { $set: { localCheck: { ok, at: new Date().toISOString(), detail } } }, { upsert: true });
         await audit(db, 'local_check', provider, `${ok ? 'reachable' : 'UNREACHABLE'}${detail ? ` ${detail}` : ''}`);
+      } else if (action === 'list_models') {
+        // Read-only: asks the provider which models this key can use (a free listing call, no tokens). Falls back to the built-in defaults, labelled.
+        const reg: Doc | null = await db.collection('net_registry').findOne({ _id: provider });
+        const key = masterKey();
+        const rec = await creds.findOne({ _id: provider });
+        let secret = '';
+        try { if (key && rec) secret = open(provider, rec, key); } catch { secret = ''; }
+        if (!secret && provider === 'gemini') secret = await geminiServerKey();
+        const urls: Record<string, [string, Record<string, string>]> = {
+          openai: ['https://api.openai.com/v1/models', { Authorization: `Bearer ${secret}` }],
+          groq: ['https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${secret}` }],
+          openrouter: ['https://openrouter.ai/api/v1/models', {}],
+          anthropic: ['https://api.anthropic.com/v1/models?limit=100', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' }],
+          gemini: ['https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', { 'x-goog-api-key': secret }],
+        };
+        const target = reg ? ([String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }] as [string, Record<string, string>]) : urls[provider];
+        const defaults = reg ? [String(reg.model)] : providerModels(provider);
+        let live: string[] = [];
+        let why = '';
+        if (reg?.local) why = 'local provider: type or test it from the browser';
+        else if (!secret && provider !== 'openrouter') why = 'no key saved yet';
+        else if (target) {
+          try {
+            const r = await fetch(target[0], { headers: target[1], signal: AbortSignal.timeout(8000) });
+            if (r.ok) live = parseModelList(provider, await r.json().catch(() => ({})));
+            else why = `provider answered ${r.status}`;
+          } catch { why = 'provider unreachable'; }
+        }
+        res.status(200).json({ models: live.length ? live : defaults, source: live.length ? 'live' : 'defaults', why: live.length ? '' : why || 'provider returned no models' });
+        return;
       } else if (action === 'verify_credential') {
         const gl: any = await policies.findOne({ _id: 'global' });
         if (gl?.killSwitch?.active) {
