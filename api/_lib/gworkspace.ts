@@ -412,12 +412,17 @@ async function runGw(db: any, type: GwType, a: Doc): Promise<{ ok: boolean; resu
     return e;
   };
   if (type === 'cal_create') {
-    const r = await fetch(`${CAL}/calendars/primary/events?fields=id,summary,start,end`, { method: 'POST', headers: jhdr(token), body: JSON.stringify(evBody(a)) });
+    const r = await fetch(`${CAL}/calendars/primary/events?sendUpdates=none&fields=id,summary,start,end`, { method: 'POST', headers: jhdr(token), body: JSON.stringify(evBody(a)) });
     const j: any = await r.json().catch(() => ({}));
     return { ok: r.ok, result: r.ok ? `event "${a.summary}" created` : `Calendar said ${r.status}`, data: r.ok ? { eventId: j.id ?? null } : undefined };
   }
   if (type === 'cal_update') {
-    const r = await fetch(`${CAL}/calendars/primary/events/${encodeURIComponent(a.eventId)}?fields=id,summary,start,end`, { method: 'PATCH', headers: jhdr(token), body: JSON.stringify(evBody(a.patch)) });
+    // Guest guard: changing an event that has other people on it would reach them, so it is refused here (personal events only).
+    const g = await fetch(`${CAL}/calendars/primary/events/${encodeURIComponent(a.eventId)}?fields=attendees(email,self)`, { headers: hdr(token) });
+    if (!g.ok) return { ok: false, result: `Calendar said ${g.status}` };
+    const gj: any = await g.json().catch(() => ({}));
+    if (Array.isArray(gj.attendees) && gj.attendees.some((x: any) => !x.self)) return { ok: false, result: 'this event has other guests, so changing it would reach them; I did not change it. Ask the user to edit it in Calendar.' };
+    const r = await fetch(`${CAL}/calendars/primary/events/${encodeURIComponent(a.eventId)}?sendUpdates=none&fields=id,summary,start,end`, { method: 'PATCH', headers: jhdr(token), body: JSON.stringify(evBody(a.patch)) });
     return { ok: r.ok, result: r.ok ? 'event updated' : `Calendar said ${r.status}` };
   }
   const r = await fetch(`${CAL}/calendars/primary/events/${encodeURIComponent(a.eventId)}`, { method: 'DELETE', headers: hdr(token) });
