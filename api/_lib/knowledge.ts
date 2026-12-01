@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { dlp } from './gateway.js';
 import { driveCreateText, driveEnsureFolder, driveReadText } from './drive.js';
+import { SECTIONS as GUIDE_SECTIONS } from '../../src/lib/guide.js';
 
 type Doc = Record<string, any>;
 
@@ -129,7 +130,23 @@ export async function knowSearch(db: any, query: string, docId?: string, max = 2
   if (!q.length) return { ok: false, error: 'ask with a few specific words' };
   const docs: Doc[] = await db.collection('know_docs').find(docId ? { _id: docId } : {}).toArray();
   const byId = new Map(docs.map((d) => [d._id, d]));
-  if (!docs.length) return { ok: true, results: [], note: 'knowledge is empty' };
+  const results: Doc[] = [];
+  // Built-in: JARVIS's own written guide (technical + usage). Elyon: "JARVIS must know everything
+  // about itself" - the guide answers like memory when he asks about JARVIS itself, even with empty knowledge.
+  {
+    const scoredGuide = GUIDE_SECTIONS.map((gs) => {
+      const hay = `${gs.title} ${gs.tags} ${gs.lines.join(' ')}`.toLowerCase();
+      const hit = q.reduce((n, w) => n + (hay.includes(w) ? 1 : 0), 0);
+      return { gs, hit };
+    }).filter((x) => x.hit >= (q.length > 2 ? 2 : 1)).sort((a, b) => b.hit - a.hit).slice(0, 2);
+    for (const { gs } of scoredGuide) {
+      results.push({ docId: 'jarvis-guide', doc: 'JARVIS GUIDE (built-in, how JARVIS itself works)', section: gs.title, part: 1, of: 1, text: gs.lines.join(' ').slice(0, RETURN_CHARS) });
+    }
+  }
+  if (!docs.length) {
+    await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type: 'knowledge_search', target: 'knowledge', detail: `${q.length} terms, ${results.length} guide chunks returned to the model (user knowledge empty)` });
+    return { ok: true, results, note: results.length ? undefined : 'knowledge is empty and the guide has nothing on those words' };
+  }
   const chunks: Doc[] = (await db.collection('know_chunks').find(docId ? { docId } : {}).toArray()).filter((c: Doc) => byId.has(c.docId));
   const qh = q.map(h);
   const df = qh.map((x) => chunks.reduce((n, c) => n + (c.terms.includes(x) ? 1 : 0), 0));
@@ -138,7 +155,6 @@ export async function knowSearch(db: any, query: string, docId?: string, max = 2
     qh.forEach((x, i) => { if (c.terms.includes(x)) { s += Math.log(1 + chunks.length / (1 + df[i])); hit++; } });
     return { c, s: s * (1 + hit / qh.length) };
   }).filter((x) => x.s > 0).sort((a, b) => b.s - a.s).slice(0, Math.min(3, max));
-  const results: Doc[] = [];
   const cache = new Map<string, string>();
   for (const { c } of scored) {
     const d = byId.get(c.docId) as Doc;

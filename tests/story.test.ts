@@ -63,7 +63,10 @@ test('chat prompt story follows the real trace and is never mock', () => {
   assert.equal(d.halted, true);
 });
 test('narration only states what a step records', () => {
-  assert.match(narrateStep('Mock brain (no real model called)', ''), /mock brain/);
-  assert.match(narrateStep('Tool: drive_list', 'failed'), /did not complete/);
+  const mockOk = /mock brain|simulated/; // any of the honest mock-brain phrases
+  for (let i = 0; i < 20; i++) assert.match(narrateStep('Mock brain (no real model called)', ''), mockOk);
+  // variety pools: any of the honest tool-failure phrases is acceptable, across many draws
+  const failOk = /did not complete|did not go through|failed to finish/;
+  for (let i = 0; i < 20; i++) assert.match(narrateStep('Tool: drive_list', 'failed'), failOk);
   assert.equal(narrateStep('Something else', ''), '');
 });
