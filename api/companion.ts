@@ -5,7 +5,7 @@ import { addReminder, listReminders, dismissReminder } from './_lib/reminders.js
 import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
-import { decideGwAction, gwCallback, gwDisconnect, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS } from './_lib/gworkspace.js';
+import { decideGwAction, gwCallback, gwDisconnect, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch } from './_lib/gworkspace.js';
 import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
@@ -202,6 +202,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         const host = String(req.headers.host);
         if (a === 'gw_start') { const r = await gwStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_disconnect') { res.status(200).json({ ...(await gwDisconnect(db)), status: await gwStatus(db) }); return; }
+        if (a === 'gw_run') { const r = await runGwNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gw_watch_get') { res.status(200).json(await getWatch(db)); return; }
+        if (a === 'gw_watch_save') { res.status(200).json(await saveWatch(db, b)); return; }
         if (a === 'gw_queue') { const r = await queueGwAction(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_decide') { const r = await decideGwAction(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, actions: await listGwActions(db) }); return; }
         res.status(400).json({ error: 'unknown action' });

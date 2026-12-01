@@ -17,6 +17,7 @@ const match = (d: Doc, q: Doc): boolean =>
     }
     if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(val);
     if (v && typeof v === 'object' && '$nin' in v) return !v.$nin.includes(val);
+    if (v && typeof v === 'object' && '$ne' in v) return val !== v.$ne;
     if (v && typeof v === 'object' && '$lt' in v) return val < v.$lt;
     if (v && typeof v === 'object' && '$lte' in v) return val <= v.$lte;
     if (v && typeof v === 'object' && '$gt' in v) return val > v.$gt;
@@ -40,7 +41,15 @@ class Col {
     return c;
   }
   async findOne(q: Doc) { return this.rows.find((d) => match(d, q)) ?? null; }
-  async insertOne(d: Doc) { this.rows.push({ ...d }); }
+  async insertOne(d: Doc) {
+    if (d._id !== undefined && this.rows.some((x) => x._id === d._id)) throw new Error('E11000 duplicate key');
+    this.rows.push({ ...d });
+  }
+  async updateMany(q: Doc, u: Doc) {
+    const hit = this.rows.filter((x) => match(x, q));
+    for (const d of hit) Object.assign(d, u.$set ?? {});
+    return { modifiedCount: hit.length };
+  }
   async countDocuments(q: Doc = {}) { return this.rows.filter((d) => match(d, q)).length; }
   async updateOne(q: Doc, u: Doc, o: Doc = {}) {
     const d = this.rows.find((x) => match(x, q));

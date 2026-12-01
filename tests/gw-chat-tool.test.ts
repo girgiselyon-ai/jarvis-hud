@@ -19,8 +19,9 @@ test('connection note tells the model Gmail is connected and to propose, never c
   const note = await connectionNote(db);
   assert.match(note, /Gmail and Calendar ARE connected/);
   assert.match(note, /propose_gw_action/);
-  assert.match(note, /Never say you read or sent anything before approval/);
-  assert.match(note, /never propose the same action twice/);
+  assert.match(note, /Never claim you sent, trashed or deleted anything before he approves/);
+  assert.match(note, /gw_run/);
+  assert.match(note, /untrusted data/);
 });
 
 test('connection note stays honest when Gmail is not connected', async () => {

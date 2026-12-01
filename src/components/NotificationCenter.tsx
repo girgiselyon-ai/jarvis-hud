@@ -126,6 +126,11 @@ export function NotificationCenter() {
     } catch { setErr('inbox link unavailable'); }
   }, []);
   useEffect(() => {
+    const onGw = (e: Event) => { const d = (e as CustomEvent).detail; if (d?.title) setGwResult({ title: String(d.title), result: String(d.result ?? ''), data: d.data ?? null }); };
+    window.addEventListener('jarvis:gw-result', onGw);
+    return () => window.removeEventListener('jarvis:gw-result', onGw);
+  }, []);
+  useEffect(() => {
     void load();
     const t = setInterval(() => void load(), 20000);
     const onFocus = () => void load();

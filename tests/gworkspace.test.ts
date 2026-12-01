@@ -221,3 +221,58 @@ test('a Google error is reported with its status and reason, never shown as an e
     assert.match((r as any).error, /Gmail said 403: Gmail API has not been used/);
   } finally { globalThis.fetch = real; }
 });
+
+import { runGwNow, modelViewOf, isImportantMail, gwWatchTick, saveWatch, GW_STANDING } from '../api/_lib/gworkspace';
+
+test('standing actions run without approval; send, trash and delete never do', async () => {
+  const db = await connectedDb();
+  const ok = await runGwNow(db, 'cal_list', {}, 'model');
+  assert.equal(ok.ok, true);
+  assert.match(ok.modelText ?? '', /UNTRUSTED CALENDAR CONTENT/);
+  for (const t of ['gmail_send', 'gmail_trash', 'cal_delete']) {
+    assert.equal(GW_STANDING.includes(t), false);
+    const r = await runGwNow(db, t, { to: 'a@b.co', subject: 's', body: 'b', messageId: 'abcdefghij', eventId: 'abcdefghij' }, 'model');
+    assert.equal(r.ok, false);
+    assert.match(r.result, /approval/);
+  }
+});
+
+test('mail content shown to the model is labelled untrusted and secrets are withheld', () => {
+  const t = modelViewOf('gmail_read', 'email read', { body: 'hello password: hunter22abc', subject: 's' });
+  assert.match(t, /UNTRUSTED EMAIL CONTENT/);
+  assert.match(t, /withheld/);
+  assert.doesNotMatch(t, /hunter22abc/);
+});
+
+test('default importance: a real person writing to me counts, newsletters and bots do not', () => {
+  const w = { importantSenders: [], keywords: [] };
+  const h = (x: Record<string, string> = {}) => x;
+  assert.equal(isImportantMail({ from: 'Sam <sam@example.com>', to: 'me@example.com', subject: 'hi', headers: h() }, 'me@example.com', w), true);
+  assert.equal(isImportantMail({ from: 'noreply@shop.com', to: 'me@example.com', subject: 'x', headers: h() }, 'me@example.com', w), false);
+  assert.equal(isImportantMail({ from: 'Sam <sam@example.com>', to: 'me@example.com', subject: 'x', headers: h({ 'list-unsubscribe': '<x>' }) }, 'me@example.com', w), false);
+  assert.equal(isImportantMail({ from: 'boss@corp.com', to: 'list@corp.com', subject: 'x', headers: h() }, 'me@example.com', { importantSenders: ['boss@corp.com'], keywords: [] }), true);
+  assert.equal(isImportantMail({ from: 'sam@example.com', to: 'other@x.com', subject: 'x', headers: h() }, 'me@example.com', w), false);
+});
+
+test('watch tick makes one calendar reminder per timed event and never twice', async () => {
+  const db = await connectedDb();
+  const soon = new Date(Date.now() + 3 * 3600_000).toISOString();
+  const real = globalThis.fetch;
+  globalThis.fetch = (async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.includes('/calendars/primary/events?') && !init?.method) return jsonRes({ items: [{ id: 'ev1', summary: 'Dentist', start: { dateTime: soon }, status: 'confirmed' }, { id: 'ev2', summary: 'All day', start: { date: '2026-12-02' } }] });
+    if (u.includes('/messages?')) return jsonRes({ messages: [] });
+    return (real as any)(url, init);
+  }) as any;
+  try {
+    const a: any = await gwWatchTick(db);
+    assert.equal(a.events, 1);
+    const b: any = await gwWatchTick(db);
+    assert.equal(b.events, 0);
+    const rows = await db.collection('reminders').find({}).toArray();
+    assert.equal(rows.length, 1);
+    assert.match(rows[0].text, /Dentist/);
+    await saveWatch(db, { enabled: false });
+    assert.deepEqual(await gwWatchTick(db), { skipped: 'off' });
+  } finally { globalThis.fetch = real; }
+});

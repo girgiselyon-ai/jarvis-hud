@@ -1,3 +1,4 @@
+import GwWatch from './GwWatch';
 import { COPY } from '../lib/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -362,7 +363,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       )}
       {sec === 'gmail' && (
         <>
-          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read and send Gmail, and your calendar. Every single action asks for your approval first, with its exact content.</div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read your Gmail and calendar, add and change events, and reply or send mail. JARVIS reads and edits on its own once you connect. Sending an email in your name, moving mail to the trash and deleting an event always ask for your one-tap approval first, with the exact content.</div>
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
@@ -378,6 +379,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Separate from Drive: its own Google consent with exactly four permissions: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own. Turn on, press SAVE, and Google asks you to allow JARVIS. Every read, send, trash and calendar change is a proposal below that you approve or reject: nothing runs on its own, and approvals expire after 15 minutes. Turning it off revokes the access at Google and deletes the saved token.{gw && !gw.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
         {gw?.connected && <GwApprovals />}
+        {gw?.connected && <GwWatch />}
       </div>
         </>
       )}

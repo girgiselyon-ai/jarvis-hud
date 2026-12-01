@@ -32,7 +32,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'drive_action_approved', 'drive_action_rejected', 'drive_action_auto',
   'drive_file_saved', 'drive_file_deleted', 'drive_auto_create', 'drive_user_trash',
   'gw_connected', 'gw_disconnected', 'gw_connect_failed',
-  'gw_action_approved', 'gw_action_rejected',
+  'gw_action_approved', 'gw_action_rejected', 'gw_auto_failed',
   // security
   'kill_switch_activated', 'kill_switch_deactivated',
   'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch',
@@ -62,7 +62,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // user-initiated confirmations (the click itself is the feedback)
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
   'drive_auto_mkdir', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
-  'drive_connect_started', 'gw_connect_started', 'local_check',
+  'drive_connect_started', 'gw_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
   // reminder management clicks are their own feedback
   'reminder_added', 'reminder_dismissed',
   // bulk chatter

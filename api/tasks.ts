@@ -1,3 +1,4 @@
+import { gwWatchTick } from './_lib/gworkspace.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
@@ -33,7 +34,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       const out = await runDue(db);
       // Also advance any live task a few steps so scheduled routines finish with the HUD closed.
-      res.status(200).json({ ...out, advanced: await advanceTasks(db), runs: await advanceRuns(db), reminders: await fireDueReminders(db) });
+      res.status(200).json({ ...out, advanced: await advanceTasks(db), runs: await advanceRuns(db), gw: await gwWatchTick(db).catch(() => ({ skipped: 'error' })), reminders: await fireDueReminders(db) });
     } catch (e: any) {
       await resetDb();
       res.status(502).json({ error: 'store unreachable' });
