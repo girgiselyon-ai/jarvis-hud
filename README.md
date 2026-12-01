@@ -12,6 +12,10 @@ JARVIS is built for paid AND free tiers. Every change must honor both:
 - Spend gates (explicit approvals, dailySpendLimitUsd, paidExecutionRequiresApproval) stay exactly as they are unless Elyon approves a change in text.
 - No paid provider is wired until Elyon approves the provider and the cost cap. No new OAuth scopes without an approved step.
 
+## Standing product principle: the Cosmos is JARVIS's neural network (Elyon, 2026-12-01)
+
+Elyon considers the Cosmos the neural network of JARVIS's mind: it must be a real visualization of everything the system actually does, down to the finest detail, from the instant a prompt is submitted (intake, routing/brain choice, memory lookup, context assembly, tool/skill/plugin/MCP calls, provider calls, approvals, reply, saves). Honesty stays absolute: anything not really instrumented is labeled simulated or mock, never drawn as if real. Gap analysis and instrumentation work follow this principle.
+
 ## Roadmap order (approved by Elyon, 2026-12-01)
 
 1. Server-side runner (design + test plan first; any GitHub secret, workflow permission or cron activation needs its own specific text approval).
