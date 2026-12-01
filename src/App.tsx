@@ -48,6 +48,11 @@ import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
 import { DESTS, type Dest } from './lib/nav';
+import { groupedSections } from './lib/navTools';
+import { QuickNav } from './components/QuickNav';
+import { QuickBar } from './components/QuickBar';
+import { StatusStrip } from './components/StatusStrip';
+import { StartChecklist } from './components/StartChecklist';
 
 const LEGACY: Record<string, string> = { agents: 'runs' };
 interface Loc { dest: Dest; section: string }
@@ -117,6 +122,7 @@ function Shell() {
     <>
         {loc.dest === 'home' && (
           <>
+        <StartChecklist />
         {(
           FULL ? (
             <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
@@ -218,6 +224,7 @@ function Shell() {
       <Header />
       <CommandConsole />
       <BrainNotice />
+      <StatusStrip />
       <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Main destinations">
         {DESTS.map((d) => (
           <button key={d.id} type="button" onClick={() => go(d.id)} aria-current={loc.dest === d.id ? 'page' : undefined}
@@ -226,16 +233,22 @@ function Shell() {
           </button>
         ))}
       </nav>
+      <QuickBar cur={loc.section ? `${loc.dest}/${loc.section}` : loc.dest} />
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {hasSections ? (
           <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 items-start w-full">
             <aside aria-label={`${destDef.label} sections`} className="w-full lg:w-[220px] xl:w-[240px] shrink-0 hud-panel corner-brackets p-2 flex flex-row flex-wrap lg:flex-col gap-1.5 lg:sticky lg:top-2">
               <span className="hidden lg:block px-2 py-1 font-orbitron text-[10px] tracking-widest text-[var(--primary)]">{destDef.label}</span>
-              {destDef.sections.map((x) => (
-                <button key={x.id} type="button" onClick={() => go(destDef.id, x.id)} aria-current={secId === x.id ? 'page' : undefined}
-                  className={`hud-btn text-left px-2 py-1.5 lg:px-2.5 lg:py-2 font-orbitron text-[9px] sm:text-[10px] tracking-widest ${secId === x.id ? 'active' : ''}`}>
-                  {x.label}
-                </button>
+              {groupedSections(destDef.id).map((g) => (
+                <div key={g.title || 'all'} className="contents lg:flex lg:flex-col lg:gap-1.5">
+                  {g.title && <span className="hidden lg:block px-2 pt-1 font-mono-tech text-[9px] tracking-widest text-[var(--text-dim)]">{g.title}</span>}
+                  {g.ids.map((id) => destDef.sections.find((x) => x.id === id)!).map((x) => (
+                    <button key={x.id} type="button" onClick={() => go(destDef.id, x.id)} aria-current={secId === x.id ? 'page' : undefined}
+                      className={`hud-btn text-left px-2 py-1.5 lg:px-2.5 lg:py-2 font-orbitron text-[9px] sm:text-[10px] tracking-widest ${secId === x.id ? 'active' : ''}`}>
+                      {x.label}
+                    </button>
+                  ))}
+                </div>
               ))}
             </aside>
             <div className="flex-1 min-w-0 flex flex-col gap-3 sm:gap-4">
@@ -250,6 +263,14 @@ function Shell() {
           </div>
         ) : panels}
       </main>
+      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 flex gap-1 px-2 py-1.5 bg-[#05070d] border-t border-[rgba(var(--primary-rgb),0.35)]" aria-label="Quick tabs">
+        {([['home', 'HOME'], ['chat', 'CHAT'], ['work', 'WORK'], ['library', 'LIBRARY'], ['settings', 'MORE']] as Array<[Dest, string]>).map(([id, label]) => (
+          <button key={id} type="button" onClick={() => go(id)} aria-current={loc.dest === id ? 'page' : undefined}
+            className={`hud-btn flex-1 px-1 py-2 font-orbitron text-[10px] tracking-wide ${loc.dest === id ? 'active' : ''}`}>{label}</button>
+        ))}
+      </nav>
+      <div className="lg:hidden h-14" aria-hidden="true" />
+      <QuickNav />
       <Viewer />
       <ConfirmBanner />
     </>

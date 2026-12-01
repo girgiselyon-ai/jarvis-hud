@@ -5,6 +5,7 @@ import { usePendingRun } from '../lib/launcher';
 import { continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
+import { ApprovalCard } from './ApprovalCard';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
 interface Reminder { id: string; text: string; at: string; status: string; source: string; firedAt: string | null }
@@ -240,19 +241,8 @@ export function NotificationCenter() {
               <section key={t} className="flex flex-col gap-1.5">
                 <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">{LABEL[t] ?? t.toUpperCase()} <span className="text-[var(--text-dim)]">({data.counts[t]})</span></div>
                 {data.items.filter((i) => i.type === t).map((it) => (
-                  <div key={it.id} className="border border-[rgba(var(--primary-rgb),0.22)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <b className="text-[var(--text-main)] truncate">{it.title}</b>
-                      <span className="text-[var(--text-dim)] shrink-0">{ago(it.at)}</span>
-                    </div>
-                    {it.detail && <span className="text-[var(--text-dim)]">{it.detail}</span>}
-                    {it.hash && <span className="text-[var(--text-dim)]">hash {it.hash.slice(0, 12)}</span>}
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <a href={`#${it.where}`} className="hud-btn px-2 py-0.5" onClick={() => setOpen(false)}>OPEN</a>
-                      <button type="button" disabled={busy === it.id} className="hud-btn px-2 py-0.5" onClick={() => void decide(it, true)}>APPROVE</button>
-                      <button type="button" disabled={busy === it.id} className="hud-btn px-2 py-0.5" onClick={() => void decide(it, false)}>REJECT</button>
-                    </div>
-                  </div>
+                  <ApprovalCard key={it.id} kind={LABEL[it.type] ?? it.type} title={it.title} age={ago(it.at)} detail={it.detail} hash={it.hash} busy={busy === it.id}
+                    onOpen={() => { window.location.hash = it.where; setOpen(false); }} onApprove={() => void decide(it, true)} onReject={() => void decide(it, false)} />
                 ))}
               </section>
             ))}

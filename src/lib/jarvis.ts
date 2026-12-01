@@ -434,6 +434,7 @@ async function runTextCommand(raw: string): Promise<void> {
 }
 
 export function executeCommand(rawCmd: string): void {
+  try { window.dispatchEvent(new Event('jarvis:user-message')); } catch { /* no window */ }
   const cmd = rawCmd.toLowerCase().trim();
   logTerminal(`> EXEC: ${rawCmd.toUpperCase()}`, 'info');
 

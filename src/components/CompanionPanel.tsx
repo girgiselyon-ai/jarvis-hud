@@ -3,6 +3,7 @@ import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
 import { continueAfterDecision } from '../lib/jarvis';
 import { SectionBar } from './TabFrame';
+import { ApprovalCard } from './ApprovalCard';
 
 interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean }
 interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
@@ -154,7 +155,14 @@ export function CompanionPanel() {
         <div className="panel-header pb-2"><span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">QUEUE . {waiting} WAITING FOR YOU</span></div>
         <div className="flex flex-col gap-1.5">
           {cmds.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no commands yet</div>}
-          {cmds.map((c) => (
+          {cmds.map((c) => c.status === 'pending_approval' ? (
+            <ApprovalCard key={c.id} kind="DEVICE" title={`${c.type} -> ${name(c.deviceId)}`} detail={`proposed by ${c.source === 'model' ? 'JARVIS (model)' : 'you'}`} risk={types[c.type]?.risk ?? 'low'} hash={c.hash}
+              approveLabel="APPROVE EXACTLY THIS"
+              onApprove={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`); })}
+              onReject={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>
+              <pre className="whitespace-pre-wrap break-all bg-black/40 rounded p-1.5 max-h-48 overflow-auto text-[var(--text-main)]">{Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${String(v)}`).join('\n') || '(no arguments)'}</pre>
+            </ApprovalCard>
+          ) : (
             <div key={c.id} className="flex flex-col gap-1 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1.5">
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span>
