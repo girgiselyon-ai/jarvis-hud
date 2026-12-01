@@ -1,6 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { wikiList, wikiSave, wikiPropose, wikiDecide, wikiApproveDraft, wikiDelete, wikiSearch } from './_lib/wiki.js';
+import { addReminder, listReminders, dismissReminder } from './_lib/reminders.js';
 import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
@@ -103,6 +104,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a === 'limits_get') { res.status(200).json({ ok: true, ...(await limitsView(db)), smoke: await smokeLast(db) }); return; }
       if (a === 'risk_get') { res.status(200).json({ ok: true, table: RISK_TABLE }); return; }
       if (a === 'smoke_run') { const r = await smokeRun(db); res.status(r.ok ? 200 : 429).json(r); return; }
+      if (a.startsWith('reminder_')) {
+        let r: any;
+        if (a === 'reminder_add') r = await addReminder(db, b.text, b.at, b.source === 'model' ? 'model' : 'user');
+        else if (a === 'reminder_list') r = await listReminders(db);
+        else if (a === 'reminder_dismiss') r = await dismissReminder(db, b.id);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
       if (a.startsWith('wiki_')) {
         let r: any;
         if (a === 'wiki_list') r = { ok: true, ...(await wikiList(db)) };
@@ -249,7 +259,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
     } else if (req.method === 'GET' && req.query?.inbox) {
-      res.status(200).json(await inbox(db));
+      res.status(200).json({ ...(await inbox(db)), reminders: await listReminders(db) });
       return;
     } else if (req.method === 'GET' && req.query?.webstatus) {
       res.status(200).json(await webStatus(db));

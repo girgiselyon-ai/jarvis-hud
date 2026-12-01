@@ -7,7 +7,8 @@ import { logTerminal } from '../lib/store';
 import { useSyncExternalStore } from 'react';
 
 interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
-interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }> }
+interface Reminder { id: string; text: string; at: string; status: string; source: string; firedAt: string | null }
+interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }>; reminders?: { due: Reminder[]; upcoming: Reminder[] } }
 
 const LABEL: Record<string, string> = {
   device: 'DEVICE', drive: 'DRIVE', pull_request: 'PULL REQUEST', core_memory: 'CORE MEMORY',
@@ -50,7 +51,9 @@ export function NotificationCenter() {
   const regItems = useSyncExternalStore(subscribeProjects, listRegistry);
   const draftItems = regItems.filter((i) => i.status !== 'approved');
   const drafts = draftItems.length;
-  const total = data.total + (pendRun ? 1 : 0) + drafts;
+  const dueReminders = data.reminders?.due ?? [];
+  const upcomingReminders = data.reminders?.upcoming ?? [];
+  const total = data.total + (pendRun ? 1 : 0) + drafts + dueReminders.length;
 
   // A new registry draft (skill/plugin/agent JARVIS just created, or one added by hand) announces itself once,
   // the moment it appears, not when the drawer happens to open.
@@ -96,6 +99,33 @@ export function NotificationCenter() {
     window.addEventListener('focus', onFocus);
     return () => { clearInterval(t); window.removeEventListener('focus', onFocus); };
   }, [load]);
+
+  // A newly due reminder announces itself once: terminal line, bell pulse, and a browser notification when allowed.
+  const toldReminders = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    const ids = new Set(dueReminders.map((r) => r.id));
+    if (toldReminders.current === null) { toldReminders.current = ids; return; }
+    for (const r of dueReminders) {
+      if (toldReminders.current.has(r.id)) continue;
+      logTerminal(`REMINDER DUE: ${r.text}`, 'warn');
+      setFresh(true);
+      window.setTimeout(() => setFresh(false), 12000);
+      try { if (typeof Notification !== 'undefined' && Notification.permission === 'granted') new Notification('JARVIS reminder', { body: r.text }); } catch { /* ignore */ }
+    }
+    toldReminders.current = ids;
+  }, [dueReminders]);
+
+  const [notifPerm, setNotifPerm] = useState(() => { try { return typeof Notification !== 'undefined' ? Notification.permission : 'unsupported'; } catch { return 'unsupported'; } });
+  const askNotif = async (): Promise<void> => {
+    try { setNotifPerm(await Notification.requestPermission()); } catch { /* ignore */ }
+  };
+  const dismissReminder = async (id: string): Promise<void> => {
+    setBusy(id);
+    try {
+      await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'reminder_dismiss', id }) });
+      await load();
+    } finally { setBusy(''); }
+  };
 
   const decide = async (it: Item, approve: boolean): Promise<void> => {
     if (!it.endpoint || !it.body) return;
@@ -183,6 +213,30 @@ export function NotificationCenter() {
                 ))}
               </section>
             ))}
+
+            {(dueReminders.length > 0 || upcomingReminders.length > 0) && (
+              <section className="flex flex-col gap-1">
+                <div className="font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] flex items-center justify-between">
+                  <span>REMINDERS</span>
+                  {notifPerm === 'default' && <button type="button" className="hud-btn px-1.5 py-0.5 text-[9px]" title="Let the browser pop a notification when a reminder fires while the HUD is open" onClick={() => void askNotif()}>ENABLE ALERTS</button>}
+                </div>
+                {dueReminders.map((r) => (
+                  <div key={r.id} className="border border-[var(--accent)] rounded-lg px-2 py-1.5 font-mono-tech text-[10px] flex items-center gap-2">
+                    <span className="text-[var(--accent)] font-bold">DUE</span>
+                    <span className="text-[var(--text-main)] flex-1 break-words">{r.text}</span>
+                    <span className="text-[var(--text-dim)]">{ago(r.firedAt ?? r.at)}</span>
+                    <button type="button" disabled={busy === r.id} className="hud-btn px-2 py-0.5" onClick={() => void dismissReminder(r.id)}>DISMISS</button>
+                  </div>
+                ))}
+                {upcomingReminders.map((r) => (
+                  <div key={r.id} className="border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1.5 font-mono-tech text-[10px] flex items-center gap-2">
+                    <span className="text-[var(--text-dim)]">{r.at.slice(5, 16).replace('T', ' ')}</span>
+                    <span className="text-[var(--text-main)] flex-1 break-words">{r.text}</span>
+                    <button type="button" disabled={busy === r.id} className="hud-btn px-2 py-0.5" onClick={() => void dismissReminder(r.id)}>DISMISS</button>
+                  </div>
+                ))}
+              </section>
+            )}
 
             {data.notices.length > 0 && (
               <section className="flex flex-col gap-1">

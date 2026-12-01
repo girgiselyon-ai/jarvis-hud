@@ -14,3 +14,11 @@ createRoot(container).render(
     <CrashGuard><App /></CrashGuard>
   </StrictMode>,
 );
+
+// PWA: register the service worker so the HUD is installable. No push subscription
+// here: closed-app reminders need Elyon's own VAPID keys step (roadmap, parked).
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}

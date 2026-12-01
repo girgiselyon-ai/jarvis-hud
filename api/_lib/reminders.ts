@@ -2,7 +2,7 @@
  *  the cron door fires it when due, the bell shows it until dismissed. No push-when-closed yet:
  *  that needs the web-push keys step, which Elyon sets up himself (VAPID), parked with the design. */
 type Doc = Record<string, any>;
-import { audit } from './access.js';
+import { brainAudit } from './brain.js';
 
 const now = () => new Date().toISOString();
 
@@ -14,7 +14,7 @@ export async function addReminder(db: any, textRaw: unknown, atRaw: unknown, sou
   if (at.getTime() < Date.now() - 60_000) return { ok: false, error: 'reminder time is in the past' };
   const id = `rem_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
   await db.collection('reminders').insertOne({ _id: id, text, at: at.toISOString(), status: 'pending', source, createdAt: now(), firedAt: null });
-  await audit(db, 'reminder_added', source, `${text.slice(0, 60)} at ${at.toISOString()}`);
+  await brainAudit(db, 'reminder_added', source, `${text.slice(0, 60)} at ${at.toISOString()}`);
   return { ok: true, id, at: at.toISOString() };
 }
 
@@ -34,7 +34,7 @@ export async function dismissReminder(db: any, idRaw: unknown): Promise<Doc> {
   const id = String(idRaw ?? '');
   const r = await db.collection('reminders').updateOne({ _id: id, status: { $in: ['pending', 'fired'] } }, { $set: { status: 'dismissed', dismissedAt: now() } });
   if (!r.modifiedCount) return { ok: false, error: 'reminder not found or already done' };
-  await audit(db, 'reminder_dismissed', 'user', id);
+  await brainAudit(db, 'reminder_dismissed', 'user', id);
   return { ok: true };
 }
 
@@ -43,7 +43,7 @@ export async function fireDueReminders(db: any, at = new Date()): Promise<{ fire
   const due: Doc[] = await db.collection('reminders').find({ status: 'pending', at: { $lte: at.toISOString() } }).limit(20).toArray();
   for (const r of due) {
     await db.collection('reminders').updateOne({ _id: r._id, status: 'pending' }, { $set: { status: 'fired', firedAt: at.toISOString() } });
-    await audit(db, 'reminder_due', 'reminder', String(r.text ?? '').slice(0, 80));
+    await brainAudit(db, 'reminder_due', 'reminder', String(r.text ?? '').slice(0, 80));
   }
   return { fired: due.length };
 }

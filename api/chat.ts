@@ -344,6 +344,17 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: { kind: { type: 'STRING' as const, enum: ['add', 'edit', 'delete'], description: 'What to propose.' }, text: { type: 'STRING' as const, description: 'Entry text (add/edit), max 500 chars.' }, category: { type: 'STRING' as const, enum: ['personal', 'general'], description: 'personal = about Elyon and his life, general = general info.' }, targetId: { type: 'STRING' as const, description: 'Entry id for edit/delete.' }, importance: { type: 'NUMBER' as const, description: '1-5.' } }, required: ['kind'] },
   },
   {
+    name: 'set_reminder',
+    description:
+      'Set a one-off reminder for Elyon: "remind me to X at T". It fires at the given time and waits in the NOTIFY bell until he dismisses it. Always give the time as a full ISO 8601 string with the timezone offset (his local time). Confirm what you set in your reply.',
+    parameters: { type: 'OBJECT' as const, properties: { text: { type: 'STRING' as const, description: 'What to remind, max 300 chars.' }, at: { type: 'STRING' as const, description: 'ISO 8601 date-time with offset, e.g. 2026-12-01T18:30:00+02:00.' } }, required: ['text', 'at'] },
+  },
+  {
+    name: 'list_reminders',
+    description: 'List due and upcoming reminders. Use when Elyon asks what reminders exist.',
+    parameters: { type: 'OBJECT' as const, properties: {} },
+  },
+  {
     name: 'gh_propose',
     description:
       'PROPOSE a GitHub pull request to a repository on the allowed list. Nothing is sent: the user sees the full files and a hash and must approve that exact hash. JARVIS never merges. Workflows, .env and .git paths are refused. Never include secrets.',
