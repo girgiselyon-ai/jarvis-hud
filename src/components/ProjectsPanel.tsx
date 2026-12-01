@@ -15,6 +15,9 @@ import {
   switchProject,
   useProjects,
 } from '../lib/projects';
+import { ProjectNotes } from './ProjectNotes';
+import { ProjectDecisions } from './ProjectDecisions';
+import { PROJECT_TEMPLATES, templateById } from '../lib/projectTemplates';
 import { ProjectActivity } from './ProjectActivity';
 import { ProjectsDashboard } from './ProjectsDashboard';
 import { ProjectPlan } from './ProjectPlan';
@@ -29,8 +32,8 @@ export function ProjectsPanel() {
   const [code, setCode] = useState('');
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
-  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity'>('plan')
-  const [wiz, setWiz] = useState<{ name: string; goal: string; audience: string; constraints: string; deadline: string } | null>(null);
+  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions'>('plan')
+  const [wiz, setWiz] = useState<{ name: string; goal: string; audience: string; constraints: string; deadline: string; template: string } | null>(null);
   const pending = listProposals();
   const undoLabel = canUndo();
 
@@ -89,12 +92,12 @@ export function ProjectsPanel() {
             <input value={newName} onChange={(event) => setNewName(event.target.value)} placeholder="new project name" aria-label="new project name" className="flex-1 min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1.5 font-mono-tech text-[11px] text-[var(--text-main)] outline-none focus:border-[rgba(var(--primary-rgb),0.5)]" />
             <button type="submit" className="hud-btn px-2.5 font-orbitron text-[10px] tracking-widest">+ ADD</button>
           </form>
-          <button type="button" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" onClick={() => setWiz(wiz ? null : { name: newName, goal: '', audience: '', constraints: '', deadline: '' })}>{wiz ? 'CLOSE WIZARD' : 'NEW PROJECT WIZARD'}</button>
+          <button type="button" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest" onClick={() => setWiz(wiz ? null : { name: newName, goal: '', audience: '', constraints: '', deadline: '', template: 'blank' })}>{wiz ? 'CLOSE WIZARD' : 'NEW PROJECT WIZARD'}</button>
           {wiz && (
             <form className="flex flex-col gap-1.5 font-mono-tech text-[11px]" onSubmit={(e) => {
               e.preventDefault();
               if (!wiz.name.trim()) return;
-              const project = createProject(wiz.name, '', { brief: { goal: wiz.goal, audience: wiz.audience, constraints: wiz.constraints, deadline: wiz.deadline }, ...(wiz.goal.trim() ? { goals: [wiz.goal] } : {}), ...(wiz.audience.trim() || wiz.constraints.trim() || wiz.deadline.trim() ? { contextSummary: [wiz.audience && `For: ${wiz.audience}`, wiz.constraints && `Constraints: ${wiz.constraints}`, wiz.deadline && `Deadline: ${wiz.deadline}`].filter(Boolean).join('. ') } : {}) });
+              const project = createProject(wiz.name, '', { ...(templateById(wiz.template)?.steps.length ? { planDraft: { steps: templateById(wiz.template)!.steps.map((t) => ({ id: '', title: t, status: 'todo' as const })), note: `From the ${templateById(wiz.template)!.label} template. Edit it, then adopt it.`, at: new Date().toISOString() } } : {}), brief: { goal: wiz.goal, audience: wiz.audience, constraints: wiz.constraints, deadline: wiz.deadline }, ...(wiz.goal.trim() ? { goals: [wiz.goal] } : {}), ...(wiz.audience.trim() || wiz.constraints.trim() || wiz.deadline.trim() ? { contextSummary: [wiz.audience && `For: ${wiz.audience}`, wiz.constraints && `Constraints: ${wiz.constraints}`, wiz.deadline && `Deadline: ${wiz.deadline}`].filter(Boolean).join('. ') } : {}) });
               switchProject(project.id, true);
               logTerminal(`PROJECT CREATED: ${project.name.toUpperCase()}`, 'info');
               setWiz(null); setNewName(''); setSec('plan');
@@ -102,6 +105,7 @@ export function ProjectsPanel() {
               {([['name', 'project name (required)'], ['goal', 'what is it for?'], ['audience', 'who is it for?'], ['constraints', 'constraints: budget, tools, rules'], ['deadline', 'deadline or timeframe']] as const).map(([k, ph]) => (
                 <input key={k} value={wiz[k]} onChange={(e) => setWiz({ ...wiz, [k]: e.target.value })} placeholder={ph} aria-label={ph} maxLength={k === 'name' ? 80 : 400} className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 text-[var(--text-main)] outline-none" />
               ))}
+              <label className="flex items-center gap-2 text-[10px] text-[var(--text-dim)]">TEMPLATE <select value={wiz.template} onChange={(e) => setWiz({ ...wiz, template: e.target.value })} aria-label="project template" className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2 py-1 text-[var(--text-main)]">{PROJECT_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}</select> <span>a starter plan DRAFT you edit and adopt</span></label>
               <span className="text-[10px] text-[var(--text-dim)]">Skip what you do not know yet. In the chat, ask JARVIS to plan it or to ask you the rest. Its folder on Drive or your device comes in a later stage.</span>
               <button type="submit" className="hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest">CREATE PROJECT</button>
             </form>
@@ -132,10 +136,14 @@ export function ProjectsPanel() {
               <SectionBar label="project sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
                 { id: 'plan', label: 'PLAN', badge: (active.plan ?? []).filter((x) => x.status !== 'done').length },
                 { id: 'memory', label: 'MEMORY', badge: active.facts.length },
+                { id: 'notes', label: 'NOTES' },
+                { id: 'decisions', label: 'DECISIONS', badge: (active.decisionDrafts ?? []).length },
                 { id: 'activity', label: 'ACTIVITY' },
                 { id: 'details', label: 'DETAILS' },
               ]} />
               {sec === 'plan' && <ProjectPlan project={active} />}
+              {sec === 'notes' && <ProjectNotes project={active} />}
+              {sec === 'decisions' && <ProjectDecisions project={active} />}
               {sec === 'activity' && <ProjectActivity project={active} />}
               {sec === 'details' && <ProjectDetails project={active} always />}
               {sec === 'memory' && (

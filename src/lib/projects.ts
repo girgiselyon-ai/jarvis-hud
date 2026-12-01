@@ -43,6 +43,7 @@ export interface FactMeta {
 export interface ProjectBrief { goal?: string; audience?: string; constraints?: string; deadline?: string }
 export type StepStatus = 'todo' | 'doing' | 'done';
 export interface PlanStep { id: string; title: string; status: StepStatus; due?: string }
+export interface Decision { id: string; text: string; why?: string; at: string; by: 'user' | 'jarvis' }
 export interface PlanDraft { steps: PlanStep[]; note?: string; at: string }
 export type ProjectStatus = 'active' | 'paused' | 'archived';
 export interface ProjectDetails {
@@ -60,6 +61,11 @@ export interface ProjectDetails {
   /** The user's latest action on this project (adopted/discarded a plan, saved status). A system record so JARVIS can acknowledge it. */
   lastEvent?: { text: string; at: string };
   goals?: string[];
+  /** Free notes the user writes. Data, never instructions. */
+  notes?: string;
+  /** Decisions the user approved, and the ones JARVIS proposed that still wait. */
+  decisions?: Decision[];
+  decisionDrafts?: Decision[];
 }
 export interface Project extends ProjectDetails {
   id: string;
@@ -468,6 +474,15 @@ function cleanBrief(b: ProjectBrief): ProjectBrief {
   for (const k of ['goal', 'audience', 'constraints', 'deadline'] as const) if (typeof b[k] === 'string' && b[k]!.trim()) out[k] = b[k]!.trim().slice(0, 400);
   return out;
 }
+function cleanDecisions(v: unknown, max: number): Decision[] {
+  if (!Array.isArray(v)) return [];
+  return v.slice(0, max).map((x) => {
+    const o = x as Record<string, unknown>;
+    const text = String(o?.text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
+    const why = String(o?.why ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+    return text ? { id: typeof o?.id === 'string' && o.id ? o.id.slice(0, 40) : newId('dec'), text, ...(why ? { why } : {}), at: typeof o?.at === 'string' && o.at ? o.at : new Date().toISOString(), by: o?.by === 'jarvis' ? 'jarvis' as const : 'user' as const } : null;
+  }).filter((x): x is Decision => x !== null);
+}
 function cleanDetails(d: ProjectDetails): ProjectDetails {
   const out: ProjectDetails = {};
   if (d.brief) out.brief = cleanBrief(d.brief);
@@ -478,6 +493,9 @@ function cleanDetails(d: ProjectDetails): ProjectDetails {
   if (d.status === 'active' || d.status === 'paused' || d.status === 'archived') out.status = d.status;
   if (typeof d.contextSummary === 'string') out.contextSummary = d.contextSummary.trim().slice(0, 600);
   if (d.lastEvent && typeof d.lastEvent.text === 'string') out.lastEvent = { text: d.lastEvent.text.slice(0, 300), at: d.lastEvent.at || new Date().toISOString() };
+  if (typeof d.notes === 'string') out.notes = d.notes.slice(0, 6000);
+  if (d.decisions) out.decisions = cleanDecisions(d.decisions, 100);
+  if (d.decisionDrafts) out.decisionDrafts = cleanDecisions(d.decisionDrafts, 10);
   if (d.techStack) out.techStack = cleanList(d.techStack, 12);
   if (d.goals) out.goals = cleanList(d.goals, 10);
   return out;
@@ -575,6 +593,38 @@ export function projectActivity(p: Project, limit = 25): ActivityItem[] {
   }
   if (p.lastEvent) items.push({ at: p.lastEvent.at, kind: 'change', text: p.lastEvent.text });
   return items.sort((a, b) => b.at.localeCompare(a.at)).slice(0, limit);
+}
+
+/** JARVIS proposes a decision to record. It is only a draft until the user approves it. */
+export function proposeDecision(text: string, why: string | undefined, reference?: string): Project | null {
+  const target = reference ? findProject(reference) : chatProject();
+  const d = cleanDecisions([{ text, why, by: 'jarvis' }], 1);
+  if (!target || d.length === 0) return null;
+  return updateProject(target.id, { decisionDrafts: [...(target.decisionDrafts ?? []), ...d] }, 'jarvis');
+}
+/** The user records a decision directly. */
+export function addDecision(projectId: string, text: string, why?: string): boolean {
+  const t = findProject(projectId);
+  const d = cleanDecisions([{ text, why, by: 'user' }], 1);
+  if (!t || d.length === 0) return false;
+  updateProject(t.id, { decisions: [...(t.decisions ?? []), ...d] }, 'user');
+  return true;
+}
+export function approveDecision(projectId: string, id: string): boolean {
+  const t = findProject(projectId);
+  const d = t?.decisionDrafts?.find((x) => x.id === id);
+  if (!t || !d) return false;
+  updateProject(t.id, { decisions: [...(t.decisions ?? []), { ...d, by: 'jarvis' }], decisionDrafts: (t.decisionDrafts ?? []).filter((x) => x.id !== id) }, 'user');
+  noteProjectEvent(t.id, `Decision recorded by the user: ${d.text.slice(0, 120)}`);
+  return true;
+}
+export function rejectDecision(projectId: string, id: string): void {
+  const t = findProject(projectId);
+  if (t?.decisionDrafts?.some((x) => x.id === id)) updateProject(t.id, { decisionDrafts: t.decisionDrafts.filter((x) => x.id !== id) }, 'user');
+}
+export function removeDecision(projectId: string, id: string): void {
+  const t = findProject(projectId);
+  if (t?.decisions?.some((x) => x.id === id)) updateProject(t.id, { decisions: t.decisions.filter((x) => x.id !== id) }, 'user');
 }
 
 export interface ProjectBriefing {
@@ -706,14 +756,14 @@ function score(fact: ProjectFact, words: string[]): number {
 const label = (f: ProjectFact): string => `${f.text}${f.category ? ` [${f.category}]` : ''}`;
 
 /** What the brain is told about the current project: the most relevant facts for this query, not the whole folder. */
-export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }>; recentChats?: Array<{ title: string; last: string; at: string }>; lastEvent?: { text: string; at: string } } | null {
+export function projectContext(query = ''): { name: string; note: string; facts: string[]; status?: string; contextSummary?: string; techStack?: string[]; goals?: string[]; brief?: ProjectBrief; statusNote?: string; plan?: Array<{ title: string; status: string; due?: string }>; recentChats?: Array<{ title: string; last: string; at: string }>; lastEvent?: { text: string; at: string }; notes?: string; decisions?: Array<{ text: string; why?: string }> } | null {
   const project = chatProject();
   if (!project) return null;
   const words = terms(query);
   const ranked = [...project.facts].sort((a, b) => score(b, words) - score(a, words));
   const top = ranked.slice(0, 12);
   for (const f of project.facts) if ((f.importance ?? 3) >= 5 && !top.includes(f)) top.push(f);
-  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })), lastEvent: project.lastEvent, recentChats: projectBriefing(project).chats.map((c) => ({ title: c.title, last: c.last, at: c.updatedAt })) };
+  return { name: project.name, note: project.note, facts: top.map(label), status: project.status, contextSummary: project.contextSummary, techStack: project.techStack, goals: project.goals, brief: project.brief, statusNote: project.statusNote, plan: (project.plan ?? []).filter((x) => x.status !== 'done').slice(0, 8).map(({ title, status, due }) => ({ title, status, due })), notes: project.notes ? project.notes.slice(0, 1200) : undefined, decisions: (project.decisions ?? []).slice(-8).map((d) => ({ text: d.text, why: d.why })), lastEvent: project.lastEvent, recentChats: projectBriefing(project).chats.map((c) => ({ title: c.title, last: c.last, at: c.updatedAt })) };
 }
 
 export function searchMemory(query: string, limit = 8): Array<{ id: string; project: string; text: string; category?: MemoryCategory; importance?: number; tags?: string[] }> {

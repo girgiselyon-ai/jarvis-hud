@@ -107,12 +107,12 @@ export function NotificationCenter() {
   }, [dueNow.length, dayTick]);
   const knownLocal = useRef<Set<string> | null>(null);
   useEffect(() => {
-    const keys = new Map<string, string>([...local.drafts.map((p) => [`plan-${p.id}-${p.planDraft!.at}`, `PLAN DRAFT . ${p.name}`] as [string, string]), ...local.proposals.map((q) => [q.id, `PROJECT MEMORY . ${q.projectName}`] as [string, string])]);
+    const keys = new Map<string, string>([...local.drafts.map((p) => [`plan-${p.id}-${p.planDraft!.at}`, `PLAN DRAFT . ${p.name}`] as [string, string]), ...local.proposals.map((q) => [q.id, `PROJECT MEMORY . ${q.projectName}`] as [string, string]), ...local.decisions.map(({ p, d }) => [d.id, `DECISION . ${p.name}`] as [string, string])]);
     if (knownLocal.current === null) { knownLocal.current = new Set(keys.keys()); return; }
     let added = false;
     for (const [k, label] of keys) { if (!knownLocal.current.has(k)) { knownLocal.current.add(k); added = true; logTerminal(`APPROVAL WAITING: ${label}`, 'warn'); } }
     if (added) { setFresh(true); window.setTimeout(() => setFresh(false), 12000); }
-  }, [local.drafts, local.proposals]);
+  }, [local.drafts, local.proposals, local.decisions]);
 
   // A new registry draft (skill/plugin/agent JARVIS just created, or one added by hand) announces itself once,
   // the moment it appears, not when the drawer happens to open.

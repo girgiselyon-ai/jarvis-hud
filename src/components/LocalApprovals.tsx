@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import { adoptPlanDraft, approveProposal, discardPlanDraft, listProjects, listProposals, rejectProposal, subscribeProjects } from '../lib/projects';
+import { adoptPlanDraft, approveDecision, approveProposal, rejectDecision, discardPlanDraft, listProjects, listProposals, rejectProposal, subscribeProjects } from '../lib/projects';
 import { logTerminal } from '../lib/store';
 import { ApprovalCard } from './ApprovalCard';
 
@@ -13,11 +13,12 @@ export function useLocalApprovals() {
   const proposals = useSyncExternalStore(subscribeProjects, listProposals);
   const projects = useSyncExternalStore(subscribeProjects, listProjects);
   const drafts = projects.filter((p) => p.planDraft && p.planDraft.steps.length > 0);
-  return { proposals, drafts, count: proposals.length + drafts.length };
+  const decisions = projects.flatMap((p) => (p.decisionDrafts ?? []).map((d) => ({ p, d })));
+  return { proposals, drafts, decisions, count: proposals.length + drafts.length + decisions.length };
 }
 
 export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpen?: () => void }) {
-  const { proposals, drafts, count } = useLocalApprovals();
+  const { proposals, drafts, decisions, count } = useLocalApprovals();
   if (count === 0) return bare ? null : <div className="font-mono-tech text-[10px] text-[var(--text-dim)] p-1">Nothing in your projects is waiting for approval.</div>;
   const go = (hash: string) => { window.location.hash = hash; onOpen?.(); };
   return (
@@ -31,6 +32,10 @@ export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpe
           onReject={() => { discardPlanDraft(p.id); logTerminal(`PLAN DISCARDED: ${p.name.toUpperCase()}`, 'info'); }}>
           <div className="flex flex-col text-[var(--text-main)]">{p.planDraft!.steps.slice(0, 6).map((x, i) => <span key={x.id}>{i + 1}. {x.title}</span>)}</div>
         </ApprovalCard>
+      ))}
+      {decisions.map(({ p, d }) => (
+        <ApprovalCard key={`dec-${d.id}`} kind="DECISION" title={p.name} age={ago(d.at)} risk="low" approveLabel="RECORD" detail={`${d.text}${d.why ? ` (because ${d.why})` : ''}`}
+          onOpen={() => go('work/projects')} onApprove={() => { approveDecision(p.id, d.id); }} onReject={() => rejectDecision(p.id, d.id)} />
       ))}
       {proposals.map((q) => (
         <ApprovalCard key={q.id} kind="PROJECT MEMORY" title={q.projectName} age={ago(q.at)} risk="low" detail={q.text}

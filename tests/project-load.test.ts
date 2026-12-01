@@ -85,3 +85,41 @@ test('projectActivity merges chats and audit entries that name the project', () 
   assert.ok(items.some((x) => x.kind === 'chat'));
   assert.ok(items.some((x) => x.kind === 'change' && /project.update/.test(x.text)));
 });
+
+import { addDecision, approveDecision, proposeDecision, rejectDecision } from '../src/lib/projects.ts';
+import { PROJECT_TEMPLATES } from '../src/lib/projectTemplates.ts';
+test('a decision JARVIS proposes is a draft until approved; the user can also record directly', () => {
+  const p = createProject('Dec');
+  switchProject(p.id, true);
+  newConversation(p.id);
+  proposeDecision('Use free hosting', 'no budget', p.id);
+  let f = findProject(p.id)!;
+  assert.equal(f.decisions ?? undefined, undefined);
+  assert.equal(f.decisionDrafts!.length, 1);
+  assert.ok(approveDecision(p.id, f.decisionDrafts![0].id));
+  f = findProject(p.id)!;
+  assert.equal(f.decisions![0].text, 'Use free hosting');
+  assert.equal(f.decisionDrafts!.length, 0);
+  assert.equal(projectContext()?.decisions?.[0].why, 'no budget');
+  proposeDecision('Skip ads', undefined, p.id);
+  rejectDecision(p.id, findProject(p.id)!.decisionDrafts![0].id);
+  assert.equal(findProject(p.id)!.decisionDrafts!.length, 0);
+  assert.equal(findProject(p.id)!.decisions!.length, 1);
+  assert.ok(addDecision(p.id, 'Launch Friday', 'event date'));
+  assert.equal(addDecision(p.id, '   '), false);
+});
+test('templates give a plan draft, never an active plan', () => {
+  const t = PROJECT_TEMPLATES.find((x) => x.id === 'website')!;
+  const p = createProject('Tpl', '', { planDraft: { steps: t.steps.map((s) => ({ id: '', title: s, status: 'todo' as const })), at: new Date().toISOString() } });
+  const f = findProject(p.id)!;
+  assert.equal((f.plan ?? []).length, 0);
+  assert.equal(f.planDraft!.steps.length, t.steps.length);
+  assert.ok(new Set(f.planDraft!.steps.map((s) => s.id)).size === t.steps.length);
+});
+test('notes are stored and passed to JARVIS as data', () => {
+  const p = createProject('Nt');
+  switchProject(p.id, true);
+  newConversation(p.id);
+  updateProject(p.id, { notes: 'call the printer' });
+  assert.equal(projectContext()?.notes, 'call the printer');
+});

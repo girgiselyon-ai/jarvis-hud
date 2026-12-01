@@ -3,7 +3,7 @@ import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, tr
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
-import { deleteProject, draftPlan, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
+import { deleteProject, draftPlan, proposeDecision, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
 import { getHudState, logTerminal } from './store';
 
 export interface ServerStatus {
@@ -138,6 +138,12 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       if (!p) return { status: 'failed', detail: 'no project for this chat, or no steps given' };
       logTerminal(`PLAN DRAFTED FOR ${p.name.toUpperCase()} (AWAITING YOUR ADOPTION)`, 'info');
       return { status: 'executed', project: p.name, detail: 'draft only; the user adopts or discards it on the project PLAN tab' };
+    }
+    case 'propose_decision': {
+      const p = proposeDecision(String(args.decision ?? ''), args.why !== undefined ? String(args.why) : undefined, args.name ? String(args.name) : undefined);
+      if (!p) return { status: 'failed', detail: 'no project for this chat, or no decision text' };
+      logTerminal(`DECISION PROPOSED FOR ${p.name.toUpperCase()} (AWAITING YOUR APPROVAL)`, 'info');
+      return { status: 'executed', project: p.name, detail: 'draft only; the user approves or rejects it in NOTIFY or the project DECISIONS tab' };
     }
     case 'switch_project': {
       const bound = activeConversation()?.projectId;
