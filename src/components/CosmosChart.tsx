@@ -122,6 +122,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const noticePulseRef = useRef<Map<string, number>>(new Map());
   const [selTrace, setSelTrace] = useState<string | null>(null);
   const selTraceRef = useRef<string | null>(null);
+  // F: per-provider avg latency measured from real trace candidate_attempt events.
+  const provLatencyRef = useRef<Map<string, number>>(new Map());
+  // G: right-click quick-actions menu on a node.
+  const [ctxMenu, setCtxMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const companionPost = async (body: Record<string, unknown>) => fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(0);
@@ -255,6 +259,14 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           ]);
           healthRef.current = lm?.smoke ? { overall: String(lm.smoke.overall), at: lm.smoke.at } : null;
           tracesRef.current = tr?.traces ?? []; auditsRef.current = au?.entries ?? [];
+          // F: average candidate_attempt ms per provider over the stored real traces.
+          const acc = new Map<string, { s: number; n: number }>();
+          for (const t2 of tracesRef.current) for (const e of (t2?.events ?? [])) {
+            if (e?.step === 'candidate_attempt' && e?.provider && typeof e?.ms === 'number') {
+              const a = acc.get(e.provider) ?? { s: 0, n: 0 }; a.s += e.ms; a.n += 1; acc.set(e.provider, a);
+            }
+          }
+          provLatencyRef.current = new Map([...acc].map(([k, v]) => [k, Math.round(v.s / v.n)]));
           // D: map the newest audit notices to the node they concern; pulse it for a minute.
           for (const e of auditsRef.current.slice(0, 12)) {
             const at = new Date(e.at ?? 0).getTime();
@@ -589,7 +601,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.fill();
         g.shadowBlur = 0;
         if (n.kind === 'provider' || n.kind === 'agent' || n.kind === 'system') {
-          g.strokeStyle = col; g.lineWidth = lit ? 2.5 : 1.2; g.setLineDash(tn === 'mock' || tn === 'draft' ? [2, 3] : []);
+          // F: provider ring color follows its real 24h record (green all-ok, amber some fails, red mostly fails, provider color when no data).
+          let ringCol = col;
+          if (n.kind === 'provider') {
+            const ok = (n.raw as any)?.health?.ok24h ?? 0, fl = (n.raw as any)?.health?.fail24h ?? 0;
+            if (ok + fl > 0) ringCol = fl / (ok + fl) > 0.5 ? '#f87171' : fl > 0 ? '#f5c542' : '#34d399';
+          }
+          g.strokeStyle = ringCol; g.lineWidth = lit ? 2.5 : 1.2; g.setLineDash(tn === 'mock' || tn === 'draft' ? [2, 3] : []);
           g.beginPath(); g.arc(s.x, s.y, (lit ? 12 + 2 * Math.sin(now / 200) : 9) * k, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
         }
         // D: a notice from the last minute pulses the node it concerns (accent color).
@@ -612,6 +630,14 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
         if (n.kind !== 'trace' || isSel) g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
+        // F: small live stats line under providers (24h ok/fail + avg latency from real traces when it exists).
+        if (n.kind === 'provider' && bigRef.current) {
+          const ok = (n.raw as any)?.health?.ok24h ?? 0, fl = (n.raw as any)?.health?.fail24h ?? 0;
+          const ms = provLatencyRef.current.get(n.id);
+          g.fillStyle = '#8b86a8'; g.font = '8px monospace'; g.textAlign = 'center';
+          g.fillText(`${ok}ok/${fl}fail 24h${ms !== undefined ? ` . ~${ms}ms` : ''}`, s.x, s.y + 26 * k);
+          g.textAlign = 'start'; g.font = isFull ? '11px monospace' : '9px monospace';
+        }
         // Interactive markers: amber pulsing dot = approvals waiting (with count); gray dot = needs connecting.
         const appr = (n.raw as any)?.approvals, conn = (n.raw as any)?.connect;
         if (appr?.count) {
@@ -696,7 +722,29 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     if (hit) select(null);
     viewRef.current.ry = 0; viewRef.current.rx = 0; viewRef.current.lastInteract = performance.now();
   };
+  const SYS_PLACE: Record<string, string> = { drive: 'library/files', device: 'settings/companion', github: 'work/pr', core: 'library/memory', wiki: 'library/wiki', skills: 'library/helpers', plugins: 'library/tools', brain: 'settings/providers', health: 'settings/providers', runner: 'work', web: 'settings/companion', summary: 'settings/companion', knowledge: 'library/memory', approvals: 'library/files' };
+  const placeOf = (id: string): string | null => {
+    const nd = list.find((x) => x.id === id);
+    if (!nd) return null;
+    if (nd.kind === 'provider') return 'settings/providers';
+    if (nd.kind === 'agent') return 'library/helpers';
+    if (nd.kind === 'task' || nd.kind === 'run') return 'work';
+    if (nd.kind === 'system') return SYS_PLACE[id.replace('sys:', '')] ?? null;
+    return null;
+  };
+  const onContextMenu = (e: React.MouseEvent<HTMLCanvasElement>): void => {
+    e.preventDefault();
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left, y = e.clientY - r.top;
+    let best: { id: string; d: number } | null = null;
+    for (const p of screen.current) {
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < (p.id === 'core' ? 50 : 22) && (!best || d < best.d)) best = { id: p.id, d };
+    }
+    setCtxMenu(best ? { id: best.id, x, y } : null);
+  };
   const onClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    setCtxMenu(null);
     if (Date.now() - suppressClickRef.current < 300) return;
     const r = e.currentTarget.getBoundingClientRect();
     const x = e.clientX - r.left, y = e.clientY - r.top;
@@ -862,7 +910,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     mouse.current.y = ((e.clientY - r.top) / r.height - 0.5) * 2;
   };
   const detail = sel ? (
-        <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`}>
+        <div className={`${full ? 'glass-card ' : ''}bg-black/25 backdrop-blur-sm border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1`}>
           <div className="flex items-center justify-between">
             <span className="font-orbitron text-[11px] tracking-widest" style={{ color: COLORS[tone] }}>{title}</span>
             <button type="button" onClick={() => select(null)} className="hud-btn px-2 py-0.5 text-[10px]">BACK</button>
@@ -896,10 +944,22 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▢ system</span><span>▭ task</span><span>· activity</span></>}
         </div>
       );
+  // G: right-click quick actions. Transparent overlay so the cosmos stays visible under it.
+  const ctxNode = ctxMenu ? list.find((x) => x.id === ctxMenu.id) : undefined;
+  const ctxPlace = ctxMenu ? placeOf(ctxMenu.id) : null;
+  const ctxMenuEl = ctxMenu ? (
+    <div className="absolute z-20 bg-black/50 backdrop-blur-sm border border-[rgba(var(--primary-rgb),0.35)] rounded-lg p-1.5 flex flex-col gap-1 font-mono-tech text-[10px]" style={{ left: ctxMenu.x + 8, top: ctxMenu.y + 8 }}>
+      <div className="text-[var(--text-dim)] px-1">{ctxNode?.name ?? ctxMenu.id}</div>
+      {ctxPlace && <a href={`#${ctxPlace}`} className="hud-btn px-2 py-0.5" onClick={() => setCtxMenu(null)}>OPEN {ctxPlace.toUpperCase()}</a>}
+      {(ctxNode?.kind === 'provider' || ctxMenu.id === 'core' || ctxMenu.id === 'sys:health') && <button type="button" title="Runs the real smoke test, same as the PROVIDERS tab" className="hud-btn px-2 py-0.5" onClick={() => { setCtxMenu(null); void companionPost({ action: 'smoke_run' }).then(() => reloadRef.current()); }}>RUN HEALTH CHECK</button>}
+      {ctxNode?.kind === 'run' && LIVE.includes(String(ctxNode.raw.status)) && <button type="button" className="hud-btn px-2 py-0.5" style={{ color: 'var(--alert)' }} onClick={() => { setCtxMenu(null); void companionPost({ action: 'run_stop', id: String(ctxNode.raw.id) }).then(() => reloadRef.current()); }}>STOP THIS RUN</button>}
+      <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setCtxMenu(null)}>CLOSE</button>
+    </div>
+  ) : null;
   if (full) {
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
-        <canvas ref={cv} onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click to reset" />
+        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
         {narrow ? (
           <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{detail}</div>
         ) : (
@@ -908,6 +968,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         <div className="absolute left-1/2 -translate-x-1/2 top-3 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)] pointer-events-none">NEURAL COSMOS . {status} . click a node to zoom</div>
         <div className={narrow ? 'absolute left-2 right-2 top-10 pointer-events-auto glass-card p-1.5' : 'absolute left-3 top-8 pointer-events-auto glass-card p-1.5'}>{storyBar}</div>
         {!narrow && nowPanel && <div className="absolute left-3 bottom-3 w-[min(420px,40%)] pointer-events-auto">{nowPanel}</div>}
+        {ctxMenuEl}
       </div>
     );
   }
@@ -919,7 +980,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       </div>
       {storyBar}
       {nowPanel}
-      <canvas ref={cv} onClick={onClick} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click to reset" />
+      <div className="relative">
+        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        {ctxMenuEl}
+      </div>
       {detail}
     </div>
   );
