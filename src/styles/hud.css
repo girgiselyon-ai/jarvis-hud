@@ -428,6 +428,7 @@
 .cosmos-side > * { flex-shrink: 0; min-width: 0; }
 .cb { flex-shrink: 0; min-width: 0; }
 .cb button { line-height: 1.35; }
+.cosmos-stage [data-projects-dashboard] > *, .cosmos-stage [data-approval-card] { background: rgba(6, 10, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 .cb .panel-header { cursor: pointer; }
 .cb.collapsed .hud-panel > :not(.panel-header) { display: none; }
 .cb.collapsed .hud-panel { padding-bottom: 0.5rem; gap: 0; }
