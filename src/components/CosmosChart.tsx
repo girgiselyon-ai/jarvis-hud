@@ -37,15 +37,28 @@ const LIVE = ['queued', 'running'];
 const TRACE_RING = 0.62;
 const TRACE_MAX = 12;
 const TRACE_STEP_TONE = (e: any): Tone => (e.ok === false || e.step === 'error' ? 'wait' : e.mock === true ? 'mock' : 'live');
-function buildTraceNodes(traces: any[]): Node[] {
+function buildTraceNodes(traces: any[], selId?: string | null): Node[] {
   const fresh = traces.filter((t) => t && Date.now() - new Date(t.updatedAt ?? 0).getTime() < 600000);
-  const t = fresh[0];
+  const t = selId ? (traces.find((x) => x && x.id === selId) ?? fresh[0]) : fresh[0];
   if (!t || !Array.isArray(t.events)) return [];
   return t.events.slice(-TRACE_MAX).map((e: any, i: number) => ({
     id: `trace:${i}`, name: String(e.step), kind: 'trace' as const, tone: TRACE_STEP_TONE(e),
     r: TRACE_RING, speed: 0.00009, phase: (i / TRACE_MAX) * Math.PI * 2 + 2.1,
     raw: { event: e, trace: t },
   }));
+}
+
+// Which cosmos node(s) a notice/audit entry concerns.
+function noticeTargets(e: { type?: string; target?: string }): string[] {
+  const t = String(e.type ?? ''), tgt = String(e.target ?? '');
+  if (t.startsWith('drive_')) return ['sys:drive'];
+  if (t.startsWith('device_') || t.startsWith('command_')) return ['sys:device'];
+  if (t.startsWith('gh_') || t.startsWith('pr_')) return ['sys:github'];
+  if (t.startsWith('core_')) return ['sys:core'];
+  if (t.startsWith('wiki_')) return ['sys:wiki'];
+  if (t.startsWith('brain_') || t.startsWith('mock_') || t.startsWith('ladder_') || t.startsWith('vision_')) return ['sys:brain', ...(tgt ? [tgt] : [])];
+  if (t.startsWith('run_')) return ['sys:runner', ...(tgt ? [`run:${tgt}`] : [])];
+  return [];
 }
 
 const themeRgb = (): [number, number, number] => {
@@ -105,6 +118,10 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const liveAgentsRef = useRef<Set<string>>(new Set());
   const liveRunsRef = useRef<Set<string>>(new Set());
   const reloadRef = useRef<() => void>(() => {});
+  // D: a fresh notice pulses its node for 60s. E: the scrubber picks which trace the ring shows.
+  const noticePulseRef = useRef<Map<string, number>>(new Map());
+  const [selTrace, setSelTrace] = useState<string | null>(null);
+  const selTraceRef = useRef<string | null>(null);
   const companionPost = async (body: Record<string, unknown>) => fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }).then((r) => r.json()).catch(() => null);
   const dragRef = useRef<{ x: number; y: number; moved: boolean } | null>(null);
   const suppressClickRef = useRef(0);
@@ -238,6 +255,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           ]);
           healthRef.current = lm?.smoke ? { overall: String(lm.smoke.overall), at: lm.smoke.at } : null;
           tracesRef.current = tr?.traces ?? []; auditsRef.current = au?.entries ?? [];
+          // D: map the newest audit notices to the node they concern; pulse it for a minute.
+          for (const e of auditsRef.current.slice(0, 12)) {
+            const at = new Date(e.at ?? 0).getTime();
+            if (!at || Date.now() - at > 60000) continue;
+            for (const id of noticeTargets(e)) noticePulseRef.current.set(id, at + 60000);
+          }
           setTraces(tracesRef.current);
           const servers: any[] = mc?.servers ?? [];
           const reg = listRegistry();
@@ -282,7 +305,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           tone: (x.status === 'running' ? 'live' : x.status === 'done' ? 'mock' : 'draft') as Tone,
           r: 1.12, speed: 0.00006, phase: (i / Math.max(1, Math.min(rnRuns.length, 11) + 4)) * Math.PI * 2 + 1.1,
         })) : [];
-        nodes.current = [...provs, ...ags, ...tks, ...rns, ...sys, ...buildTraceNodes(tracesRef.current), ...actNodes.current, ...stageNodes.current];
+        nodes.current = [...provs, ...ags, ...tks, ...rns, ...sys, ...buildTraceNodes(tracesRef.current, selTraceRef.current), ...actNodes.current, ...stageNodes.current];
         setList(nodes.current);
         setTasks(t.tasks ?? []);
         setStatus(`${provs.length} providers . ${ags.length} agents`);
@@ -297,6 +320,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   }, []);
 
   // While a prompt is in flight, refresh the server trace every 3s so the chain grows live.
+  // E: picking a trace in the scrubber re-renders the trace ring for that trace.
+  useEffect(() => {
+    selTraceRef.current = selTrace;
+    nodes.current = [...nodes.current.filter((n) => n.kind !== 'trace'), ...buildTraceNodes(tracesRef.current, selTrace)];
+    setList(nodes.current);
+  }, [selTrace]);
+
   useEffect(() => {
     if (!act.thinking || !bigRef.current) return;
     const tickTrace = async () => {
@@ -305,7 +335,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const j = await r.json();
         tracesRef.current = j?.traces ?? [];
         setTraces(tracesRef.current);
-        nodes.current = [...nodes.current.filter((n) => n.kind !== 'trace'), ...buildTraceNodes(tracesRef.current)];
+        nodes.current = [...nodes.current.filter((n) => n.kind !== 'trace'), ...buildTraceNodes(tracesRef.current, selTraceRef.current)];
         setList(nodes.current);
       } catch { /* trace poll is best-effort */ }
     };
@@ -562,6 +592,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.strokeStyle = col; g.lineWidth = lit ? 2.5 : 1.2; g.setLineDash(tn === 'mock' || tn === 'draft' ? [2, 3] : []);
           g.beginPath(); g.arc(s.x, s.y, (lit ? 12 + 2 * Math.sin(now / 200) : 9) * k, 0, Math.PI * 2); g.stroke(); g.setLineDash([]); g.lineWidth = 1;
         }
+        // D: a notice from the last minute pulses the node it concerns (accent color).
+        const pulseUntil = noticePulseRef.current.get(n.id) ?? 0;
+        if (now < pulseUntil) {
+          const pr = (now / 550) % 1;
+          g.globalAlpha = 0.8 * (1 - pr);
+          g.strokeStyle = '#b79aff'; g.lineWidth = 2.2;
+          g.beginPath(); g.arc(s.x, s.y, (11 + 15 * pr) * k, 0, Math.PI * 2); g.stroke();
+          g.globalAlpha = 1; g.lineWidth = 1;
+        }
         // Live pulse: expanding ring on agents with a live task and on running runs (real status from load).
         const workingNode = (n.kind === 'agent' && liveAgentsRef.current.has(String((n.raw as any)?.name ?? ''))) || (n.kind === 'run' && liveRunsRef.current.has(String((n.raw as any)?.id ?? '')));
         if (workingNode) {
@@ -732,6 +771,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {bigRef.current && traces.length > 0 && (
         <span className="text-[var(--text-dim)]" title="Real server-side record of the latest prompt (metadata only)">
           TRACE: {traces[0].done ? 'DONE' : 'LIVE'} . {(traces[0].events ?? []).length} events
+        </span>
+      )}
+      {bigRef.current && traces.length > 0 && (
+        <span className="flex items-center gap-0.5 max-w-full overflow-x-auto" title="Last 50 real server traces. Click one to see its chain on the ring; click again for the latest.">
+          {traces.slice(0, 50).map((t: any) => {
+            const active = selTrace === t.id;
+            const hasErr = (t.events ?? []).some((e: any) => e.status === 'error');
+            return <button key={t.id} type="button" onClick={() => setSelTrace(active ? null : t.id)} className={`hud-btn px-1 py-0 text-[9px] ${active ? 'active' : ''}`}>
+              <span style={{ color: !t.done ? '#b79aff' : hasErr ? 'var(--alert)' : '#34d399' }}>●</span>{new Date(t.updatedAt ?? 0).toLocaleTimeString('en-GB', { hour12: false })}
+            </button>;
+          })}
         </span>
       )}
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
