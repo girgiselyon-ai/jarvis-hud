@@ -3,6 +3,7 @@ import { setHudState, useHud } from './lib/store';
 import { CosmosBoxes } from './components/CosmosBox';
 import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
+import { ResultToasts } from './components/ResultToasts';
 import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
 import { ConversationsPanel } from './components/ConversationsPanel';
@@ -278,6 +279,7 @@ function Shell() {
       <QuickNav />
       <Viewer />
       <ConfirmBanner />
+      <ResultToasts />
     </>
   );
 }

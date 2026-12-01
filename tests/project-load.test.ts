@@ -151,3 +151,21 @@ test('markdown export carries brief, plan, decisions, notes and memory', () => {
   for (const part of ['# Export Me', '- goal: G', '- [x] step (due 2026-12-01)', 'Dec one (because why)', 'N1']) assert.ok(md.includes(part), part);
   assert.equal(exportFileName(findProject(p.id)!), 'export-me.md');
 });
+
+test('approvals report a visible result, and failures are marked failed', async () => {
+  const toast = await import('../src/lib/toast');
+  const proj = await import('../src/lib/projects');
+  toast.clearResultsForTest();
+  const p = proj.createProject('Result test');
+  const q = proj.proposeFact('Uses free hosting', p.id);
+  assert.ok(q);
+  assert.ok(proj.approveProposal(q!.id));
+  const r = toast.listResults();
+  assert.equal(r.length, 1);
+  assert.equal(r[0].ok, true);
+  assert.match(r[0].text, /Memory recorded in Result test/);
+  const q2 = proj.proposeFact('Another fact', p.id);
+  proj.rejectProposal(q2!.id);
+  assert.match(toast.listResults().at(-1)!.text, /rejected.*Nothing was recorded/);
+  toast.clearResultsForTest();
+});

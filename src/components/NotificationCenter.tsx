@@ -1,3 +1,4 @@
+import { reportResult } from '../lib/toast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, dueSteps, listProjects, listRegistry, subscribeProjects } from '../lib/projects';
@@ -201,17 +202,18 @@ export function NotificationCenter() {
     try {
       const r = await fetch(it.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
       const j = await r.json().catch(() => ({}));
-      if (!r.ok) { setErr(String(j.error ?? 'refused')); if (it.type === 'gworkspace') setGwResult({ title: it.title, result: String(j.error ?? 'refused'), data: null, ok: false }); }
+      if (!r.ok) { setErr(String(j.error ?? 'refused')); reportResult(`NOT done: ${it.title} (${String(j.error ?? 'refused').slice(0, 80)})`, false); if (it.type === 'gworkspace') setGwResult({ title: it.title, result: String(j.error ?? 'refused'), data: null, ok: false }); }
       else {
         setErr('');
         await log('inbox', `${approve ? 'approved' : 'rejected'} ${it.type} ${it.id}`);
+        reportResult(approve ? `Approved and done: ${it.title}${j.result ? ` (${String(j.result).slice(0, 80)})` : ''}` : `Rejected, nothing was done: ${it.title}`);
         // Google results come back in the decision response: pin them here, where he pressed the button.
         if (approve && it.type === 'gworkspace' && j.result) setGwResult({ title: it.title, result: String(j.result), data: j.data ?? null });
         if (it.type === 'gworkspace') continueAfterGwDecision(`${it.title}`, approve);
         else if (approve && it.type === 'device' && it.title === 'Device: browser_read' && typeof it.body.id === 'string') void continueAfterBrowser(it.body.id);
         else continueAfterDecision(`${it.title}`, approve);
       }
-    } catch { setErr('request failed'); }
+    } catch { setErr('request failed'); reportResult(`NOT done: ${it.title} (request failed)`, false); }
     setBusy('');
     await load();
   };

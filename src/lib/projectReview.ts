@@ -1,3 +1,4 @@
+import { reportResult } from './toast';
 import { dueState, listProjects, projectActivity, updateProject, type Project } from './projects';
 
 const DAY = 86400000;
@@ -22,6 +23,7 @@ export function archiveSuggestions(now = new Date(), projects: Project[] = listP
 }
 export function archiveProject(id: string): void {
   updateProject(id, { status: 'archived' }, 'user');
+  reportResult('Project archived. Nothing was deleted; restore it from DETAILS.');
 }
 
 export interface ReviewLine { project: string; projectId: string; done: number; total: number; doing: string[]; overdue: string[]; next: string[]; idle: number; flags: string[] }

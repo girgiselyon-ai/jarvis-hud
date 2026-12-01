@@ -1,3 +1,4 @@
+import { reportResult } from '../lib/toast';
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
@@ -60,7 +61,7 @@ export function CompanionPanel() {
   const post = async (body: Record<string, unknown>) => {
     const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
     const j = await r.json();
-    if (!r.ok) { setErr(j.error ?? 'refused'); return null; }
+    if (!r.ok) { setErr(j.error ?? 'refused'); reportResult(`NOT done: ${String(j.error ?? 'refused').slice(0, 80)}`, false); return null; }
     setErr('');
     if (j.devices) apply(j);
     return j;
@@ -159,7 +160,7 @@ export function CompanionPanel() {
           {cmds.map((c) => c.status === 'pending_approval' ? (
             <ApprovalCard key={c.id} kind="DEVICE" title={`${c.type} -> ${name(c.deviceId)}`} detail={`proposed by ${c.source === 'model' ? 'JARVIS (model)' : 'you'}`} risk={types[c.type]?.risk ?? 'low'} hash={c.hash}
               approveLabel="APPROVE EXACTLY THIS"
-              onApprove={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}
+              onApprove={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { reportResult(`Approved and sent to the device: ${c.type}`); if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}
               onReject={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>
               <pre className="whitespace-pre-wrap break-all bg-black/40 rounded p-1.5 max-h-48 overflow-auto text-[var(--text-main)]">{Object.entries(c.args ?? {}).map(([k, v]) => `${k}: ${String(v)}`).join('\n') || '(no arguments)'}</pre>
             </ApprovalCard>
@@ -172,7 +173,7 @@ export function CompanionPanel() {
                 </span>
                 {c.status === 'pending_approval' && (
                   <span className="flex gap-1.5">
-                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}>APPROVE EXACTLY THIS</button>
+                    <button className={btn} onClick={() => void post({ action: 'approve', id: c.id, hash: c.hash }).then((j) => { if (j) { reportResult(`Approved and sent to the device: ${c.type}`); if (c.type === 'browser_read') void continueAfterBrowser(c.id); else continueAfterDecision(`the "${c.type}" command you asked about`); } })}>APPROVE EXACTLY THIS</button>
                     <button className={btn} onClick={() => void post({ action: 'reject', id: c.id }).then((j) => { if (j) continueAfterDecision(`the "${c.type}" command you asked about`, false); })}>REJECT</button>
                   </span>
                 )}

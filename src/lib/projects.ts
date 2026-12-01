@@ -4,6 +4,7 @@
  * added; nothing about the user is seeded here.
  */
 import { planAdoption } from './roster';
+import { reportResult } from './toast';
 import { useSyncExternalStore } from 'react';
 
 export type MemoryCategory =
@@ -534,12 +535,14 @@ export function adoptPlanDraft(id: string): boolean {
   if (!t?.planDraft) return false;
   updateProject(id, { plan: t.planDraft.steps, planDraft: null, ...(t.planDraft.note ? { statusNote: t.planDraft.note } : {}) }, 'user');
   noteProjectEvent(id, `Plan adopted by the user: ${t.planDraft.steps.length} steps are now the active plan.`);
+  reportResult(`Plan recorded for ${t.name}: ${t.planDraft.steps.length} steps are now active.`);
   return true;
 }
 export function discardPlanDraft(id: string): void {
   if (projects.find((p) => p.id === id)?.planDraft) {
     updateProject(id, { planDraft: null }, 'user');
     noteProjectEvent(id, 'The user discarded the drafted plan. No plan is active.');
+    reportResult('Plan draft discarded. Nothing was changed in the project.');
   }
 }
 /** Records something the USER did on a project: JARVIS sees it in its next reply context and the chat shows a code-written note (not a model reply). */
@@ -616,11 +619,12 @@ export function approveDecision(projectId: string, id: string): boolean {
   if (!t || !d) return false;
   updateProject(t.id, { decisions: [...(t.decisions ?? []), { ...d, by: 'jarvis' }], decisionDrafts: (t.decisionDrafts ?? []).filter((x) => x.id !== id) }, 'user');
   noteProjectEvent(t.id, `Decision recorded by the user: ${d.text.slice(0, 120)}`);
+  reportResult(`Decision recorded in ${t.name}: ${d.text.slice(0, 80)}`);
   return true;
 }
 export function rejectDecision(projectId: string, id: string): void {
   const t = findProject(projectId);
-  if (t?.decisionDrafts?.some((x) => x.id === id)) updateProject(t.id, { decisionDrafts: t.decisionDrafts.filter((x) => x.id !== id) }, 'user');
+  if (t?.decisionDrafts?.some((x) => x.id === id)) { updateProject(t.id, { decisionDrafts: t.decisionDrafts.filter((x) => x.id !== id) }, 'user'); reportResult('Decision draft rejected. Nothing was recorded.'); }
 }
 export function removeDecision(projectId: string, id: string): void {
   const t = findProject(projectId);
@@ -1088,6 +1092,7 @@ export function approveProposal(id: string): boolean {
     log('user', 'memory.approve.failed', `project gone: ${proposal.text}`);
     persist();
     emit();
+    reportResult('Memory NOT recorded: the project no longer exists.', false);
     return false;
   }
   if (proposal.updateId) {
@@ -1101,6 +1106,8 @@ export function approveProposal(id: string): boolean {
       log('user', 'memory.approve.update', `${target.name}: ${next.text}`);
       persist();
       emit();
+      noteProjectEvent(target.id, `Memory updated by the user's approval: ${next.text.slice(0, 120)}`);
+      reportResult(`Memory updated in ${target.name}: ${next.text.slice(0, 80)}`);
       return true;
     }
   }
@@ -1112,6 +1119,8 @@ export function approveProposal(id: string): boolean {
   log('user', 'memory.approve', `${target.name}: ${fact.text}`);
   persist();
   emit();
+  noteProjectEvent(target.id, `Memory recorded by the user's approval: ${fact.text.slice(0, 120)}`);
+  reportResult(`Memory recorded in ${target.name}: ${fact.text.slice(0, 80)}`);
   return true;
 }
 
@@ -1122,6 +1131,7 @@ export function rejectProposal(id: string): void {
   log('user', 'memory.reject', `${proposal.projectName}: ${proposal.text}`);
   persist();
   emit();
+  reportResult('Memory proposal rejected. Nothing was recorded.');
 }
 
 export function undoLast(): boolean {
