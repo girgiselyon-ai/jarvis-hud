@@ -1,8 +1,8 @@
 import { requireSession } from './_lib/session.js';
 import { geminiServerKey } from './_lib/brain.js';
 /**
- * Speech out of text: Gemini TTS first (multilingual, Arabic included), Groq Orpheus
- * (English-only) only after every Gemini voice model missed. Returns audio bytes so the
+ * Speech out of text. Latin text: Groq Orpheus first (fast, proven), Gemini after it. Arabic: Gemini only
+ * (Orpheus is English-only), with the reason returned so the browser voice can take over. Returns audio bytes so the
  * HUD can play them through the same analyser that drives the Arc Core.
  */
 const GROQ_TTS_URL = 'https://api.groq.com/openai/v1/audio/speech';
@@ -40,17 +40,15 @@ export default async function handler(req: any, res: any): Promise<void> {
     res.status(503).json({ error: 'API key not configured on the server' });
     return;
   }
-
   const text = req.body?.text;
   if (typeof text !== 'string' || text.trim().length === 0) {
     res.status(400).json({ error: 'text required' });
     return;
   }
-
-  // Gemini TTS first, model by model; Orpheus on Groq only after every Gemini voice model missed.
   const why: string[] = [];
-  if (!geminiKey) why.push('no Gemini key reachable');
-  if (geminiKey) {
+
+  const tryGemini = async (): Promise<boolean> => {
+    if (!geminiKey) { why.push('no Gemini key reachable'); return false; }
     const envModels = (process.env.GEMINI_TTS_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
     const models = envModels.length ? envModels : [process.env.GEMINI_TTS_MODEL ?? 'gemini-2.5-flash-preview-tts', 'gemini-2.5-pro-preview-tts'];
     const voice = process.env.GEMINI_TTS_VOICE ?? 'Charon';
@@ -60,55 +58,55 @@ export default async function handler(req: any, res: any): Promise<void> {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-goog-api-key': geminiKey },
           body: JSON.stringify({ contents: [{ parts: [{ text: text.slice(0, 900) }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } } } }),
-          signal: AbortSignal.timeout(25_000),
+          signal: AbortSignal.timeout(9_000),
         });
         const j: any = await r.json().catch(() => ({}));
         const data: unknown = j.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data ?? j.candidates?.[0]?.content?.parts?.[0]?.inline_data?.data;
         if (r.ok && typeof data === 'string' && data.length > 100) {
-          const pcm = Buffer.from(data, 'base64');
           res.setHeader('Content-Type', 'audio/wav');
           res.setHeader('Cache-Control', 'no-store');
           res.setHeader('X-Voice-Engine', 'gemini');
           res.setHeader('X-Voice-Model', tm);
-          res.status(200).send(pcmToWav(pcm, 24_000));
-          return;
+          res.status(200).send(pcmToWav(Buffer.from(data, 'base64'), 24_000));
+          return true;
         }
         why.push(`${tm}: HTTP ${r.status}${j?.error?.message ? ' ' + String(j.error.message).slice(0, 80) : ' no audio'}`);
       } catch (e) { why.push(`${tm}: ${e instanceof Error ? e.message.slice(0, 60) : 'error'}`); }
     }
-  }
+    return false;
+  };
 
-  // Orpheus is English-only: for Arabic text it would voice just the Latin words. Say so and let the browser voice (ar-EG) speak instead.
-  if (/[\u0600-\u06FF]/.test(text)) {
-    res.setHeader('X-Voice-Why', encodeURIComponent(why.join(' | ').slice(0, 300)));
-    res.status(503).json({ error: 'Arabic voice unavailable: ' + (why.join(' | ') || 'no engine').slice(0, 300) });
-    return;
-  }
-  try {
-    const response = await fetch(GROQ_TTS_URL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${key}`,
-      },
-      body: JSON.stringify({
-        model: typeof req.body?.model === 'string' ? req.body.model : TTS_MODEL,
-        voice: typeof req.body?.voice === 'string' ? req.body.voice : TTS_VOICE,
-        input: text.slice(0, 900),
-        response_format: 'wav',
-      }),
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      res.status(response.status).json({ error: detail.slice(0, 400) || 'speech failed' });
-      return;
-    }
-    const buffer = Buffer.from(await response.arrayBuffer());
-    res.setHeader('Content-Type', response.headers.get('content-type') ?? 'audio/wav');
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('X-Voice-Engine', 'orpheus-english-only');
-    res.status(200).send(buffer);
-  } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : 'speech failed' });
-  }
+  const tryOrpheus = async (): Promise<boolean> => {
+    if (!key) { why.push('no Groq key'); return false; }
+    try {
+      const response = await fetch(GROQ_TTS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          model: typeof req.body?.model === 'string' ? req.body.model : TTS_MODEL,
+          voice: typeof req.body?.voice === 'string' ? req.body.voice : TTS_VOICE,
+          input: text.slice(0, 900),
+          response_format: 'wav',
+        }),
+        signal: AbortSignal.timeout(9_000),
+      });
+      if (!response.ok) { why.push(`orpheus: HTTP ${response.status} ${(await response.text()).slice(0, 80)}`); return false; }
+      const buffer = Buffer.from(await response.arrayBuffer());
+      res.setHeader('Content-Type', response.headers.get('content-type') ?? 'audio/wav');
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Voice-Engine', 'orpheus-english-only');
+      res.status(200).send(buffer);
+      return true;
+    } catch (e) { why.push(`orpheus: ${e instanceof Error ? e.message.slice(0, 60) : 'error'}`); return false; }
+  };
+
+  const arabic = /[\u0600-\u06FF]/.test(text);
+  // Latin text: the proven fast Orpheus voice first, Gemini second. Arabic: Gemini only (Orpheus would voice just the Latin words).
+  if (!arabic) {
+    if (await tryOrpheus()) return;
+    if (await tryGemini()) return;
+  } else if (await tryGemini()) return;
+  const reason = why.join(' | ').slice(0, 300) || 'no engine';
+  res.setHeader('X-Voice-Why', encodeURIComponent(reason));
+  res.status(503).json({ error: `${arabic ? 'Arabic voice' : 'Server voice'} unavailable: ${reason}` });
 }
