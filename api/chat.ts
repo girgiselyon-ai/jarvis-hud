@@ -1,4 +1,4 @@
-import { IDENTITY } from './_lib/identity.js';
+import { IDENTITY, HONESTY } from './_lib/identity.js';
 import { coreContext } from './_lib/core.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
@@ -23,8 +23,8 @@ interface ToolDeclaration {
 }
 
 /** Shared by the browser bundle and the /api/chat serverless proxy. */
-const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + IDENTITY;
+export const SYSTEM_INSTRUCTION =
+  'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + IDENTITY + ' ' + HONESTY;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 
@@ -550,6 +550,20 @@ function systemPrompt(project: any): string {
   return `${SYSTEM_INSTRUCTION} Active project: ${project.name}.${note}${extra}${memory} Keep answers scoped to this project.`;
 }
 
+/** What is actually connected, so the model can never honestly mistake a wish for a saved file. */
+export async function connectionNote(db: any): Promise<string> {
+  let note = '';
+  try {
+    const dc = await db.collection('drive_conn').findOne({ _id: 'main' });
+    if (!dc?.ct) note += ' Google Drive is NOT connected right now: no file can be saved, logged or stored there. If the user asks to save anything, say plainly that it was not saved and that Drive is off, and point to Settings > Drive.';
+    const gc = await db.collection('gw_conn').findOne({ _id: 'main' });
+    if (!gc?.ct) note += ' Gmail and Calendar are NOT connected right now: no email can be read, sent or trashed and no calendar event can be listed, created, changed or deleted. If asked, say plainly that it did not happen and point to Settings > Gmail and Calendar.';
+  } catch {
+    /* no store, no note */
+  }
+  return note;
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   if (req.method !== 'POST') {
     res.status(405).json({ error: 'method not allowed' });
@@ -600,11 +614,15 @@ export default async function handler(req: any, res: any): Promise<void> {
   let plan: BrainPlan = { kind: 'groq', brain: 'groq' };
   let dbRef: any = null;
   let coreBlock = '';
-  const sysP = (project: any): string => systemPrompt(project) + coreBlock;
+  let connNote = '';
+  const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote;
   try {
     dbRef = await getDb();
     plan = await planBrain(dbRef);
-    if (dbRef) coreBlock = await coreContext(dbRef);
+    if (dbRef) {
+      coreBlock = await coreContext(dbRef);
+      connNote = await connectionNote(dbRef);
+    }
   } catch {
     plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
   }

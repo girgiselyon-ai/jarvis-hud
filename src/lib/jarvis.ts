@@ -6,6 +6,7 @@ import { executeToolCall, fetchServerStatus } from './gemini';
 import { refreshRadarContacts, setHudTheme, triggerScanEffect } from './hudActions';
 import { beginRun, addStep, endRun } from './activity';
 import { cancelServerSpeech, isRecording, recordUtterance, speakWithServerEnd, startRecording, stopRecordingAndTranscribe } from './voice';
+import { HONESTY } from '../../api/_lib/identity';
 import { getActiveProject, getAutoTitle, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
@@ -290,7 +291,7 @@ function toLocalMessages(contents: unknown[]): Array<{ role: string; content: st
 
 async function callLocalBrain(lb: LocalBrain, contents: unknown[]): Promise<string> {
   const messages = [
-    { role: 'system', content: 'You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir.' },
+    { role: 'system', content: `You are J.A.R.V.I.S., an advanced tactical AI assistant. Keep responses concise, analytical, calm, and delivered with subtle dry British wit. Address the user as Sir. ${HONESTY}` },
     ...toLocalMessages(contents),
   ];
   const r = await fetch(`${lb.baseUrl}/chat/completions`, {
