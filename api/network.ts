@@ -6,6 +6,7 @@ import { BRAINS, BRAIN_IDS, badRegistryUrl, geminiModels, geminiSearchModels, ge
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
 import { providerRecords } from './_lib/provider-records.js';
+import { usageAlertsScan, usageAlertsOpen } from './_lib/usage-alerts.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
@@ -188,6 +189,7 @@ export async function overview(db: any): Promise<Doc> {
     spend,
     providers,
     records: await providerRecords(db),
+    usageAlerts: await (async () => { await usageAlertsScan(db); return usageAlertsOpen(db); })(),
     audit: auditRows.slice(0, 40).map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
   };
 }

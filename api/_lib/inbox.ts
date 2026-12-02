@@ -8,7 +8,7 @@ import { classifyAudit, dedupeNotices } from './notify-events.js';
 
 export interface InboxItem {
   id: string;
-  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run' | 'gworkspace' | 'media';
+  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run' | 'gworkspace' | 'media' | 'usage';
   title: string;
   detail: string;
   at: string;
@@ -34,6 +34,15 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('media_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
   ]);
+  const usage: Doc[] = await db.collection('usage_alerts').find({ ack: null }).sort({ at: -1 }).limit(20).toArray();
+  for (const u of usage) {
+    items.push({
+      id: String(u._id), type: 'usage', at: String(u.at ?? ''),
+      title: `Usage: ${String(u.name ?? u.provider)} crossed ${Number(u.pct)}%`,
+      detail: `$${Number(u.spendUsd)} of the $${Number(u.limitUsd)} monthly limit this month. The monthly limit is the hard stop at 100%; this alert never blocks. Approve to acknowledge.`,
+      where: 'settings/providers', endpoint: '/api/companion', body: { action: 'usage_ack', id: String(u._id) },
+    });
+  }
 
   for (const c of dev as Doc[]) {
     items.push({

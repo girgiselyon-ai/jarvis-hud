@@ -67,6 +67,7 @@ export const SECTIONS: GuideSection[] = [
       'In AUTO mode JARVIS also routes by task type: a quick message prefers Groq, while analysis, code and writing prefer an enabled provider declared strong at that type, in your ORDER. The picked provider and the reason appear on the ROUTE line. Choosing a brain yourself, or STANDARD/DEEP, keeps your choice exactly.',
       'The order is edited in PROVIDERS or SETTINGS: move providers up and down, save, and the next request follows it.',
       'Each provider card lists what the company can do inside JARVIS today (CAN DO), what is committed in the plan (PLANNED), and what the company offers that is not wired here yet. The list is declared product data, never a guess.',
+      'When a provider crosses 25, 50, 75, 90 or 99% of its monthly limit, the HUD flashes red for 6 seconds and the alert waits in WAITING FOR YOU and the bell until you acknowledge it. Alerts never block; the monthly limit itself is the hard stop.',
     ],
   },
   {

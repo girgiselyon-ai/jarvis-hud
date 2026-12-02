@@ -8,9 +8,10 @@ interface S { waiting: number | null; live: number | null; total: number | null;
 export function StatusStrip() {
   const [s0, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null });
   const overRef = useRef<Set<string>>(new Set());
-  const flashRed = () => {
+  const usageRef = useRef<Set<string>>(new Set());
+  const flashRed = (ms = 2600) => {
     document.body.classList.add('hud-flash-red');
-    setTimeout(() => document.body.classList.remove('hud-flash-red'), 2600);
+    setTimeout(() => document.body.classList.remove('hud-flash-red'), ms);
   };
   const local = useLocalApprovals().count;
   const s: S = { ...s0, waiting: s0.waiting === null ? (local ? local : null) : s0.waiting + local };
@@ -19,7 +20,15 @@ export function StatusStrip() {
       const next: Partial<S> = {};
       try {
         const r = await fetch('/api/companion?inbox=1', { headers: authHeaders() });
-        if (r.ok) { const j = await r.json(); if (typeof j.total === 'number') next.waiting = j.total; }
+        if (r.ok) {
+          const j = await r.json();
+          if (typeof j.total === 'number') next.waiting = j.total;
+          // Monthly usage thresholds (25/50/75/90/99%): a fresh alert flashes the HUD red for 6 seconds, once per alert.
+          const openNow = new Set<string>((Array.isArray(j.items) ? j.items : []).filter((x: any) => x?.type === 'usage' && typeof x?.id === 'string').map((x: any) => String(x.id)));
+          const freshUsage = [...openNow].filter((id) => !usageRef.current.has(id));
+          if (freshUsage.length) flashRed(6000);
+          usageRef.current = openNow;
+        }
       } catch { /* keep last */ }
       try {
         const r = await fetch('/api/network', { headers: authHeaders() });
