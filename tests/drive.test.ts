@@ -36,3 +36,10 @@ test('drive action hash binds id, type and every arg', () => {
   assert.equal(DRIVE_ACTIONS.trash.risk, 'high');
   assert.equal(DRIVE_ACTIONS.overwrite_text.risk, 'high');
 });
+import { uploadMime } from '../api/_lib/drive';
+test('uploads accept any file type, with a safe fallback', () => {
+  assert.equal(uploadMime('application/vnd.openxmlformats-officedocument.wordprocessingml.document'), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  assert.equal(uploadMime('application/zip'), 'application/zip');
+  assert.equal(uploadMime(''), 'application/octet-stream');
+  assert.equal(uploadMime('bad type\r\nx: y'), null);
+});

@@ -132,13 +132,18 @@ async function folder(db: any, token: string, conn: Doc): Promise<string> {
   return r.id;
 }
 
+/** Any file type is allowed (the user's choice). It is only stored on Drive, never run. An unknown type becomes application/octet-stream. */
+export const uploadMime = (mime: unknown): string | null => {
+  const m = String(mime ?? '').trim().toLowerCase() || 'application/octet-stream';
+  return /^[a-z0-9][a-z0-9!#$&^_.+-]{0,60}\/[a-z0-9][a-z0-9!#$&^_.+-]{0,100}$/.test(m) ? m : null;
+};
 const cleanName = (n: unknown): string => String(n ?? 'file').replace(/[^\w .()-]/g, '').slice(0, 80) || 'file';
 
 /** The browser uploads the bytes straight to Google, so big files never pass through our server. The session URL carries no credential. */
 export async function driveUploadSession(db: any, host: string, name: unknown, mime: unknown, size: unknown, parentId?: unknown): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  const m = String(mime ?? '');
+  const m = uploadMime(mime);
   const n = Number(size);
-  if (!DRIVE_MIMES.has(m)) return { ok: false, error: 'type not supported for Drive (images, PDF, mp4/webm/mov video, mp3/wav/ogg audio, text)' };
+  if (!m) return { ok: false, error: 'file type looks invalid' };
   if (!Number.isFinite(n) || n <= 0 || n > MAX_DRIVE_BYTES) return { ok: false, error: 'file must not be empty' };
   const a = await accessToken(db);
   if (!a) return { ok: false, error: 'Drive is not connected' };

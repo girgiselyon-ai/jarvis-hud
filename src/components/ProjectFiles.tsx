@@ -5,7 +5,6 @@ import { openViewer } from './Viewer';
 
 interface Item { id: string; name: string; mime: string; folder: boolean; size: number; modified: string; link: string }
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest disabled:opacity-40';
-const DRIVE_TYPES = 'image/*,application/pdf,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,.txt,.md,.json,.csv';
 const TEXT_EXT: Record<string, string> = { txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv' };
 const isText = (mime: string): boolean => mime.startsWith('text/') || mime === 'application/json';
 const fmt = (n: number): string => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
@@ -44,7 +43,7 @@ export function ProjectFiles({ project }: { project: Project }) {
     const f = staged;
     if (!f || !folder) return;
     const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
-    const mime = f.type || TEXT_EXT[ext] || '';
+    const mime = f.type || TEXT_EXT[ext] || 'application/octet-stream';
     setErr('');
     setBusy('asking Drive for an upload slot...');
     const s = await post({ action: 'drive_upload_session', name: f.name, mime, size: f.size, parentId: folder.id });
@@ -97,7 +96,7 @@ export function ProjectFiles({ project }: { project: Project }) {
       <div className="flex items-center justify-between flex-wrap gap-2">
         <span className="text-[10px] tracking-widest text-[var(--text-dim)]">FILES . Drive: JARVIS/{folder.name}</span>
         <span className="flex gap-1.5">
-          <label className={`${btn} cursor-pointer`}>CHOOSE FILE<input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { setStaged(e.target.files?.[0] ?? null); e.target.value = ''; }} /></label>
+          <label className={`${btn} cursor-pointer`}>CHOOSE FILE<input type="file" className="hidden" onChange={(e) => { setStaged(e.target.files?.[0] ?? null); e.target.value = ''; }} /></label>
           <button type="button" className={btn} onClick={() => void load()}>REFRESH</button>
         </span>
       </div>
