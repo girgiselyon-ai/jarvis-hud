@@ -32,6 +32,8 @@ const PROVIDERS = [
   { id: 'manus', name: 'Manus', category: 'agent_platform', docs: 'https://manus.im' },
 ] as const;
 const IDS: string[] = PROVIDERS.map((p) => p.id);
+/** Image providers share the credential store but are not chat brains: they never appear in the ladder or the providers list. */
+const MEDIA_ONLY = ['cloudflare', 'huggingface'];
 const SENS = ['public', 'internal', 'confidential', 'highly_sensitive'];
 
 const GLOBAL_DEFAULT = {
@@ -103,6 +105,8 @@ async function verifyKey(provider: string, secret: string, reg?: Doc | null): Pr
     case 'groq': return get('https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${secret}` });
     case 'openrouter': return get('https://openrouter.ai/api/v1/auth/key', { Authorization: `Bearer ${secret}` });
     case 'anthropic': return get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
+    case 'huggingface': return get('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${secret}` });
+    case 'cloudflare': { const m = /^([a-f0-9]{32}):(.+)$/.exec(secret); return m ? get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/tokens/verify`, { Authorization: `Bearer ${m[2]}` }) : 'failed'; }
     case 'gemini': return get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret });
     default: return reg ? get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) : 'unverified';
   }
@@ -275,7 +279,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const order = raw.filter((x: string, i: number) => raw.indexOf(x) === i);
       await policies.updateOne({ _id: 'search_ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
       await audit(db, 'search_ladder_saved', 'search', order.join(' > ') || 'empty');
-    } else if (IDS.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
+    } else if (IDS.includes(provider) || MEDIA_ONLY.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
       if (action === 'set_provider') {
         const patch: Doc = {
           enabled: b.enabled === true,
@@ -302,6 +306,10 @@ export default async function handler(req: any, res: any): Promise<void> {
           return;
         }
         const secret = String(b.secret ?? '').trim();
+        if (provider === 'cloudflare' && !/^[a-f0-9]{32}:[A-Za-z0-9_-]{20,200}$/.test(secret)) {
+          res.status(400).json({ error: 'Cloudflare needs ACCOUNT_ID:API_TOKEN (the 32 character account id, a colon, then the token)' });
+          return;
+        }
         if (secret.length < 8 || secret.length > 300 || /\s/.test(secret)) {
           res.status(400).json({ error: 'That does not look like an API key' });
           return;

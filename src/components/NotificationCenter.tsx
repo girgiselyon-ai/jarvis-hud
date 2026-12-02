@@ -17,9 +17,9 @@ interface Inbox { total: number; counts: Record<string, number>; items: Item[]; 
 
 const LABEL: Record<string, string> = {
   device: 'DEVICE', drive: 'DRIVE', pull_request: 'PULL REQUEST', core_memory: 'CORE MEMORY',
-  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN', gworkspace: 'GOOGLE',
+  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN', gworkspace: 'GOOGLE', media: 'MEDIA',
 };
-const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'gworkspace', 'registry', 'agent_run'];
+const ORDER = ['device', 'drive', 'pull_request', 'restore', 'spend', 'core_memory', 'wiki', 'gworkspace', 'registry', 'agent_run', 'media'];
 const EMPTY: Inbox = { total: 0, counts: {}, items: [], notices: [] };
 const SEEN_KEY = 'jarvis.inbox.seen';
 

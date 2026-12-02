@@ -33,6 +33,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'drive_file_saved', 'drive_file_deleted', 'drive_auto_create', 'drive_user_trash',
   'gw_connected', 'gw_disconnected', 'gw_connect_failed',
   'gw_action_approved', 'gw_action_rejected', 'gw_auto_failed',
+  // media
+  'media_job_failed', 'media_provider_fallback',
   // security
   'kill_switch_activated', 'kill_switch_deactivated',
   'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch',
@@ -70,6 +72,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // already covered by an inbox approval item (would double-notify)
   'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'core_proposed', 'core_learned', 'wiki_edit_proposed',
   'restore_proposed', 'approval_requested', 'device_command_queued',
+  'media_job_proposed', 'media_job_done', 'media_job_rejected',
 ]);
 
 /** Dynamic prefixes: audits built as `task_${action}` / `routine_${action}` land here. */

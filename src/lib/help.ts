@@ -84,7 +84,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   files: {
     title: 'FILES',
     what: 'Your Google Drive (the JARVIS folder by default, the whole Drive once you grant full access in Settings) and a small vault for small files.',
-    steps: ['GOOGLE DRIVE: browse folders, the path is on top. Overwrite, move and delete are proposals; deleted files stay in the trash 30 days.', 'Without Drive connected the first section shows MOCK placeholders only.', 'VAULT: small files (up to about 500 KB): + ADD FILE, VIEW, DELETE.'],
+    steps: ['GOOGLE DRIVE: browse folders, the path is on top. Overwrite, move and delete are proposals; deleted files stay in the trash 30 days.', 'Without Drive connected the first section shows MOCK placeholders only.', 'VAULT: small files (up to about 500 KB): + ADD FILE, VIEW, DELETE.', 'MEDIA: make images. FREE chain: Cloudflare Workers AI first (10,000 free neurons a day), then Hugging Face when Cloudflare says the daily quota is used (Hugging Face lists no free credits for free accounts, so an account with credits can be billed). Paste your own key in CONNECT; it stays on the server. PAID providers (Gemini, OpenAI) need your own key and a daily limit in SETTINGS > PROVIDERS, and an image is refused when the price is not fixed. REQUEST IMAGE creates an approval for exactly that prompt (also in WAITING FOR YOU); nothing is sent until you approve. Video is planned, not available.'],
   },
 
   activity: {

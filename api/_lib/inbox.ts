@@ -8,7 +8,7 @@ import { classifyAudit, dedupeNotices } from './notify-events.js';
 
 export interface InboxItem {
   id: string;
-  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run' | 'gworkspace';
+  type: 'device' | 'drive' | 'pull_request' | 'core_memory' | 'wiki' | 'restore' | 'spend' | 'registry' | 'agent_run' | 'gworkspace' | 'media';
   title: string;
   detail: string;
   at: string;
@@ -22,7 +22,7 @@ const cut = (s: unknown, n = 120): string => String(s ?? '').replace(/\s+/g, ' '
 
 export async function inbox(db: any): Promise<{ total: number; counts: Record<string, number>; items: InboxItem[]; notices: Array<{ at: string; type: string; detail: string }> }> {
   const items: InboxItem[] = [];
-  const [dev, drive, gh, core, wiki4, wiki5, restore, spend, gw] = await Promise.all([
+  const [dev, drive, gh, core, wiki4, wiki5, restore, spend, gw, media] = await Promise.all([
     db.collection('dev_commands').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('drive_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('gh_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(10).toArray(),
@@ -32,6 +32,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     db.collection('restore_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(5).toArray(),
     db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
+    db.collection('media_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
   ]);
 
   for (const c of dev as Doc[]) {
@@ -117,6 +118,16 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       detail: cut(Object.values(labels as Record<string, unknown>).join(' ') || JSON.stringify(a.args ?? {})),
       hash: String(a.hash ?? ''), where: 'gworkspace',
       endpoint: '/api/companion', body: { action: 'gw_decide', id: String(a._id), approve: true, hash: String(a.hash ?? '') },
+    });
+  }
+  for (const m of media as Doc[]) {
+    const cost = m.estimateUsd === null || m.estimateUsd === undefined ? 'no fixed price, cannot be approved' : m.estimateUsd === 0 ? 'cost $0' : `cost about $${m.estimateUsd}`;
+    items.push({
+      id: String(m._id), type: 'media', at: String(m.createdAt ?? ''),
+      title: `Image: "${cut(m.params?.prompt, 60)}"`,
+      detail: cut(`${m.capabilityId}${m.mock ? ' (mock)' : ''}, ${cost}. Exactly this prompt and nothing else.`, 160),
+      hash: String(m.payloadHash ?? ''), where: 'files',
+      endpoint: '/api/companion', body: { action: 'media_decide', id: String(m._id), approve: true, hash: String(m.payloadHash ?? '') },
     });
   }
 

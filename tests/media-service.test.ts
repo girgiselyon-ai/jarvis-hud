@@ -1,0 +1,163 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { fakeDb } from './fakedb.ts';
+import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch } from '../api/_lib/media-service.ts';
+import { runCloudflare, runHuggingFace, runGemini, runOpenAI, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
+import { classifyAudit } from '../api/_lib/notify-events.ts';
+import { inbox } from '../api/_lib/inbox.ts';
+
+process.env.JARVIS_MASTER_KEY = 'x'.repeat(40);
+const ACCT = 'a'.repeat(32);
+const CF = `${ACCT}:${'t'.repeat(30)}`;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const JPG = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4]);
+
+function seal(provider: string, secret: string) {
+  const key = crypto.scryptSync(process.env.JARVIS_MASTER_KEY!, 'jarvis-net-v1', 32);
+  const iv = crypto.randomBytes(12); const c = crypto.createCipheriv('aes-256-gcm', key, iv); c.setAAD(Buffer.from(provider));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+}
+async function connect(db: any, id: string, secret: string, extra: any = {}) {
+  await db.collection('net_credentials').insertOne({ _id: id, ...seal(id, secret), last4: secret.slice(-4), status: 'verified' });
+  await db.collection('net_policy').insertOne({ _id: id, enabled: true, mode: 'real', ...extra });
+}
+const resp = (status: number, body: any, bin = false) => new Response(bin ? body : JSON.stringify(body), { status });
+const calls: string[] = [];
+const router = (map: Record<string, (init: any) => Response>) => (async (url: any, init: any) => { const u = String(url); calls.push(u); const k = Object.keys(map).find((x) => u.includes(x)); if (!k) throw new Error('unexpected ' + u); return map[k](init); }) as any;
+const cfOk = () => resp(200, { success: true, result: { image: JPG.toString('base64') } });
+const cfQuota = () => resp(429, { success: false, errors: [{ code: 3036, message: 'used up' }] });
+const hfOk = () => resp(200, PNG, true);
+
+test('cloudflare secret must be ACCOUNT_ID:TOKEN', () => {
+  assert.ok(parseCloudflareSecret(CF));
+  assert.equal(parseCloudflareSecret('just-a-token-without-account'), null);
+});
+
+test('providers: success, quota and auth are told apart', async () => {
+  const g = await runCloudflare(CF, 'a cat', router({ 'api.cloudflare.com': cfOk }));
+  assert.equal(g.mime, 'image/jpeg'); assert.equal(g.costUsd, 0);
+  await assert.rejects(runCloudflare(CF, 'x', router({ 'api.cloudflare.com': cfQuota })), (e: any) => e instanceof MediaError && e.kind === 'quota');
+  await assert.rejects(runCloudflare(CF, 'x', router({ 'api.cloudflare.com': () => resp(403, { errors: [{ code: 10000 }] }) })), (e: any) => e.kind === 'auth');
+  const h = await runHuggingFace('hf_x', 'x', router({ 'router.huggingface.co': hfOk }));
+  assert.equal(h.mime, 'image/png');
+  await assert.rejects(runHuggingFace('hf_x', 'x', router({ 'router.huggingface.co': () => resp(402, { error: 'credits' }) })), (e: any) => e.kind === 'quota');
+  const gm = await runGemini('k', 'gemini-nano-banana-2.1', 'x', 0.0336, router({ 'generativelanguage.googleapis.com': () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: PNG.toString('base64') } }] } }] }) }));
+  assert.equal(gm.costUsd, 0.0336);
+  await assert.rejects(runGemini('k', 'm', 'x', 0.03, router({ 'generativelanguage.googleapis.com': () => resp(200, { candidates: [{ content: { parts: [{ text: 'no' }] } }] }) })), (e: any) => e.kind === 'refused');
+  const o = await runOpenAI('k', 'gpt-image-2.6-flare', 'x', router({ 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }], usage: { input_tokens: 100, output_tokens: 1000 } }) }));
+  assert.equal(o.costUsd, 0.0305);
+});
+
+test('nothing connected: no job is created and the reason is honest', async () => {
+  const db = fakeDb();
+  const r = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
+  assert.equal(r.ok, false);
+  assert.match((r as any).error, /not connected/);
+  assert.equal((await db.collection('media_jobs').find({}).toArray()).length, 0);
+  const cat = await mediaCatalogLive(db);
+  assert.equal(cat.find((c) => c.id === 'free-image')!.availability, 'NEEDS_CONNECTION');
+  assert.equal(cat.find((c) => c.id === 'real-video')!.availability, 'PLANNED');
+});
+
+test('free chain: Cloudflare first, result stored, cost 0, one run only', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
+  assert.ok(p.ok); assert.equal(p.job.estimateUsd, 0); assert.equal(p.job.state, 'WAITING_APPROVAL');
+  assert.equal(calls.length, 0, 'proposing sends nothing');
+  const bad: any = await mediaDecide(db, p.job.id, true, 'wrong-hash');
+  assert.equal(bad.ok, false); assert.equal(calls.length, 0);
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.provider, 'cloudflare'); assert.equal(d.job.spentUsd, 0);
+  const again: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(again.job.state, 'SUCCEEDED'); assert.equal(calls.length, 1, 'a second approve never runs the provider again');
+  const res: any = await mediaResult(db, p.job.id); assert.equal(res.ok, true); assert.equal(res.mime, 'image/jpeg');
+  const list = await mediaList(db); assert.equal(list.today.cloudflare, 1);
+  setMediaFetch(undefined);
+});
+
+test('free chain: quota on Cloudflare switches to Hugging Face and says so', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF); await connect(db, 'huggingface', 'hf_' + 'k'.repeat(20));
+  setMediaFetch(router({ 'api.cloudflare.com': cfQuota, 'router.huggingface.co': hfOk })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.provider, 'huggingface');
+  assert.equal(d.job.attempts.length, 2); assert.match(d.job.attempts[0].result, /quota/);
+  const audits = (await db.collection('net_audit').find({}).toArray()).map((a: any) => a.type);
+  assert.ok(audits.includes('media_provider_fallback'));
+  setMediaFetch(undefined);
+});
+
+test('free chain: quota with no second provider fails honestly, bad key does not fall through', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfQuota }));
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'FAILED'); assert.match(d.job.error, /daily free allocation/); assert.equal(d.job.spentUsd, 0);
+  assert.equal((await mediaResult(db, p.job.id)).ok, false);
+  const db2 = fakeDb(); await connect(db2, 'cloudflare', CF); await connect(db2, 'huggingface', 'hf_' + 'k'.repeat(20));
+  setMediaFetch(router({ 'api.cloudflare.com': () => resp(401, {}), 'router.huggingface.co': hfOk })); calls.length = 0;
+  const p2: any = await mediaPropose(db2, 'free-image', { prompt: 'x' });
+  const d2: any = await mediaDecide(db2, p2.job.id, true, p2.job.payloadHash);
+  assert.equal(d2.job.state, 'FAILED'); assert.equal(calls.filter((u) => u.includes('huggingface')).length, 0);
+  setMediaFetch(undefined);
+});
+
+test('bytes are checked: a provider that returns junk is not accepted', async () => {
+  const db = fakeDb(); await connect(db, 'huggingface', 'hf_' + 'k'.repeat(20));
+  setMediaFetch(router({ 'router.huggingface.co': () => resp(200, Buffer.from('<html>not an image</html>'), true) }));
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'FAILED'); assert.match(d.job.error, /do not match/);
+  setMediaFetch(undefined);
+});
+
+test('reject cancels and sends nothing; the approval card is in the inbox until decided', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({})); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'a fox' });
+  const box = await inbox(db);
+  const it = box.items.find((i) => i.type === 'media'); assert.ok(it); assert.equal((it!.body as any).action, 'media_decide'); assert.equal(it!.hash, p.job.payloadHash);
+  const r: any = await mediaDecide(db, p.job.id, false, p.job.payloadHash);
+  assert.equal(r.job.state, 'CANCELLED'); assert.equal(calls.length, 0);
+  assert.equal((await inbox(db)).items.filter((i) => i.type === 'media').length, 0);
+  setMediaFetch(undefined);
+});
+
+test('paid: needs the provider daily limit, a fixed price, and never runs unapproved; OpenAI has no fixed price', async () => {
+  const db = fakeDb(); await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 0 });
+  const gem = () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { data: PNG.toString('base64') } }] } }] });
+  setMediaFetch(router({ 'generativelanguage.googleapis.com': gem })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'gemini-nano-banana-2.1', { prompt: 'x' });
+  assert.ok(p.ok); assert.equal(p.job.estimateUsd, 0.0336);
+  const noLimit: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(noLimit.ok, false); assert.match(noLimit.error, /daily limit/); assert.equal(calls.length, 0);
+  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { dailySpendLimitUsd: 1 } });
+  const ok: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(ok.job.state, 'SUCCEEDED'); assert.equal(ok.job.spentUsd, 0.0336); assert.equal(calls.length, 1);
+  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { dailySpendLimitUsd: 5 });
+  const o: any = await mediaPropose(db, 'openai-gpt-image-2.6-flare', { prompt: 'x' });
+  assert.ok(o.ok); const od: any = await mediaDecide(db, o.job.id, true, o.job.payloadHash);
+  assert.equal(od.ok, false); assert.match(od.error, /No fixed price/);
+  setMediaFetch(undefined);
+});
+
+test('the kill switch blocks every provider; video is planned; audit classes', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  await db.collection('net_policy').insertOne({ _id: 'global', killSwitch: { active: true } });
+  const r: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  assert.equal(r.ok, false); assert.match(r.error, /kill switch/i);
+  assert.equal((await providerStates(db)).find((p) => p.id === 'cloudflare')!.state, 'kill_switch');
+  const v: any = await mediaPropose(db, 'real-video', { prompt: 'x', seconds: 3 } as any);
+  assert.equal(v.ok, false);
+  assert.equal(classifyAudit('media_job_failed'), 'notice'); assert.equal(classifyAudit('media_job_done'), 'skip');
+});
+
+test('mock job runs through the same approval and never charges', async () => {
+  const db = fakeDb();
+  const p: any = await mediaPropose(db, 'mock-image', { prompt: 'x' });
+  assert.ok(p.ok); const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.mock, true); assert.equal(d.job.spentUsd, 0);
+});

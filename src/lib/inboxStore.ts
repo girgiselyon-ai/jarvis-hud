@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
 export interface InboxItem { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown>; text?: string }
 export const INBOX_LABEL: Record<string, string> = {
   device: 'DEVICE', drive: 'DRIVE', pull_request: 'PULL REQUEST', core_memory: 'CORE MEMORY',
-  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN', gworkspace: 'GOOGLE',
+  wiki: 'WIKI', restore: 'RESTORE', spend: 'SPEND', registry: 'REGISTRY', agent_run: 'AGENT RUN', gworkspace: 'GOOGLE', media: 'MEDIA',
 };
 let items: InboxItem[] = [];
 const subs = new Set<() => void>();
