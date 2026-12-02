@@ -25,10 +25,14 @@ export function MediaPanel() {
   const [busy, setBusy] = useState('');
   const [keys, setKeys] = useState<Record<string, string>>({});
   const [pics, setPics] = useState<Record<string, { mime: string; base64: string }>>({});
+  const [devices, setDevices] = useState<Array<{ id: string; name: string }>>([]);
+  const [saveFor, setSaveFor] = useState('');
+  const [savePath, setSavePath] = useState('');
+  const [saveDevice, setSaveDevice] = useState('');
   const load = useCallback(async () => {
     const r = await call('/api/companion', { action: 'media_state' });
     if (!r.ok) return;
-    setCaps(r.j.items ?? []); setProvs(r.j.providers ?? []); setJobs(r.j.jobs ?? []); setToday(r.j.today ?? {});
+    setCaps(r.j.items ?? []); setProvs(r.j.providers ?? []); setJobs(r.j.jobs ?? []); setToday(r.j.today ?? {}); setDevices(r.j.devices ?? []);
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => void load(), 20000); const f = () => void load(); window.addEventListener('jarvis:inbox-refresh', f); return () => { clearInterval(t); window.removeEventListener('jarvis:inbox-refresh', f); }; }, [load]);
   useEffect(() => {
@@ -56,6 +60,15 @@ export function MediaPanel() {
     else if (r.j.job?.state === 'SUCCEEDED') reportResult(`Done: image made by ${r.j.job.provider}, cost ${money(r.j.job.spentUsd)}`);
     else reportResult(`NOT done: image request (${String(r.j.job?.error ?? r.j.job?.state ?? 'failed').slice(0, 110)})`, false);
     window.dispatchEvent(new Event('jarvis:inbox-refresh')); await load();
+  };
+  const saveToDevice = async (j: Job) => {
+    setBusy(j.id);
+    const r = await call('/api/companion', { action: 'media_save_device', jobId: j.id, deviceId: saveDevice || devices[0]?.id || '', path: savePath });
+    setBusy('');
+    if (!r.ok) { reportResult(`NOT queued: save to device (${String(r.j.error ?? 'refused').slice(0, 110)})`, false); return; }
+    reportResult('Queued, nothing ran yet: approve the exact path in WAITING FOR YOU');
+    setSaveFor(''); setSavePath('');
+    window.dispatchEvent(new Event('jarvis:inbox-refresh'));
   };
   const toggle = async (p: Prov) => {
     setBusy(p.id); setErr('');
@@ -143,7 +156,25 @@ export function MediaPanel() {
               {j.attempts.length > 1 && <div className="text-[10px] text-[var(--text-dim)]">{j.attempts.map((a) => `${a.provider}: ${a.result.slice(0, 60)}`).join('  >  ')}</div>}
               {j.error && <div className="text-[var(--alert)]">{j.error}</div>}
               {pic && <img alt={`Generated: ${j.prompt.slice(0, 60)}`} src={`data:${pic.mime};base64,${pic.base64}`} className="rounded border border-[rgba(var(--primary-rgb),0.2)] max-w-[320px] w-full" />}
-              {pic && <a className={`${btn} w-fit`} download={`jarvis-${j.id.slice(0, 8)}.${pic.mime === 'image/png' ? 'png' : pic.mime === 'image/webp' ? 'webp' : 'jpg'}`} href={`data:${pic.mime};base64,${pic.base64}`}>DOWNLOAD</a>}
+              {pic && <div className="flex flex-wrap gap-2 items-center">
+                <a className={`${btn} w-fit`} download={`jarvis-${j.id.slice(0, 8)}.${pic.mime === 'image/png' ? 'png' : pic.mime === 'image/webp' ? 'webp' : 'jpg'}`} href={`data:${pic.mime};base64,${pic.base64}`}>DOWNLOAD</a>
+                {devices.length > 0 && j.state === 'SUCCEEDED' && <button type="button" className={btn} onClick={() => { setSaveFor(saveFor === j.id ? '' : j.id); setSavePath(''); setSaveDevice(devices[0]?.id ?? ''); }}>SAVE TO DEVICE</button>}
+              </div>}
+              {saveFor === j.id && (
+                <div className="border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2 flex flex-col gap-1.5">
+                  <div className="text-[10px] text-[var(--warn)]">High risk: this writes the image file to your own PC at exactly the path you type (a file already there is replaced). It lands in WAITING FOR YOU first and runs only after you approve the exact path. Deleting a file always needs its own approval.</div>
+                  {devices.length > 1 && (
+                    <select className={field} value={saveDevice} onChange={(e) => setSaveDevice(e.target.value)} aria-label="Device">
+                      {devices.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                    </select>
+                  )}
+                  <input className={field} value={savePath} onChange={(e) => setSavePath(e.target.value)} placeholder={`absolute path ending in .${j.mime === 'image/png' ? 'png' : j.mime === 'image/webp' ? 'webp' : 'jpg'}, e.g. /Users/you/Pictures/jarvis-${j.id.slice(0, 8)}.${j.mime === 'image/png' ? 'png' : j.mime === 'image/webp' ? 'webp' : 'jpg'}`} aria-label="Absolute path on the device" />
+                  <div className="flex gap-2">
+                    <button type="button" className={btn} disabled={busy === j.id || !savePath.trim()} onClick={() => void saveToDevice(j)}>QUEUE FOR APPROVAL</button>
+                    <button type="button" className={btn} onClick={() => setSaveFor('')}>CANCEL</button>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })}

@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
-import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption } from '../api/_lib/media-service.ts';
+import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption, mediaSaveToDevice } from '../api/_lib/media-service.ts';
+import { decideCommand, pollCommands } from '../api/_lib/companion.ts';
 import { runCloudflare, runHuggingFace, runGemini, runOpenAI, runPollinations, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
 import { classifyAudit } from '../api/_lib/notify-events.ts';
 import { inbox } from '../api/_lib/inbox.ts';
@@ -208,4 +209,33 @@ test('a finished image is saved automatically and announced; a failed save is to
   const md: any = await mediaDecide(db, m.job.id, true, m.job.payloadHash);
   assert.equal(md.job.saved, null);
   setMediaFetch(undefined);
+});
+
+test('save to device: queued as a high-risk approval, never sent before approval, exact path and bytes', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk }));
+  setMediaSaver(async () => ({ where: 'jarvis', note: 'kept' }));
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  assert.equal((await mediaSaveToDevice(db, p.job.id, 'dev-1', '/tmp/a.jpg')).ok, false); // not finished yet
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'SUCCEEDED');
+  assert.equal((await mediaSaveToDevice(db, p.job.id, 'dev-nope', '/tmp/a.jpg')).ok, false); // unknown device
+  assert.equal((await mediaSaveToDevice(db, p.job.id, 'cloud', '/tmp/a.jpg')).ok, false); // the cloud browser cannot save files
+  await db.collection('dev_devices').insertOne({ _id: 'dev-1', name: 'My PC', tokenHash: 'h', revoked: false });
+  assert.equal((await mediaSaveToDevice(db, p.job.id, 'dev-1', '/tmp/a.png')).ok, false); // extension must match the image type
+  const q: any = await mediaSaveToDevice(db, p.job.id, 'dev-1', '/tmp/a.jpg');
+  assert.equal(q.ok, true);
+  assert.equal(classifyAudit('media_save_device_queued'), 'skip');
+  const c: any = await db.collection('dev_commands').findOne({ _id: q.id });
+  assert.equal(c.status, 'pending_approval'); assert.equal(c.type, 'file_write_binary'); assert.equal(c.source, 'user');
+  assert.deepEqual(await pollCommands(db, { _id: 'dev-1', name: 'My PC' }), []); // nothing delivered before approval
+  const ib = await inbox(db);
+  assert.ok(ib.items.some((i: any) => i.type === 'device' && i.id === q.id)); // the approval is in WAITING FOR YOU
+  assert.equal((await decideCommand(db, q.id, true, c.hash)).ok, true);
+  const [delivered] = await pollCommands(db, { _id: 'dev-1', name: 'My PC' });
+  assert.equal(delivered.type, 'file_write_binary');
+  assert.equal(delivered.args.path, '/tmp/a.jpg');
+  const r: any = await mediaResult(db, p.job.id);
+  assert.equal(delivered.args.contentBase64, r.base64); // the device gets exactly the stored bytes
+  setMediaFetch(undefined); setMediaSaver(undefined);
 });

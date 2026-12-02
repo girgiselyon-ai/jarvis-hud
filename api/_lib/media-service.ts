@@ -25,7 +25,7 @@ type Saver = (db: any, jobId: string, gen: Gen) => Promise<Saved>;
 let saver: Saver | undefined;
 /** Tests only. */
 export function setMediaSaver(f: Saver | undefined): void { saver = f; }
-/** Drive when connected (folder MEDIA inside the JARVIS folder). Otherwise the image stays in JARVIS storage and the result says so. Device saving is not offered: a device file write is a high-risk command that needs its own approval and carries text only. */
+/** Drive when connected (folder MEDIA inside the JARVIS folder). Otherwise the image stays in JARVIS storage and the result says so. Saving to a paired device is a separate step (mediaSaveToDevice): a high-risk write that always waits for its own approval of the exact path. */
 const defaultSaver: Saver = async (db, jobId, gen) => {
   try {
     const { driveEnsureFolder, driveCreateBinary } = await import('./drive.js');
@@ -215,6 +215,22 @@ export async function mediaResult(db: any, jobId: string): Promise<{ ok: true; m
   return r ? { ok: true, mime: r.mime, size: r.size, sha256: r.sha256, base64: r.base64 } : { ok: false, error: 'No stored result for this job.' };
 }
 export { parseCloudflareSecret };
+
+/** Queue writing a stored image to one of the user's paired devices. The device never gets it directly: it lands as a pending high-risk command and runs only after the exact path is approved in WAITING FOR YOU. */
+export async function mediaSaveToDevice(db: any, jobId: string, deviceId: string, path: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
+  const job: Doc | null = await db.collection('media_jobs').findOne({ _id: String(jobId) });
+  if (!job || job.state !== 'SUCCEEDED') return { ok: false, error: 'Only a finished image can be saved to a device.' };
+  const r = await mediaResult(db, jobId);
+  if (!r.ok) return r;
+  if (!deviceId || deviceId === 'cloud') return { ok: false, error: 'Choose a paired device (the cloud browser cannot save files).' };
+  const dev: Doc | null = await db.collection('dev_devices').findOne({ _id: deviceId });
+  if (!dev || dev.revoked) return { ok: false, error: 'Unknown or revoked device.' };
+  const { queueCommand } = await import('./companion.js');
+  const q = await queueCommand(db, deviceId, 'file_write_binary', { path: String(path ?? ''), contentBase64: r.base64, mime: r.mime }, 'user');
+  if (!q.ok) return q;
+  await audit(db, 'media_save_device_queued', jobId, `${cut(dev.name, 30)}: ${cut(path, 90)}`);
+  return { ok: true, id: q.id };
+}
 
 /** The user's own switch for an optional provider. Nothing is used unless it is on. */
 export async function mediaOption(db: any, id: string, on: boolean): Promise<{ ok: true; options: Record<string, boolean> } | { ok: false; error: string }> {

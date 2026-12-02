@@ -174,3 +174,13 @@ test('artifacts: only inert types, size and DLP limits, listing hides data, dele
   assert.ok(await deleteArtifact(db, ok.id));
   assert.equal((await listArtifacts(db)).length, 0);
 });
+
+test('file_write_binary: images JARVIS created only, exact extension, base64 and size cap', () => {
+  const b64 = Buffer.from('png-bytes').toString('base64');
+  assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: b64, mime: 'image/png' }).ok, true);
+  assert.equal(validateCommand('file_write_binary', { path: 'rel/a.png', contentBase64: b64, mime: 'image/png' }).ok, false);
+  assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.jpg', contentBase64: b64, mime: 'image/png' }).ok, false);
+  assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: b64, mime: 'text/plain' }).ok, false);
+  assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: 'not base64!!', mime: 'image/png' }).ok, false);
+  assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: 'A'.repeat(900001), mime: 'image/png' }).ok, false);
+});

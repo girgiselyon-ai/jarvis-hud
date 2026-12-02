@@ -132,6 +132,13 @@ const HANDLERS = {
     await (a.append ? fs.promises.appendFile : fs.promises.writeFile)(a.path, String(a.content), 'utf8');
     return T(`${a.append ? 'appended' : 'wrote'} ${String(a.content).length} chars to ${a.path}`);
   },
+  file_write_binary: async (a) => {
+    if (!abs(a.path)) return fail('absolute path required');
+    const buf = Buffer.from(String(a.contentBase64), 'base64');
+    if (!buf.length || buf.length > 700000) return fail('bad or oversized image data');
+    await fs.promises.writeFile(a.path, buf);
+    return T(`wrote ${buf.length} bytes (${a.mime}) to ${a.path}`);
+  },
   file_delete: async (a) => {
     if (!abs(a.path)) return fail('absolute path required');
     const st = await fs.promises.lstat(a.path);
@@ -230,7 +237,7 @@ const HANDLERS = {
     } catch (e) { return fail(e.message); } finally { fs.promises.unlink(f).catch(() => {}); }
   },
 };
-const HIGH = new Set(['run_command', 'file_write', 'file_delete', 'open_app', 'input_type', 'input_key', 'mouse_click', 'clipboard_set']);
+const HIGH = new Set(['run_command', 'file_write', 'file_write_binary', 'file_delete', 'open_app', 'input_type', 'input_key', 'mouse_click', 'clipboard_set']);
 const rl = process.argv.includes('--local-confirm') ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null;
 
 console.log('Polling', base, 'every 5s. Ctrl+C to stop.');

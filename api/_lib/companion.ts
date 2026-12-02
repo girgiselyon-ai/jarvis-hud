@@ -15,6 +15,7 @@ export const WHITELIST = {
   file_read: { risk: 'read', desc: 'read a text file (first 2 KB shown)' },
   file_list: { risk: 'read', desc: 'list a folder' },
   file_write: { risk: 'high', desc: 'write or append a text file' },
+  file_write_binary: { risk: 'high', desc: 'write an image file JARVIS created (sent as base64, decoded on the device; an existing file at the path is replaced)' },
   file_delete: { risk: 'high', desc: 'delete one file (never folders)' },
   open_app: { risk: 'high', desc: 'start an application' },
   input_type: { risk: 'high', desc: 'type text with the keyboard' },
@@ -114,6 +115,17 @@ export function validateCommand(type: unknown, args: unknown): { ok: true; type:
       if (!path) return bad('an absolute file path is required');
       if (content === null || content.length > 8000 || content.includes('\u0000')) return bad('content must be text up to 8000 characters');
       return dlpBlock(content) ?? done({ path, content, append: a.append === true });
+    }
+    case 'file_write_binary': {
+      const path = absPath(a.path);
+      const contentBase64 = typeof a.contentBase64 === 'string' ? a.contentBase64 : null;
+      const mime = str(a.mime, 40);
+      if (!path) return bad('an absolute file path is required');
+      if (!contentBase64 || contentBase64.length > 900_000 || !/^[A-Za-z0-9+/=]+$/.test(contentBase64)) return bad('contentBase64 must be base64 up to 900,000 characters');
+      const ext = mime ? ({ 'image/png': '.png', 'image/jpeg': '.jpg', 'image/webp': '.webp', 'image/gif': '.gif' } as Record<string, string>)[mime] : undefined;
+      if (!ext) return bad('only the image types JARVIS creates (png, jpg, webp, gif)');
+      if (!path.toLowerCase().endsWith(ext)) return bad(`the file name must end with ${ext} for ${mime}`);
+      return done({ path, contentBase64, mime });
     }
     case 'open_app': {
       const app = str(a.app, 100);
