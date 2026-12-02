@@ -39,10 +39,13 @@ test('stage 4: voice is live where it is wired today (Gemini + Groq), video stay
   assert.equal(by('groq').capabilities.voice, 'live'); // Orpheus TTS + Whisper STT
   assert.equal(by('openai').capabilities.voice, 'not_wired');
   assert.equal(by('openai').capabilities.video, 'planned');
+  assert.equal(by('openai').capabilities.browser, 'planned'); // computer-use-preview: PLANNED, needs a stateful execution host - Elyon's call 2026-12-02
+  assert.equal(by('openrouter').capabilities.voice, 'live'); // free :free TTS in the server chain + paid via priced cards
   assert.equal(by('gemini').capabilities.browser, 'live'); // URL context tool in the page-read ladder
   assert.equal(by('gemini').capabilities.maps, 'live'); // maps grounding with the monthly free counter
   assert.equal(by('anthropic').capabilities.browser, 'live'); // web_fetch tool in the page-read ladder
   assert.equal(by('cloudflare').capabilities.search, 'not_offered'); // no open-web search offering; AI Search is the separate 'sources' capability
+  assert.equal(by('openai').capabilities.search, 'not_wired'); // wired in the final stage via priced approval cards, never in the automatic free ladder
   assert.equal(by('cloudflare').capabilities.sources, 'live'); // AI Search: source_search over the user's own indexed sources
   assert.equal(by('anthropic').capabilities.maps, 'not_offered');
 });

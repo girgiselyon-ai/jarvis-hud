@@ -28,6 +28,7 @@ import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib
 import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
 import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
 import { webFetch, webSearch, webStatus, setWebEnabled, mapsSearch, mapsStatus, cfSourceSearch } from './_lib/web.js';
+import { proposePaidTool, decidePaidTool } from './_lib/paid-tools.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -88,6 +89,11 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       if (a === 'media_state') { const devs = (await db.collection('dev_devices').find({ revoked: { $ne: true } }).toArray()).map((d: any) => ({ id: d._id, name: d.name, lastSeen: d.lastSeen ?? null })); res.status(200).json({ ok: true, items: await mediaCatalogLive(db), providers: await providerStates(db), devices: devs, chain: await mediaChain(db), ...(await mediaList(db)) }); return; }
       if (a === 'media_propose') { const r = await mediaPropose(db, String(b.capabilityId ?? ''), { prompt: String(b.prompt ?? '') }); res.status(r.ok ? 200 : 400).json(r); return; }
+      if (a === 'paid_tool_decide') {
+        const r = await decidePaidTool(db, String(b.id ?? ''), b.approve === true, b.ceilingUsd, String(b.hash ?? ''));
+        res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? (r.job.result?.kind === 'audio' ? `voice note ready, ${r.job.result.size} bytes${r.job.result.saved?.where === 'drive' ? `, saved to Drive ${r.job.result.saved.path}` : ''}, recorded cost $${r.job.spentUsd}${r.job.spentNote ? ` (${r.job.spentNote})` : ''}` : `${r.job.result?.text ?? ''}`.slice(0, 500) + ` (real cost $${r.job.spentUsd})`) : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r);
+        return;
+      }
       if (a === 'media_decide') { const r = await mediaDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? `${r.job.provider} image, ${r.job.size} bytes${r.job.saved ? `, ${r.job.saved.where === 'drive' ? `saved to Drive ${r.job.saved.path}` : r.job.saved.note}` : ''}` : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r); return; }
       if (a === 'usage_get') { const { usageQuery } = await import('./_lib/usage.js'); const rows = await usageQuery(db, Number(b.from) || 0, Number(b.to) || Date.now()); res.status(200).json({ ok: true, rows }); return; }
       if (a === 'usage_ack') { const { usageAlertAck } = await import('./_lib/usage-alerts.js'); const r = await usageAlertAck(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
@@ -321,6 +327,19 @@ export default async function handler(req: any, res: any): Promise<void> {
     } else if (req.method === 'GET' && req.query?.cfsearch !== undefined) {
       const r = await cfSourceSearch(db, String(req.query.cfsearch));
       res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.paidtts !== undefined) {
+      const r = await proposePaidTool(db, 'openrouter_tts', String(req.query.paidtts));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.paidsearch !== undefined) {
+      const r = await proposePaidTool(db, 'openai_web_search', String(req.query.paidsearch));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.paidresult !== undefined) {
+      const j: any = await db.collection('paid_jobs').findOne({ _id: String(req.query.paidresult) });
+      if (!j || j.state !== 'SUCCEEDED') { res.status(404).json({ ok: false, error: 'no finished paid result with this id' }); return; }
+      res.status(200).json({ ok: true, kind: j.kind, result: j.result, spentUsd: j.spentUsd, spentNote: j.spentNote ?? null });
       return;
     } else if (req.method === 'GET' && req.query?.gwstatus) {
       res.status(200).json(await gwStatus(db));

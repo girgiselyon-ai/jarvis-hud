@@ -38,9 +38,9 @@ export interface ProviderRecord {
 /** Static capability matrix per company. Only 'live' where JARVIS wires it today. */
 const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
   gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'live', maps: 'live', sources: 'not_offered' },
-  openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'not_wired', maps: 'not_offered', sources: 'not_offered' },
+  openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'planned', maps: 'not_offered', sources: 'not_offered' }, // browser = computer-use-preview: PLANNED, needs a stateful execution host (Elyon's call 2026-12-02), no mock
   anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'live', maps: 'not_offered', sources: 'not_offered' },
-  openrouter: { brain: 'live', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' },
+  openrouter: { brain: 'live', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' }, // voice: free :free TTS models in the server chain + paid models via priced approval cards
   groq: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' },
   manus: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' },
   cloudflare: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered', sources: 'live' },

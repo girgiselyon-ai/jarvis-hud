@@ -1,5 +1,6 @@
 import { requireSession } from './_lib/session.js';
 import { geminiServerKey } from './_lib/brain.js';
+import { openrouterFreeTts } from './_lib/voice.js';
 /**
  * Speech out of text. Latin text: Groq Orpheus first (fast, proven), Gemini after it. Arabic: Gemini only
  * (Orpheus is English-only), with the reason returned so the browser voice can take over. Returns audio bytes so the
@@ -100,13 +101,52 @@ export default async function handler(req: any, res: any): Promise<void> {
     } catch (e) { why.push(`orpheus: ${e instanceof Error ? e.message.slice(0, 60) : 'error'}`); return false; }
   };
 
+  // Free OpenRouter TTS models (:free variants, discovered live from the speech catalog). Paid OpenRouter
+  // voices never run here: they go through a priced approval card (paid-tools.ts), never silently.
+  const tryOpenRouter = async (): Promise<boolean> => {
+    let db: any = null;
+    try { const { getDb } = await import('./_lib/db.js'); db = await getDb(); } catch { db = null; }
+    if (!db) { why.push('openrouter: no db'); return false; }
+    const r = await openrouterFreeTts(db, text);
+    if (!r.ok || !r.bytes) { why.push(`openrouter: ${(r.error ?? 'unavailable').slice(0, 100)}`); return false; }
+    res.setHeader('Content-Type', r.mime ?? 'audio/mpeg');
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader('X-Voice-Engine', 'openrouter-free');
+    res.setHeader('X-Voice-Model', r.model ?? '');
+    res.status(200).send(r.bytes);
+    return true;
+  };
+
   const arabic = /[\u0600-\u06FF]/.test(text);
-  // Latin text: the proven fast Orpheus voice first, Gemini second. Arabic: Gemini only (Orpheus would voice just the Latin words).
+  // Latin text: the proven fast Orpheus voice first, Gemini second, free OpenRouter voices third. Arabic: Gemini,
+  // then the multilingual free OpenRouter voices (Orpheus would voice just the Latin words).
   if (!arabic) {
     if (await tryOrpheus()) return;
     if (await tryGemini()) return;
-  } else if (await tryGemini()) return;
+    if (await tryOpenRouter()) return;
+  } else if (await tryGemini()) {
+    return;
+  } else if (await tryOpenRouter()) return;
   const reason = why.join(' | ').slice(0, 300) || 'no engine';
   res.setHeader('X-Voice-Why', encodeURIComponent(reason));
-  res.status(503).json({ error: `${arabic ? 'Arabic voice' : 'Server voice'} unavailable: ${reason}` });
+  // Every free engine failed: offer the paid OpenRouter voice as a priced approval card (never runs silently).
+  // Deduped by exact text and capped at 3 waiting cards so a failing chain cannot flood WAITING FOR YOU.
+  let paidCard = false;
+  try {
+    const { getDb } = await import('./_lib/db.js');
+    const db = await getDb();
+    if (db) {
+      const { openrouterKey } = await import('./_lib/voice.js');
+      const key = await openrouterKey(db);
+      if (key && key !== 'off') {
+        const waiting = await db.collection('paid_jobs').countDocuments({ state: 'WAITING_APPROVAL' });
+        if (waiting < 3) {
+          const { proposePaidTool } = await import('./_lib/paid-tools.js');
+          const r = await proposePaidTool(db, 'openrouter_tts', text);
+          paidCard = r.ok === true;
+        }
+      }
+    }
+  } catch { /* the 503 below stays honest either way */ }
+  res.status(503).json({ error: `${arabic ? 'Arabic voice' : 'Server voice'} unavailable: ${reason}`, paidCard, paidNote: paidCard ? 'A priced card for the paid OpenRouter voice is waiting in WAITING FOR YOU; it only runs if approved.' : undefined });
 }

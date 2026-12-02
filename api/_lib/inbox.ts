@@ -22,7 +22,7 @@ const cut = (s: unknown, n = 120): string => String(s ?? '').replace(/\s+/g, ' '
 
 export async function inbox(db: any): Promise<{ total: number; counts: Record<string, number>; items: InboxItem[]; notices: Array<{ at: string; type: string; detail: string }> }> {
   const items: InboxItem[] = [];
-  const [dev, drive, gh, core, prof, prom, wiki4, wiki5, restore, spend, gw, media] = await Promise.all([
+  const [dev, drive, gh, core, prof, prom, wiki4, wiki5, restore, spend, gw, media, paidTools] = await Promise.all([
     db.collection('dev_commands').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('drive_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('gh_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(10).toArray(),
@@ -35,6 +35,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
     db.collection('media_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
+    db.collection('paid_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
   ]);
   const usage: Doc[] = await db.collection('usage_alerts').find({ ack: null }).sort({ at: -1 }).limit(20).toArray();
   for (const u of usage) {
@@ -149,6 +150,16 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       detail: cut(Object.values(labels as Record<string, unknown>).join(' ') || JSON.stringify(a.args ?? {})),
       hash: String(a.hash ?? ''), where: 'gworkspace',
       endpoint: '/api/companion', body: { action: 'gw_decide', id: String(a._id), approve: true, hash: String(a.hash ?? '') },
+    });
+  }
+  for (const p of paidTools as Doc[]) {
+    const label = p.kind === 'openai_web_search' ? 'OpenAI web search' : 'OpenRouter paid voice';
+    items.push({
+      id: String(p._id), type: 'spend', at: String(p.createdAt ?? ''),
+      title: `${label}: "${cut(p.query, 60)}"`,
+      detail: cut(`About $${p.estimateUsd} (${p.estimateParts}). Exactly this ${p.kind === 'openrouter_tts' ? 'text spoken' : 'query'} and nothing else; nothing ran yet and nothing is spent before APPROVE.`, 260),
+      hash: String(p.hash ?? ''), where: 'chat', endpoint: '/api/companion',
+      body: { action: 'paid_tool_decide', id: String(p._id), approve: true, ceilingUsd: Number(p.estimateUsd), hash: String(p.hash ?? '') },
     });
   }
   for (const m of media as Doc[]) {
