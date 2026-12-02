@@ -30,7 +30,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   tasks: {
     title: 'TASKS',
     what: 'Things to do and routines that run on a schedule.',
-    steps: ['TASKS: add a one-off task and tick it when done.', 'ROUTINES: recurring jobs; each run is logged in ACTIVITY.', 'OPEN PROMISES: anything agreed but not done stays open until you close it (KEPT or DROP); a due promise rings the NOTIFY bell. JARVIS only proposes promises, you approve.', 'A routine that can change something outside waits for your approval.'],
+    steps: ['TASKS: add a one-off task and tick it when done.', 'ROUTINES: recurring jobs; each run is logged in ACTIVITY.', 'OPEN PROMISES: anything agreed but not done stays open until you close it (KEPT or DROP); a due promise rings the NOTIFY bell. JARVIS only proposes promises, you approve.', 'A routine that can change something outside waits for your approval.', 'PROACTIVE: JARVIS notices on its own and rings the NOTIFY bell - a provider key failing repeatedly, a promise coming up within 24h, or a task that failed. Each notice fires once, never in a loop.'],
   },
   runs: {
     title: 'RUNS',

@@ -46,6 +46,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'core_added', 'core_edited', 'core_deleted', 'core_share', 'core_proposal_approved', 'core_proposal_rejected',
   'profile_proposal_approved', 'profile_proposal_rejected', 'profile_deleted',
   'promise_approved', 'promise_rejected', 'promise_closed', 'promise_due',
+  // proactivity: things JARVIS noticed on its own
+  'proactive_key_failing', 'proactive_promise_upcoming', 'proactive_task_failed',
   'wiki_draft_created', 'wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted',
   // provider and ladder config
   'provider_enabled', 'provider_disabled', 'provider_mode_mock', 'provider_mode_real', 'credential_removed',

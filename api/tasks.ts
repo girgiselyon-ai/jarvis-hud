@@ -9,6 +9,7 @@ import { advanceTasks, control, createTask, deleteFinishedTasks, deleteTask, lis
 import { advanceRuns } from './_lib/runner.js';
 import { fireDueReminders } from './_lib/reminders.js';
 import { fireDuePromises } from './_lib/promises.js';
+import { runProactiveScan } from './_lib/proactive.js';
 
 /** Constant-time check of the external scheduler's secret. No secret configured means the cron door is shut. */
 export function cronAuthorized(header: unknown, secret: string | undefined): boolean {
@@ -35,7 +36,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       const out = await runDue(db);
       // Also advance any live task a few steps so scheduled routines finish with the HUD closed.
-      res.status(200).json({ ...out, advanced: await advanceTasks(db), runs: await advanceRuns(db), gw: await gwWatchTick(db).catch(() => ({ skipped: 'error' })), reminders: await fireDueReminders(db), promises: await fireDuePromises(db) });
+      res.status(200).json({ ...out, advanced: await advanceTasks(db), runs: await advanceRuns(db), gw: await gwWatchTick(db).catch(() => ({ skipped: 'error' })), reminders: await fireDueReminders(db), promises: await fireDuePromises(db), proactive: await runProactiveScan(db) });
     } catch (e: any) {
       await resetDb();
       res.status(502).json({ error: 'store unreachable' });
