@@ -51,17 +51,13 @@ test('read-back mismatch is FAILED, not SAVED; other owner is refused', async ()
 test('bad file names and extensions are refused before anything is planned', () => {
   for (const n of ['../etc/passwd', 'a.exe', 'noext', '.hidden.pdf', 'x/y.pdf', '']) assert.throws(() => generatedArtifact(A, n, bytes));
 });
-test('route actions: plan then run with the shown hash saves to the mock device only', async () => {
+test('route actions: with no real destination connected, plan and run both refuse and write nothing', async () => {
   const b64 = Buffer.from(bytes).toString('base64');
   const target = { kind: 'device', directory: '/Documents/JARVIS' };
   const p = await savePlanAction('owner-1', { name: 'notes.pdf', base64: b64, target });
-  assert.equal(p.ok, true); assert.equal(p.mock, true);
-  const wrong = await saveRunAction('owner-1', { name: 'notes.pdf', base64: b64, target, approvedHash: 'nope' });
-  assert.equal(wrong.state, 'FAILED');
-  const r = await saveRunAction('owner-1', { name: 'notes.pdf', base64: b64, target, approvedHash: (p as any).plan.planHash });
-  assert.equal(r.state, 'SAVED'); assert.match(String(r.message), /No other copy/);
+  assert.equal(p.ok, false); assert.match(String((p as any).error), /No save destination is connected/);
+  const r = await saveRunAction('owner-1', { name: 'notes.pdf', base64: b64, target, approvedHash: 'anything' });
+  assert.equal(r.ok, false); assert.match(String((r as any).error), /No save destination is connected/);
   const driveTry = await savePlanAction('owner-1', { name: 'notes.pdf', base64: b64, target: { kind: 'drive', folderId: 'f1' } });
-  assert.equal(driveTry.ok, false); assert.match(String((driveTry as any).error), /not connected/);
-  const outside = await savePlanAction('owner-1', { name: 'notes.pdf', base64: b64, target: { kind: 'device', directory: '/etc' } });
-  assert.equal(outside.ok, false);
+  assert.equal(driveTry.ok, false); assert.match(String((driveTry as any).error), /No save destination is connected/);
 });

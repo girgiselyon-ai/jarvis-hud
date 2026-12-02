@@ -29,7 +29,7 @@ async function post(body: Record<string, unknown>): Promise<Record<string, any>>
 
 async function agentCall(item: RegistryItem, text: string, approvalId?: string): Promise<void> {
   const j = await post({ action: 'agent_run', agentId: item.id, prompt: text, sensitivity: 'internal', approvalId });
-  if (j.status === 'ok') { set(null); logTerminal(`[${item.name}${j.mock ? ' . MOCK' : ''}] ${String(j.text ?? '').slice(0, 1500)}`, 'jarvis'); return; }
+  if (j.status === 'ok') { set(null); logTerminal(`[${item.name}] ${String(j.text ?? '').slice(0, 1500)}`, 'jarvis'); return; }
   if (j.status === 'approval_required') {
     set({ item, text, approvalId: j.approvalId, fingerprint: j.fingerprint, estUsd: j.estUsd, provider: j.provider, model: j.model, reason: j.reason });
     logTerminal(`APPROVAL NEEDED: agent "${item.name}" wants to send your text to ${String(j.provider ?? 'a provider')}. Approve or reject in the card.`, 'warn');

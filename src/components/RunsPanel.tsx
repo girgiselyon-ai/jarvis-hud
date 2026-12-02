@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { authHeaders, listRegistry, useProjects } from '../lib/projects';
 import { crewSummary } from '../lib/roster';
 
-interface Step { n: number; kind: string; text: string; mock?: boolean; result?: string }
+interface Step { n: number; kind: string; text: string; result?: string }
 interface Run { project?: string; mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string }
 
 async function post(body: Record<string, unknown>) {
@@ -87,7 +87,7 @@ export function RunsPanel() {
           </div>
           {open === r.id && (
             <div className="flex flex-col gap-1 font-mono-tech text-[11px] text-[var(--text-dim)]">
-              {r.steps.map((s) => <div key={s.n}>{s.n}. {s.kind.toUpperCase()}{s.mock ? ' (MOCK)' : ''}: {s.text.slice(0, 120)}</div>)}
+              {r.steps.map((s) => <div key={s.n}>{s.n}. {s.kind.toUpperCase()}: {s.text.slice(0, 120)}</div>)}
               {r.error && <div className="text-red-400">{r.error}</div>}
               {r.report && <pre className="whitespace-pre-wrap text-[var(--text-main)] max-h-72 overflow-auto bg-black/30 p-2 rounded">{r.report}</pre>}
               {r.saved && <div>{r.saved}</div>}

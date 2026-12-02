@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 
-interface Step { n: number; title: string; result: string; mock: boolean; model?: string }
+interface Step { n: number; title: string; result: string; model?: string }
 interface Task {
   id: string;
   goal: string;
@@ -156,7 +156,7 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
             </button>
             <span className="font-orbitron text-[10px] tracking-widest text-[var(--primary)]">
               {t.status.toUpperCase()}
-              {t.outcome === 'mock' ? ' . MOCK' : t.outcome === 'unverified' ? ' . UNVERIFIED' : ''}
+              {t.outcome === 'unverified' ? ' . UNVERIFIED' : ''}
             </span>
           </div>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">

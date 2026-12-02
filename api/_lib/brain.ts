@@ -5,7 +5,7 @@ type Doc = Record<string, any>;
 
 export const BRAINS = ['groq', 'openai', 'gemini', 'openrouter', 'anthropic', 'manus'] as const;
 /** Selectable brain ids, derived from the capability matrix (stage 3): every company whose brain cell is live,
- *  plus Manus, selectable in MOCK mode only (agent service, no real chat dispatch). Same set as BRAINS today; a test pins that. */
+ *  plus Manus, selectable but always falling back (agent service, no chat dispatch wired). Same set as BRAINS today; a test pins that. */
 export const BRAIN_IDS: string[] = [...providersWith('brain'), 'manus'];
 export type BrainId = string;
 
@@ -15,7 +15,7 @@ const EXTERNAL: Record<string, { url: string; model: string; label: string }> = 
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini', label: 'OpenRouter' },
   // Anthropic's OpenAI-compatible endpoint (their compatibility layer, beta). Not tested with a real key yet.
   anthropic: { url: 'https://api.anthropic.com/v1/chat/completions', model: 'claude-3-5-haiku-latest', label: 'Anthropic Claude' },
-  // Manus is an agent service, not a chat model: it can be selected in MOCK mode only.
+  // Manus is an agent service, not a chat model: selecting it falls back to Groq with the reason logged.
   manus: { url: '', model: 'manus', label: 'Manus' },
 };
 

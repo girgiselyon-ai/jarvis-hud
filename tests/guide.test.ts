@@ -32,8 +32,8 @@ test('the guide covers the layout, accounts and usage screens that exist now', (
   assert.match(all, /one main brain per user/i);
 });
 
-test('the guide says plainly which parts are mock', () => {
+test('the guide says plainly which parts are not built yet', () => {
   const all = SECTIONS.flatMap((s) => s.lines).join(' ');
-  assert.match(all, /design mock/i);
+  assert.match(all, /not built yet/i);
   assert.match(all, /UNKNOWN, not zero/);
 });

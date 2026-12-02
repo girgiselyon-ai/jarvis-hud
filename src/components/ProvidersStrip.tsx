@@ -2,11 +2,9 @@ import { useProviders, PROV_LABEL } from '../lib/useProviders';
 
 const STATE_COLOR: Record<string, string> = {
   ready: '#34d399',
-  mock_ready: '#f5c542',
   credential_failed: 'var(--alert)',
   no_credential: 'var(--text-dim)',
   disabled: 'var(--text-dim)',
-  mock_disabled: 'var(--text-dim)',
 };
 
 /** Compact horizontal providers row for the full cosmos view, above the story bar.

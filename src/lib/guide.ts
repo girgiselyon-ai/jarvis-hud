@@ -17,7 +17,7 @@ export const SECTIONS: GuideSection[] = [
       'A provider card holds accounts, not one key. Each account has its own label, plan, permissions, monthly cap and on/off switch, and every account belongs to one user only.',
       'One main brain per user account decides which account serves each task, inside the caps you set. It starts as your own Google account when you have one; with none, JARVIS asks instead of picking for you.',
       'When a task needs more than read, JARVIS stops and shows the exact plan and a short code. Approval is tied to that plan and never carries over to another one. A spoken yes is shown back to you as text.',
-      'The Access Center is a design mock today: nothing is connected, no provider is called, and a real key only arrives through your own Connect flow or a vault form.',
+      'The Access Center itself is planned and not built yet: the screen says so and shows nothing to click. What is real today lives in SETTINGS > PROVIDERS, and a real key only arrives through your own Connect flow or a vault form.',
     ],
   },
   {

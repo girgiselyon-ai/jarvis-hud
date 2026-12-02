@@ -2,7 +2,8 @@
 // Rules in code: the user approves the exact plan (destination, folder or path, final file name, no second copy);
 // no silent overwrite (a taken name becomes "name (2).ext"); no fallback to another destination; SAVED is only reported
 // after the bytes are read back from the destination and the sha256 matches. A failure leaves SAVE_PENDING or FAILED with the reason.
-// Real Drive and device adapters are NOT connected here: only the in-memory mocks below can write, and they write to memory only.
+// No real Drive or device adapter is wired in yet, so the request actions below refuse honestly and save nothing.
+// The in-memory mock adapters are test fixtures for the plan/execute functions, never used by request wiring.
 // This module deliberately takes plain owner/workspace ids, so it carries no dependency on the identity layer.
 import crypto from 'node:crypto';
 
@@ -68,7 +69,7 @@ export async function executeSave(actor: Actor, job: ArtifactJob, bytes: Uint8Ar
   return { state: 'SAVED', job: saved, message: `Saved ${plan.finalName} to ${plan.destination} (${plan.where}). Verified by reading it back. No other copy was made.` };
 }
 
-/* ---------- in-memory mock adapters (the only ones that can write; nothing leaves this process) ---------- */
+/* ---------- in-memory mock adapters: test fixtures only. The request wiring below never uses them. ---------- */
 export function mockDrive(opts: { connected: boolean; folders: string[] }): Adapter & { files: Map<string, Uint8Array> } {
   const files = new Map<string, Uint8Array>(); const key = (t: SaveTarget, n: string) => `${t.kind === 'drive' ? t.folderId : ''}/${n}`;
   return { kind: 'drive', files,
@@ -82,46 +83,26 @@ export function mockDevice(opts: { online: boolean; id: string; allowed: string[
     exists: async (t, n) => files.has(key(t, n)), write: async (t, n, b) => { files.set(key(t, n), new Uint8Array(b)); return { receipt: `mock-device-${sha(b).slice(0, 8)}` }; }, read: async (t, n) => files.get(key(t, n)) ?? null };
 }
 
-/* ---------- request-level wiring used by /api/companion (mock destinations only) ---------- */
-/** Mock destinations. Drive is reported not connected because it truly is; the device is JARVIS's own test device in memory. */
-const DESTINATIONS = { drive: mockDrive({ connected: false, folders: [] }), device: mockDevice({ online: true, id: 'mock-device', allowed: ['/Documents/JARVIS'] }) };
-const adapterFor = (t: SaveTarget) => (t.kind === 'drive' ? DESTINATIONS.drive : DESTINATIONS.device);
+/* ---------- request-level wiring used by /api/companion ----------
+ * No real save destination exists yet: Drive is not connected for file saves, and companion devices run
+ * commands but cannot receive files. So the honest behavior is to say that and save nothing. The pure
+ * plan/execute functions above stay unchanged for the day a real Drive or device adapter is wired in.
+ */
+const NO_DESTINATION = 'No save destination is connected yet. Connect Google Drive in SETTINGS > PROVIDERS, then saving asks for your approval of the exact plan. Nothing was saved.';
 
 export function saveDestinations() {
-  return { ok: true, mock: true, items: [
-    { kind: 'drive', label: 'Google Drive', connected: false, note: 'Not connected. Choosing it will report that honestly and save nothing.' },
-    { kind: 'device', label: 'JARVIS test device (MOCK)', connected: true, folders: ['/Documents/JARVIS'], note: 'In-memory mock on the server. Not your real computer or phone.' },
+  return { ok: true, items: [
+    { kind: 'drive', label: 'Google Drive', connected: false, note: 'Not connected. Connect it in SETTINGS > PROVIDERS, then saving here will ask for your approval of the exact plan.' },
+    { kind: 'device', label: 'Connected device', connected: false, note: 'Saving files to a paired device is not available yet.' },
   ] };
 }
 
-function readTarget(raw: any): SaveTarget | { error: string } {
-  const kind = String(raw?.kind ?? '');
-  if (kind === 'drive') { const folderId = String(raw?.folderId ?? '').slice(0, 80); return folderId ? { kind: 'drive', connectionId: 'mock', folderId } : { error: 'Choose a Drive folder.' }; }
-  if (kind === 'device') { const directory = String(raw?.directory ?? '').slice(0, 120); return directory ? { kind: 'device', deviceId: 'mock-device', directory } : { error: 'Choose a folder on the device.' }; }
-  return { error: 'Choose a destination first.' };
-}
-function decode(base64: string): Uint8Array {
-  const buf = Buffer.from(base64, 'base64');
-  return new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength);
+/** action save_plan: refuses honestly while no real destination exists. Writes nothing. */
+export async function savePlanAction(_ownerId: string, _body: any) {
+  return { ok: false, error: NO_DESTINATION };
 }
 
-/** action save_plan: builds the plan the user must approve. Writes nothing. */
-export async function savePlanAction(ownerId: string, body: any) {
-  const target = readTarget(body?.target); if ('error' in target) return { ok: false, error: target.error };
-  let job: ArtifactJob;
-  try { job = generatedArtifact({ ownerId, workspaceId: 'w1' }, String(body?.name ?? ''), decode(String(body?.base64 ?? ''))); } catch (e: any) { return { ok: false, error: String(e?.message ?? 'invalid file') }; }
-  const plan = await planSave({ ownerId, workspaceId: 'w1' }, job, target, adapterFor(target));
-  if ('error' in plan) return { ok: false, error: plan.error, mock: true };
-  return { ok: true, mock: true, plan, sha256: job.sha256, bytes: job.bytes, state: job.state };
-}
-
-/** action save_run: writes only for the exact approved plan, then reads back and verifies. */
-export async function saveRunAction(ownerId: string, body: any) {
-  const target = readTarget(body?.target); if ('error' in target) return { ok: false, error: target.error };
-  let job: ArtifactJob; let bytes: Uint8Array;
-  try { bytes = decode(String(body?.base64 ?? '')); job = generatedArtifact({ ownerId, workspaceId: 'w1' }, String(body?.name ?? ''), bytes); } catch (e: any) { return { ok: false, error: String(e?.message ?? 'invalid file') }; }
-  const plan = await planSave({ ownerId, workspaceId: 'w1' }, job, target, adapterFor(target));
-  if ('error' in plan) return { ok: false, error: plan.error, mock: true };
-  const out = await executeSave({ ownerId, workspaceId: 'w1' }, job, bytes, plan, String(body?.approvedHash ?? ''), adapterFor(target));
-  return { ok: out.state !== 'FAILED', mock: true, state: out.state, message: out.message, receipt: out.job.providerReceipt, finalName: plan.finalName, destination: plan.destination, where: plan.where, sha256: out.job.sha256, bytes: out.job.bytes };
+/** action save_run: refuses honestly while no real destination exists. Writes nothing. */
+export async function saveRunAction(_ownerId: string, _body: any) {
+  return { ok: false, error: NO_DESTINATION };
 }

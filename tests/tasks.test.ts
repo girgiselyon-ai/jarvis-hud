@@ -152,7 +152,9 @@ test('outcome: done only when every quote is verified, otherwise unverified', ()
   assert.equal(buildReport({ steps: [{ url: 'a', verified: ['q'], unverified: ['bad'] }] }).outcome, 'unverified');
   assert.equal(buildReport({ steps: [{ url: 'a', verified: [], unverified: [] }] }).outcome, 'unverified');
   assert.equal(buildReport({ steps: [{ url: 'a', verified: ['q'], unverified: [], error: 'x' }] }).outcome, 'unverified');
-  assert.equal(buildReport({ mock: true, steps: [{ url: 'a', verified: ['q'], unverified: [] }] }).outcome, 'mock');
+  // A legacy mock:true field is ignored now that no mock dispatch exists: the report only counts verified quotes.
+  assert.equal(buildReport({ mock: true, steps: [{ url: 'a', verified: ['q'], unverified: [] }] }).outcome, 'done');
+  assert.equal(buildReport({ steps: [{ url: 'a', verified: [], unverified: ['q'] }] }).outcome, 'unverified');
 });
 
 import { isQuiet, nextRun, quietEnd, runDue, saveQuiet, saveRoutine, validSchedule, localParts } from '../api/_lib/routines.ts';

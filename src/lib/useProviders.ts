@@ -12,8 +12,6 @@ export interface Prov {
 }
 
 export const PROV_LABEL: Record<string, string> = {
-  mock_ready: 'MOCK READY',
-  mock_disabled: 'OFF . MOCK',
   no_credential: 'NO KEY',
   disabled: 'OFF',
   credential_failed: 'KEY FAILED',

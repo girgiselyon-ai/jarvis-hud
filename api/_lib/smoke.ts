@@ -95,9 +95,9 @@ export async function smokeRun(db: any): Promise<Doc> {
     timed('mcp', 'MCP servers', async () => {
       const list = (await mcpList(db)).filter((s: Doc) => s.enabled !== false);
       if (!list.length) return { ok: false, skip: true, detail: 'no MCP server added yet' };
-      const out = await Promise.all(list.slice(0, 5).map(async (s: Doc) => { const r = await mcpTools(db, String(s._id)); return { n: s.name, ok: !!r.ok && !r.mock, mock: !!r.mock, e: String(r.error ?? '') }; }));
+      const out = await Promise.all(list.slice(0, 5).map(async (s: Doc) => { const r = await mcpTools(db, String(s._id)); return { n: s.name, ok: !!r.ok, e: String(r.error ?? '') }; }));
       const bad = out.filter((x) => !x.ok);
-      return bad.length ? { ok: false, detail: bad.map((x) => `${x.n}: ${x.mock ? 'MOCK, no key' : x.e.slice(0, 40)}`).join('; ') } : { ok: true, detail: `${out.length} server(s) answered tools/list` };
+      return bad.length ? { ok: false, detail: bad.map((x) => `${x.n}: ${x.e.slice(0, 40)}`).join('; ') } : { ok: true, detail: `${out.length} server(s) answered tools/list` };
     }),
     timed('drive', 'Google Drive', async () => { const s = await driveStatus(db); return s.connected ? { ok: true, detail: `connected as ${s.email ?? 'account'}` } : { ok: false, skip: true, detail: s.configured ? 'not connected' : 'not configured' }; }),
     timed('github', 'GitHub PR token (read only)', need(gh, 'GitHub', async () => {
@@ -107,7 +107,7 @@ export async function smokeRun(db: any): Promise<Doc> {
   ]);
   // Stage 6: one free auth probe per saved key, for every provider the user connected - brains, image and
   // search providers, and custom OpenAI-compatible services. Paid providers are probed with their free
-  // account endpoints (never a paid generation). Mock-mode rows are reported as mock, local customs as browser-only.
+  // account endpoints (never a paid generation). Providers with no free probe are skipped, local customs are browser-only.
   const keyChecks: Array<Promise<Check>> = [];
   const mk = masterKey();
   const savedCreds: Doc[] = await db.collection('net_credentials').find({}).toArray();

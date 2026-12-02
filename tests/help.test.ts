@@ -27,8 +27,8 @@ test('every entry has a title, a one-line purpose and at least two steps, all in
   }
 });
 
-test('the mock sections say they are mock instead of implying live access', () => {
-  assert.match(TAB_HELP.access.note ?? '', /DESIGN MOCK/);
+test('the unfinished sections say they are planned instead of implying live access', () => {
+  assert.match(TAB_HELP.access.note ?? '', /PLANNED/);
   assert.match(TAB_HELP.usage.note ?? '', /provider only/);
   assert.match(TAB_HELP.helpers.note ?? '', /Draft/i);
 });

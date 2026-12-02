@@ -265,7 +265,6 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
   const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
-  const brainMock = brainState.startsWith('mock');
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
   const [sec, setSec] = useState<'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security'>(initial ?? 'general');
 
@@ -299,7 +298,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       </div>
 
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-        <span>Brain provider (server-side){brainMock && <b className="text-[var(--alert)]"> MOCK ACTIVE</b>}{brainSel !== 'groq' && !brainMock && brainState !== 'ready' && <b className="text-[var(--alert)]"> RUNS FROM THE LADDER</b>}</span>
+        <span>Brain provider (server-side){brainSel !== 'groq' && brainState !== 'ready' && <b className="text-[var(--alert)]"> RUNS FROM THE LADDER</b>}</span>
         <select
           value={brainSel}
           onChange={(e) => setDBrain(e.target.value === brain ? null : e.target.value)}
@@ -308,7 +307,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           <option value="groq">Groq (real)</option>
           {brainList.map((p) => {
             const st = brainInfo[p.id] ?? '';
-            const tag = st.startsWith('mock') ? ' (MOCK)' : st === 'ready' ? ' (live)' : st === 'no_credential' ? ' (no key)' : st === 'disabled' ? ' (off)' : '';
+            const tag = st === 'ready' ? ' (live)' : st === 'no_credential' ? ' (no key)' : st === 'disabled' ? ' (off)' : '';
             return <option key={p.id} value={p.id}>{p.name}{tag}</option>;
           })}
         </select>
@@ -335,7 +334,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Where JARVIS keeps big files, backups and restores.</div>
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-          <span>Google Drive storage for big files{drive?.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED . MOCK</b>}</span>
+          <span>Google Drive storage for big files{drive?.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
           <input type="checkbox" aria-label="Google Drive storage" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
         </label>
         {drive?.connected && (
@@ -368,7 +367,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           </div>
         )}
         {drive?.connected && <RestoreFromBackup onNote={setDriveNote} />}
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. By default JARVIS only sees files it creates in a "JARVIS" folder. Only if you press GRANT FULL DRIVE ACCESS (and approve it at Google) can he see the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. By default JARVIS only sees files it creates in a "JARVIS" folder. Only if you press GRANT FULL DRIVE ACCESS (and approve it at Google) can he see the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are not stored anywhere.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
       </div>
         </>
@@ -400,7 +399,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Web search for JARVIS, and the wake word.</div>
       <div className="flex flex-col gap-1">
         <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-          <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily</b> : <b className="text-[var(--alert)]"> MOCK . no search key yet</b>}</span>
+          <span>Web search and page fetch for JARVIS{web?.keyed ? <b className="text-[var(--primary)]"> LIVE . Tavily</b> : <b className="text-[var(--alert)]"> OFF . no search key yet</b>}</span>
           <input type="checkbox" aria-label="Web search" checked={webV} onChange={(e) => setDWeb(e.target.checked === (web?.enabled !== false) ? null : e.target.checked)} />
         </label>
         <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS can search and read public pages as plain text. Queries and links are checked for secrets first. Page text is untrusted and never runs. Limits: 30 searches and 60 page reads a day. Every use is in the audit log. Pages on private or local addresses are refused.</span>

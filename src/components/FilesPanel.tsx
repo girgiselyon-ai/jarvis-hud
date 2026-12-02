@@ -19,7 +19,6 @@ const toB64 = (buf: ArrayBuffer): string => {
 
 interface DFile { id: string; name: string; mime: string; size: number; link: string; mock: boolean; createdAt: string }
 interface DStatus { configured: boolean; connected: boolean; email: string | null }
-const DRIVE_TYPES = 'image/*,application/pdf,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,.txt,.md,.json,.csv';
 const fmtSize = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
 export function FilesPanel() {
@@ -59,14 +58,6 @@ export function FilesPanel() {
     const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
     return { ok: r.ok, j: await r.json().catch(() => ({})) as Record<string, any> };
   };
-  const bigUpload = async (f: File | undefined) => {
-    if (!f) return;
-    const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
-    const mime = f.type || TEXT_EXT[ext] || '';
-    setErr('');
-    const r = await dpost({ action: 'drive_mock_save', name: f.name, mime, size: f.size });
-    if (!r.ok) setErr(String(r.j.error ?? 'refused')); else setDfiles(r.j.drive ?? []);
-  };
   const upload = async (f: File | undefined) => {
     if (!f) return;
     const ext = f.name.split('.').pop()?.toLowerCase() ?? '';
@@ -82,7 +73,7 @@ export function FilesPanel() {
       <SectionBar label="files sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={[
         { id: 'studio', label: 'FILE STUDIO' },
         { id: 'media', label: 'MEDIA' },
-        { id: 'drive', label: dst?.connected ? 'GOOGLE DRIVE' : 'BIG FILES (MOCK)', badge: dst?.connected ? '' : dfiles.length },
+        { id: 'drive', label: dst?.connected ? 'GOOGLE DRIVE' : 'BIG FILES', badge: dst?.connected ? '' : dfiles.length },
         { id: 'vault', label: 'VAULT (SMALL FILES)', badge: items.length },
       ]} />
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
@@ -117,14 +108,11 @@ export function FilesPanel() {
           {dst?.connected ? <DriveBrowser email={dst.email} /> : (
             <>
               <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
-                <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b></span>
-                <label className={btn + ' cursor-pointer'}>
-                  + ADD BIG FILE (images, PDF, video, audio, any size)
-                  <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
-                </label>
+                <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED</b></span>
               </div>
-              <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is off, so big files only create a MOCK placeholder and nothing is stored. Turn Drive on in SYSTEM, SETTINGS, DRIVE (then SAVE) to keep them for real, browse folders and let JARVIS use it as its disk.</div>
-              {dfiles.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">No placeholders yet.</div>}
+              <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive is not connected, so big files are not stored here: nothing is uploaded and no placeholder is made. Connect Drive in SYSTEM, SETTINGS, DRIVE (then SAVE) to keep them for real, browse folders and let JARVIS use it as its disk.</div>
+              {dfiles.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">No files here yet.</div>}
+              {dfiles.length > 0 && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Older entries below are legacy MOCK placeholders from an earlier build. They hold no bytes and stay deletable.</div>}
               {dfiles.map((d) => (
                 <div key={d.id} className="flex items-center justify-between gap-2 flex-wrap font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
                   <span><b className="text-[var(--alert)]">MOCK </b>{d.name} . {fmtSize(d.size)} . {d.mime.split('/')[1]}</span>

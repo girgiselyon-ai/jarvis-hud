@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { DRIVE_MIMES, driveConfigured, driveMockSave, driveStart, redirectUri } from '../api/_lib/drive';
+import { DRIVE_MIMES, driveConfigured, driveMockDelete, driveStart, redirectUri } from '../api/_lib/drive';
 
 const fakeDb = () => {
   const rows: any[] = [];
@@ -13,16 +13,15 @@ test('is not configured without server credentials and refuses to start', async 
     const r = await driveStart(fakeDb(), 'x.vercel.app');
     assert.equal(r.ok, false);
 });
-test('mock save keeps no bytes and is audited', async () => {
-    const db = fakeDb();
-    assert.equal((await driveMockSave(db, 'a.mp4', 'video/mp4', 5_000_000)).ok, true);
-    const f = db.rows.find((x) => x.n === 'drive_files');
-    assert.equal(f.mock, true);
-    assert.equal(f.data, undefined);
-    assert.ok(db.rows.some((x) => x.n === 'net_audit' && x.type === 'drive_mock_file'));
+test('legacy mock placeholders stay deletable, real files are not touched', async () => {
+    const rows: any[] = [{ _id: 'mock-1', mock: true, name: 'a.mp4' }, { _id: 'real-1', name: 'b.pdf' }];
+    const db = { collection: () => ({ findOne: async ({ _id }: any) => rows.find((r) => r._id === _id) ?? null, deleteOne: async ({ _id }: any) => { rows.splice(rows.findIndex((r) => r._id === _id), 1); }, insertOne: async () => {} }) };
+    assert.equal(await driveMockDelete(db, 'mock-1'), true);
+    assert.equal(await driveMockDelete(db, 'real-1'), false);
+    assert.equal(rows.length, 1);
 });
 test('rejects unsupported types and builds a fixed redirect uri', async () => {
-    assert.equal((await driveMockSave(fakeDb(), 'x.exe', 'application/x-msdownload', 1)).ok, false);
+    assert.equal(DRIVE_MIMES.has('application/x-msdownload'), false);
     assert.equal(DRIVE_MIMES.has('text/html'), false);
     assert.equal(redirectUri('h.app'), 'https://h.app/oauth/drive');
 });

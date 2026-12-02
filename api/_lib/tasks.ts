@@ -110,14 +110,13 @@ const parsePlan = (text: string, max: number): string[] =>
     .filter((l) => l.length > 3 && !l.startsWith('['))
     .slice(0, max);
 
-/** done = at least one quote and every quote checked against the saved page. unverified = anything else. mock = no real model ran. */
+/** done = at least one quote and every quote checked against the saved page. unverified = anything else. */
 export function buildReport(t: Doc): Doc {
   const steps: Doc[] = t.steps ?? [];
   const verified = steps.reduce((a, s) => a + (s.verified?.length ?? 0), 0);
   const unverified = steps.reduce((a, s) => a + (s.unverified?.length ?? 0), 0);
   const failed = steps.filter((s) => s.error).length;
-  const mock = t.mock === true || steps.some((s) => s.mock);
-  const outcome = mock ? 'mock' : verified > 0 && unverified === 0 && failed === 0 ? 'done' : 'unverified';
+  const outcome = verified > 0 && unverified === 0 && failed === 0 ? 'done' : 'unverified';
   return { outcome, report: { verified, unverified, failedSources: failed, sources: steps.map((s) => ({ url: s.url, title: s.title, error: s.error ?? null, verified: s.verified ?? [], unverified: s.unverified ?? [] })) } };
 }
 
@@ -162,33 +161,32 @@ export async function tick(db: any, id: string): Promise<Doc> {
         step = { n: k + 1, title: got.page.title, result: `Page saved, model step skipped: ${r.status} ${r.reason ?? ''}`.slice(0, 200), url: got.page.url, error: r.reason ?? r.status, verified: [], unverified: [], at: now() };
       } else {
         const qs = extractQuotes(String(r.text));
-        step = { n: k + 1, title: got.page.title, result: clip(String(r.text), 1200), url: got.page.url, mock: r.mock === true, model: r.model, costUsd: r.costUsd ?? 0, verified: qs.filter((q) => verifyQuote(q, text)), unverified: qs.filter((q) => !verifyQuote(q, text)), at: now() };
+        step = { n: k + 1, title: got.page.title, result: clip(String(r.text), 1200), url: got.page.url, model: r.model, costUsd: r.costUsd ?? 0, verified: qs.filter((q) => verifyQuote(q, text)), unverified: qs.filter((q) => !verifyQuote(q, text)), at: now() };
       }
     }
     const steps = [...(t.steps ?? []), step];
     const last = steps.length >= t.urls.length;
     const nt = { ...t, steps };
-    return finish({ steps, usedUsd: t.usedUsd + (step.costUsd ?? 0), mock: t.mock === true || step.mock === true, status: last ? 'done' : 'queued', phase: last ? 'done' : 'steps', ...(last ? { finishedAt: now(), ...buildReport(nt) } : {}) });
+    return finish({ steps, usedUsd: t.usedUsd + (step.costUsd ?? 0), status: last ? 'done' : 'queued', phase: last ? 'done' : 'steps', ...(last ? { finishedAt: now(), ...buildReport(nt) } : {}) });
   }
 
   if (t.phase === 'plan') {
     const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Break this goal into at most ${t.maxSteps} short numbered steps, one per line, nothing else.\nGoal: ${t.goal}\n${notes ? `Steering notes:\n${notes}` : ''}` });
     if (r.status !== 'ok') return finish({ status: 'failed', error: `plan: ${r.status} ${r.reason ?? ''}`.slice(0, 200) });
     let plan = parsePlan(String(r.text), t.maxSteps);
-    const mock = r.mock === true;
     if (!plan.length) plan = ['Understand the goal', 'Work on it', 'Summarize the result'].slice(0, t.maxSteps);
-    return finish({ phase: 'steps', plan, mock: mock || t.mock === true, usedUsd: t.usedUsd + (r.costUsd ?? 0), status: 'queued' });
+    return finish({ phase: 'steps', plan, usedUsd: t.usedUsd + (r.costUsd ?? 0), status: 'queued' });
   }
 
   const idx = (t.steps ?? []).length;
   if (idx >= t.plan.length) {
-    return finish({ status: 'done', phase: 'done', outcome: t.mock ? 'mock' : 'done', finishedAt: now() });
+    return finish({ status: 'done', phase: 'done', outcome: 'done', finishedAt: now() });
   }
   if (t.usedUsd >= t.maxUsd) return finish({ status: 'failed', error: 'task budget exhausted' });
   const title = t.plan[idx];
   const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}${prior ? `Done so far:\n${prior}\n` : ''}Now do step ${idx + 1} of ${t.plan.length}: ${title}\nAnswer in under 120 words.` });
   if (r.status !== 'ok') return finish({ status: 'failed', error: `step ${idx + 1}: ${r.status} ${r.reason ?? ''}`.slice(0, 200) });
-  const step = { n: idx + 1, title, result: clip(String(r.text), 1500), mock: r.mock === true, model: r.model, costUsd: r.costUsd ?? 0, at: now() };
+  const step = { n: idx + 1, title, result: clip(String(r.text), 1500), model: r.model, costUsd: r.costUsd ?? 0, at: now() };
   const steps = [...(t.steps ?? []), step];
   const last = steps.length >= t.plan.length;
   return finish({
@@ -196,7 +194,7 @@ export async function tick(db: any, id: string): Promise<Doc> {
     usedUsd: t.usedUsd + step.costUsd,
     status: last ? 'done' : 'queued',
     phase: last ? 'done' : 'steps',
-    ...(last ? { outcome: t.mock || step.mock ? 'mock' : 'done', finishedAt: now() } : {}),
+    ...(last ? { outcome: 'done', finishedAt: now() } : {}),
   });
 }
 

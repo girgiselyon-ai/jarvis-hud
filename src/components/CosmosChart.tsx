@@ -10,6 +10,7 @@ import { toggleCosmosExpand } from '../lib/fullscreen';
 import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
 
+// Tone names are visual only: 'mock' is the violet used for an ACTIVE (in-progress) stage, kept from the old palette name.
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
 interface Node { id: string; name: string; kind: 'provider' | 'agent' | 'task' | 'activity' | 'system' | 'stage' | 'run' | 'trace'; tone: Tone; r: number; speed: number; phase: number; raw: any }
 interface TaskLite { id: string; goal: string; status: string; provider?: string; agentName?: string | null; steps?: unknown[]; usedUsd?: number; maxUsd?: number }
@@ -990,7 +991,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         </div>
       ) : (
         <div className={`${full ? 'glass-card ' : ''}font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3`}>
-          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● mock</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▢ system</span><span>▭ task</span><span>· activity</span></>}
+          <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● active</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▢ system</span><span>▭ task</span><span>· activity</span></>}
         </div>
       );
   // G: right-click quick actions. Transparent overlay so the cosmos stays visible under it.

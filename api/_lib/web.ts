@@ -59,7 +59,7 @@ export async function searchLadder(db: any): Promise<string[]> {
   return [...uniq, ...providers.filter((p) => !uniq.includes(p))];
 }
 
-export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; mock?: boolean; results?: Array<{ title: string; url: string; snippet: string }>; engine?: string; error?: string }> {
+export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; results?: Array<{ title: string; url: string; snippet: string }>; engine?: string; error?: string }> {
   const q = typeof query === 'string' ? query.trim().slice(0, 300) : '';
   if (!q) return { ok: false, error: 'empty query' };
   const f = dlp(q);

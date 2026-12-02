@@ -20,7 +20,6 @@ export const DRIVE_MIMES = new Set([
 ]);
 export const MAX_DRIVE_BYTES = 5 * 1024 * 1024 * 1024 * 1024; // no JARVIS limit: the browser uploads straight to Google, whose own limit applies
 export const MAX_INLINE_BYTES = 2_500_000;
-const MAX_INDEX = 200;
 
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
   await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });
@@ -210,17 +209,6 @@ export async function driveFinish(db: any, id: string): Promise<{ ok: true } | {
   const r = await fetch(`${API}/${encodeURIComponent(id)}?fields=name,size`, { headers: hdr(c.token) });
   const f: any = await r.json().catch(() => ({}));
   await audit(db, 'drive_file_saved', id, `${f.name ?? '?'} (${f.size ?? '?'} B)`);
-  return { ok: true };
-}
-
-/** Not connected: the entry is a labelled placeholder. No bytes are kept anywhere, so nothing is faked as stored. */
-export async function driveMockSave(db: any, name: unknown, mime: unknown, size: unknown): Promise<{ ok: boolean; error?: string }> {
-  const m = String(mime ?? '');
-  if (!DRIVE_MIMES.has(m)) return { ok: false, error: 'type not supported' };
-  if ((await db.collection('drive_files').countDocuments({})) >= MAX_INDEX) return { ok: false, error: 'file limit reached' };
-  const id = 'mock-' + crypto.randomBytes(6).toString('hex');
-  await db.collection('drive_files').insertOne({ _id: id, name: cleanName(name), mime: m, size: Math.max(0, Number(size) || 0), link: '', mock: true, createdAt: new Date().toISOString() });
-  await audit(db, 'drive_mock_file', id, `MOCK placeholder, not stored anywhere: ${cleanName(name)}`);
   return { ok: true };
 }
 

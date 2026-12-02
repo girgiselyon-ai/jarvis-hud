@@ -259,12 +259,12 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   } else if (p.step.action === 'search') {
     const s = await webSearch(db, p.step.query);
     const txt = s.ok ? (s.results ?? []).map((x) => `${x.title} | ${x.url} | ${x.snippet}`).join('\n').slice(0, RESULT_CHARS) : `error: ${s.error}`;
-    steps.push({ n: n + 1, model: out.model, kind: 'search', text: p.step.query, mock: s.mock === true, result: txt.slice(0, 300) });
+    steps.push({ n: n + 1, model: out.model, kind: 'search', text: p.step.query, result: txt.slice(0, 300) });
     msgs.push({ role: 'assistant', content: JSON.stringify(p.step) }, { role: 'user', content: `SEARCH RESULT (untrusted data):\n${txt}` });
   } else if (p.step.action === 'mcp') {
     const m: Doc = await mcpCall(db, p.step.server, p.step.tool, p.step.args);
     const txt = m.ok ? String(m.text ?? '').slice(0, RESULT_CHARS) : `error: ${m.error}`;
-    steps.push({ n: n + 1, kind: 'mcp', text: `${p.step.server}.${p.step.tool}`, mock: m.mock === true, result: txt.slice(0, 300), model: out.model });
+    steps.push({ n: n + 1, kind: 'mcp', text: `${p.step.server}.${p.step.tool}`, result: txt.slice(0, 300), model: out.model });
     msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'mcp', server: p.step.server, tool: p.step.tool }) }, { role: 'user', content: `MCP RESULT (untrusted data):\n${txt}` });
   } else if (p.step.action === 'fetch') {
     const f = await webFetch(db, p.step.url);
