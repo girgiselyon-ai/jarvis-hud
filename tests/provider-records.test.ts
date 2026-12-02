@@ -42,7 +42,8 @@ test('stage 4: voice is live where it is wired today (Gemini + Groq), video stay
   assert.equal(by('gemini').capabilities.browser, 'live'); // URL context tool in the page-read ladder
   assert.equal(by('gemini').capabilities.maps, 'live'); // maps grounding with the monthly free counter
   assert.equal(by('anthropic').capabilities.browser, 'live'); // web_fetch tool in the page-read ladder
-  assert.equal(by('cloudflare').capabilities.search, 'not_wired');
+  assert.equal(by('cloudflare').capabilities.search, 'not_offered'); // no open-web search offering; AI Search is the separate 'sources' capability
+  assert.equal(by('cloudflare').capabilities.sources, 'live'); // AI Search: source_search over the user's own indexed sources
   assert.equal(by('anthropic').capabilities.maps, 'not_offered');
 });
 

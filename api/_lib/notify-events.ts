@@ -58,13 +58,13 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   // restore and artifacts
   'restore_applied', 'restore_rejected', 'artifact_saved', 'artifact_save_failed', 'artifact_deleted',
   // web policy events (success stays quiet)
-  'web_search_failed', 'web_fetch_failed', 'web_search_blocked', 'web_fetch_blocked', 'web_search_refused', 'web_fetch_refused', 'maps_search_failed', 'maps_search_blocked', 'manus_task_failed',
+  'web_search_failed', 'web_fetch_failed', 'web_search_blocked', 'web_fetch_blocked', 'web_search_refused', 'web_fetch_refused', 'maps_search_failed', 'maps_search_blocked', 'manus_task_failed', 'cf_search_failed', 'cf_search_blocked',
 ]);
 
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // routine success noise
-  'mcp_call', 'web_search', 'web_fetch', 'maps_search', 'manus_task_started', 'manus_task_done', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
+  'mcp_call', 'web_search', 'web_fetch', 'maps_search', 'cf_search', 'manus_task_started', 'manus_task_done', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
   // user-initiated confirmations (the click itself is the feedback)
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
   'learning_switch', 'drive_auto_mkdir', 'learn_project_routed', 'drive_project_folder', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',

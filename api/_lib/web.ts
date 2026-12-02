@@ -2,6 +2,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { dlp } from './gateway.js';
 import { geminiSearchModels, masterKey, openSecret, providerModels } from './brain.js';
+import { parseCloudflareSecret } from './media-providers.js';
 
 type Doc = Record<string, any>;
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -280,6 +281,81 @@ export async function mapsSearch(db: any, query: unknown, lat?: number, lng?: nu
     }
   }
   return { ok: false, error: notes.join('; ') || 'no Gemini model answered' };
+}
+
+/** Cloudflare AI Search - "search your sources" (developers.cloudflare.com/ai-search): retrieval over the
+ *  user's OWN indexed sources in an AI Search instance (uploaded files, a crawled site, R2 or D1). It is
+ *  NOT open-web search and is never labeled as such. Free allowance: 1,000 semantic + 1,000 full-text
+ *  queries/month included; JARVIS hard-stops at CF_SEARCH_MONTHLY_CAP and never goes paid silently.
+ *  The saved Cloudflare key is "ACCOUNT_ID:API_TOKEN" with AI Search:Edit and AI Search:Run permissions.
+ *  Creating an instance and indexing content is the user's step in the Cloudflare dashboard. */
+const CF_SEARCH_MONTHLY_CAP = 950;
+export async function cfSourceStatus(db: any): Promise<{ keyed: boolean; used: number; cap: number }> {
+  const sk = await userSearchKey(db, 'cloudflare');
+  const keyed = !!(sk && sk !== 'off') || !!process.env.CLOUDFLARE_API_TOKEN;
+  const month = new Date().toISOString().slice(0, 7);
+  const r: Doc | null = await db.collection('web_conf').findOne({ _id: `count-cfsearch-${month}` });
+  return { keyed, used: Number(r?.n ?? 0), cap: CF_SEARCH_MONTHLY_CAP };
+}
+
+async function cfInstance(db: any, account: string, token: string): Promise<{ id?: string; error?: string }> {
+  const saved: Doc | null = await db.collection('web_conf').findOne({ _id: 'cf-search' });
+  if (saved?.instance) return { id: String(saved.instance) };
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/ai-search/namespaces/default/instances`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15_000) });
+    if (!r.ok) return { error: `Cloudflare said ${r.status} while listing AI Search instances` };
+    const j: any = await r.json();
+    const list = Array.isArray(j?.result) ? j.result : [];
+    const first = list.map((x: any) => String(x?.id ?? '')).find(Boolean);
+    if (!first) return { error: 'no AI Search instance on this Cloudflare account yet - create one in the Cloudflare dashboard (AI Search), index your files or site there, and JARVIS finds it automatically' };
+    await db.collection('web_conf').updateOne({ _id: 'cf-search' }, { $set: { instance: first } }, { upsert: true });
+    return { id: first };
+  } catch {
+    return { error: 'Cloudflare unreachable while listing AI Search instances' };
+  }
+}
+
+export async function cfSourceSearch(db: any, query: unknown): Promise<{ ok: boolean; text?: string; sources?: Array<{ name: string; score: number | null }>; engine?: string; error?: string }> {
+  const q = typeof query === 'string' ? query.trim().slice(0, 500) : '';
+  if (!q) return { ok: false, error: 'empty query' };
+  const f = dlp(q);
+  if (!f.clean) { await audit(db, 'cf_search_blocked', 'dlp', `query withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `query blocked by DLP (${f.findings.join(', ')})` }; }
+  const saved = await userSearchKey(db, 'cloudflare');
+  if (saved === 'off') return { ok: false, error: 'Cloudflare is switched off in KEYS & LIMITS' };
+  const secret = saved ?? process.env.CLOUDFLARE_API_TOKEN ?? null;
+  if (!secret) return { ok: false, error: 'no Cloudflare key - source search needs one (KEYS & LIMITS, form ACCOUNT_ID:API_TOKEN with AI Search:Edit and AI Search:Run)' };
+  const cred = parseCloudflareSecret(secret);
+  if (!cred) return { ok: false, error: 'the saved Cloudflare key is not in the form ACCOUNT_ID:API_TOKEN (fix it in KEYS & LIMITS)' };
+  const month = new Date().toISOString().slice(0, 7);
+  const cnt = await db.collection('web_conf').findOneAndUpdate({ _id: `count-cfsearch-${month}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: 'after' });
+  const n = Number((cnt?.value ?? cnt)?.n ?? 1);
+  if (n > CF_SEARCH_MONTHLY_CAP) { await audit(db, 'cf_search_blocked', q, `monthly free source-search allowance used (${CF_SEARCH_MONTHLY_CAP}); paid queries need their own approval`); return { ok: false, error: `Monthly free source-search allowance used (${CF_SEARCH_MONTHLY_CAP} queries). More this month is paid and needs its own approval first.` }; }
+  const inst = await cfInstance(db, cred.account, cred.token);
+  if (!inst.id) { await audit(db, 'cf_search_failed', q, inst.error ?? 'no instance'); return { ok: false, error: inst.error ?? 'no AI Search instance' }; }
+  try {
+    const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cred.account}/ai-search/namespaces/default/instances/${encodeURIComponent(inst.id)}/search`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', Authorization: `Bearer ${cred.token}` },
+      body: JSON.stringify({ messages: [{ role: 'user', content: q }] }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) { await audit(db, 'cf_search_failed', q, `instance ${inst.id} search said ${r.status}`); return { ok: false, error: `Cloudflare AI Search said ${r.status}` }; }
+    const j: any = await r.json();
+    const data = Array.isArray(j?.result?.data) ? j.result.data : (Array.isArray(j?.result?.chunks) ? j.result.chunks : []);
+    const chunks = data.map((c: any) => {
+      const name = String(c?.filename ?? c?.attributes?.filename ?? c?.file_id ?? 'source').slice(0, 120);
+      const text = (Array.isArray(c?.content) ? c.content.map((p: any) => p?.text).filter(Boolean).join('\n') : String(c?.text ?? '')).trim();
+      return { name, text, score: typeof c?.score === 'number' ? c.score : null };
+    }).filter((c: { text: string }) => c.text).slice(0, 8);
+    if (!chunks.length) { await audit(db, 'cf_search_failed', q, `instance ${inst.id} returned no matching content`); return { ok: false, error: 'your AI Search instance has no matching content for that (it may still be indexing, or nothing indexed matches)' }; }
+    const sources = chunks.map((c: { name: string; score: number | null }) => ({ name: c.name, score: c.score }));
+    const text = chunks.map((c: { name: string; text: string }, i: number) => `[${i + 1}] ${c.name}:\n${c.text}`).join('\n\n').slice(0, OUT_CHARS);
+    await audit(db, 'cf_search', q, `instance ${inst.id}, ${chunks.length} chunk(s), request ${n}/${CF_SEARCH_MONTHLY_CAP} this month`);
+    return { ok: true, text, sources, engine: `Cloudflare AI Search over YOUR indexed sources (instance ${inst.id}) - not open-web search` };
+  } catch {
+    await audit(db, 'cf_search_failed', q, 'search request unreachable');
+    return { ok: false, error: 'Cloudflare AI Search unreachable' };
+  }
 }
 
 export async function webFetch(db: any, url: unknown): Promise<{ ok: boolean; url?: string; title?: string; text?: string; truncated?: boolean; engine?: string; error?: string }> {

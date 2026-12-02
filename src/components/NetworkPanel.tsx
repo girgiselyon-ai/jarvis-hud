@@ -44,7 +44,7 @@ interface Overview {
 }
 
 /** Stage 4: the declared capability matrix, shown per provider. Only live / planned / not-wired are listed; not_offered is omitted. */
-const CAP_LABELS: Array<[string, string]> = [['brain', 'BRAIN'], ['images', 'IMAGES'], ['search', 'SEARCH'], ['video', 'VIDEO'], ['voice', 'VOICE'], ['browser', 'BROWSER'], ['maps', 'MAPS']];
+const CAP_LABELS: Array<[string, string]> = [['brain', 'BRAIN'], ['images', 'IMAGES'], ['search', 'SEARCH'], ['video', 'VIDEO'], ['voice', 'VOICE'], ['browser', 'BROWSER'], ['maps', 'MAPS'], ['sources', 'SEARCH YOUR SOURCES']];
 function CapabilityLines({ caps }: { caps: Record<string, string> }) {
   const pick = (st: string) => CAP_LABELS.filter(([k]) => caps[k] === st).map(([, l]) => l);
   const live = pick('live'); const planned = pick('planned'); const notWired = pick('not_wired');
