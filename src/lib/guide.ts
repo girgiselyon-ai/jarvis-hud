@@ -25,6 +25,7 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'ALLOWED MODELS in each provider is a picker, not a text box: opening a provider loads the models its API says your key can use (RELOAD LIST refreshes it), you tick the ones to allow, and the first one ticked is the main model. If the provider cannot be asked (no key yet, or it is down) the list shows the built-in defaults and says why. Loading the list is free and sends no prompt.',
       'USAGE shows what the providers report per account: requests, tokens and spend. Numbers come from the provider only; JARVIS never estimates a cost and shows it as fact.',
+      'Every real chat reply now meters itself: the token counts the provider returned (and its cost, only when the provider reports one) land in USAGE per provider, account, feature and period. A provider that reports nothing leaves no row, and the screen says so instead of showing a zero.',
       'A provider that has not reported shows UNKNOWN, not zero. An empty screen means nothing has been metered yet, not that usage is free.',
     ],
   },

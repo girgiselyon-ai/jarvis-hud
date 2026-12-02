@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
+import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
 
 type Doc = Record<string, any>;
 
@@ -137,6 +138,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   await db.collection('net_budget').insertOne({ _id: resId, provider: r.provider, day: dayKey(), month: monthKey(), usd: est, status: 'reserved', at: new Date().toISOString() });
 
   let text = '';
+  let reported: ReportedUsage | null = null;
   try {
     if (mock) {
       text = `[MOCK ${ad.label}] Simulated reply, no real model was called. Prompt received (${r.prompt.length} chars).`;
@@ -161,6 +163,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
             : await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ model, max_tokens: 800, messages: [{ role: 'user', content: r.prompt }] }) });
         if (!resp.ok) throw new Error(`provider returned ${resp.status}`);
         const j: any = await resp.json();
+        reported = parseReportedUsage(ad.kind, j);
         text = String(ad.kind === 'anthropic' ? j?.content?.[0]?.text ?? '' : j?.choices?.[0]?.message?.content ?? '').trim();
       } finally {
         clearInterval(watch);
@@ -174,6 +177,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     return { status: aborted ? 'aborted' : 'failed', reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
   await db.collection('net_budget').updateOne({ _id: resId }, { $set: { status: 'settled', settledAt: new Date().toISOString() } });
+  if (!mock && reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
   await brainAudit(db, mock ? 'dispatch_mock' : 'dispatch_ok', r.provider, `${model} est $${mock ? 0 : est}`);
   return { status: 'ok', mock, provider: r.provider, model: mock ? `MOCK/${r.provider}` : model, text, costUsd: mock ? 0 : est, fingerprint: fp };
 }

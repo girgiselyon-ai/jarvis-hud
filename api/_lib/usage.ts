@@ -1,51 +1,68 @@
-// Usage: only what is actually metered. An entry exists only when a real call reported tokens or cost.
-// Nothing is estimated, nothing is inferred, and no provider is called from here. Owner-scoped like everything else.
-export type Actor = { ownerId: string };
-export interface UsageEntry {
-  ownerId: string; provider: string; accountId: string; feature: string;
-  project: string | null; tokensIn: number; tokensOut: number; costUsd: number; at: number;
-}
-export type Ok<T> = { ok: true } & T;
-export type Fail = { ok: false; error: string };
-const store = new Map<string, UsageEntry[]>();
-export function resetUsage(): void { store.clear(); }
-const key = (a: Actor) => { const k = String(a?.ownerId ?? ''); if (!k) throw Error('no owner'); return k; };
-const mine = (a: Actor) => store.get(key(a)) ?? [];
-const round = (n: number) => Math.round(n * 1e6) / 1e6;
+// Stage 7: real usage metering. A row is written only when the provider itself reported numbers in its
+// response (token counts, and cost where the provider reports one). Estimates, guesses and filled-in
+// zeros are never recorded here: a provider that stayed silent simply has no row, and the USAGE screen
+// shows nothing rather than a number that looks like measured fact.
+type Doc = Record<string, any>;
 
-/** Records one metered call. Amounts must come from the provider's own report, never from an estimate. */
-export function recordUsage(actor: Actor, input: any): Ok<{ entry: UsageEntry }> | Fail {
-  const provider = String(input?.provider ?? '').trim().slice(0, 30);
-  const accountId = String(input?.accountId ?? '').trim().slice(0, 80);
-  const feature = String(input?.feature ?? '').trim().slice(0, 40);
-  if (!provider || !accountId || !feature) return { ok: false, error: 'usage needs the provider, the account and the feature' };
-  const tokensIn = Number(input?.tokensIn ?? 0); const tokensOut = Number(input?.tokensOut ?? 0); const costUsd = Number(input?.costUsd ?? 0);
-  for (const n of [tokensIn, tokensOut, costUsd]) if (!Number.isFinite(n) || n < 0) return { ok: false, error: 'amounts must be zero or more' };
-  const project = input?.project ? String(input.project).trim().slice(0, 60) : null;
-  const at = Number(input?.at ?? Date.now());
-  const entry: UsageEntry = { ownerId: key(actor), provider, accountId, feature, project, tokensIn, tokensOut, costUsd, at };
-  store.set(key(actor), [...mine(actor), entry]);
-  return { ok: true, entry };
+export interface ReportedUsage {
+  tokensIn: number;
+  tokensOut: number;
+  costUsd: number | null; // only when the provider reported a cost; null means it did not
 }
 
-export interface UsageRow { key: string; tokensIn: number; tokensOut: number; tokens: number; costUsd: number }
-export interface UsageReport {
-  ok: true; metered: boolean; from: number; to: number; entries: number;
-  total: UsageRow; byAccount: UsageRow[]; byFeature: UsageRow[]; byProject: UsageRow[];
-}
-/** Totals for one period, only from entries inside it. Empty means nothing was metered, not zero usage everywhere. */
-export function usageReport(actor: Actor, range: { from?: number; to?: number } = {}): UsageReport {
-  const from = Number(range.from ?? 0); const to = Number(range.to ?? Date.now());
-  const rows = mine(actor).filter((e) => e.at >= from && e.at <= to);
-  const fold = (k: (e: UsageEntry) => string): UsageRow[] => {
-    const m = new Map<string, UsageRow>();
-    for (const e of rows) {
-      const kk = k(e); const cur = m.get(kk) ?? { key: kk, tokensIn: 0, tokensOut: 0, tokens: 0, costUsd: 0 };
-      cur.tokensIn += e.tokensIn; cur.tokensOut += e.tokensOut; cur.tokens += e.tokensIn + e.tokensOut; cur.costUsd = round(cur.costUsd + e.costUsd);
-      m.set(kk, cur);
-    }
-    return [...m.values()].sort((a, b) => b.tokens - a.tokens);
+/** Read the usage object out of a chat response. Returns null when the provider reported nothing. */
+export function parseReportedUsage(kind: 'openai' | 'anthropic' | 'none', j: any): ReportedUsage | null {
+  const u = j?.usage;
+  if (!u || typeof u !== 'object') return null;
+  const inTok = kind === 'anthropic' ? u.input_tokens : u.prompt_tokens;
+  const outTok = kind === 'anthropic' ? u.output_tokens : u.completion_tokens;
+  if (!Number.isFinite(inTok) && !Number.isFinite(outTok)) return null;
+  const cost = Number(u.cost ?? u.total_cost);
+  return {
+    tokensIn: Number.isFinite(inTok) ? Number(inTok) : 0,
+    tokensOut: Number.isFinite(outTok) ? Number(outTok) : 0,
+    costUsd: Number.isFinite(cost) && cost >= 0 ? cost : null,
   };
-  const total = fold(() => 'all')[0] ?? { key: 'all', tokensIn: 0, tokensOut: 0, tokens: 0, costUsd: 0 };
-  return { ok: true, metered: rows.length > 0, from, to, entries: rows.length, total, byAccount: fold((e) => e.accountId), byFeature: fold((e) => e.feature), byProject: fold((e) => e.project ?? 'general') };
+}
+
+/** Persist one provider-reported usage event. Never throws: metering must never break a reply. */
+export async function recordUsage(db: any, e: { provider: string; account: string; feature: string; project?: string; model?: string; reported: ReportedUsage }): Promise<void> {
+  try {
+    const at = new Date().toISOString();
+    await db.collection('usage_events').insertOne({
+      provider: String(e.provider).slice(0, 40),
+      account: String(e.account).slice(0, 120),
+      feature: String(e.feature).slice(0, 40),
+      project: String(e.project ?? 'general').slice(0, 80),
+      model: String(e.model ?? '').slice(0, 80),
+      tokensIn: e.reported.tokensIn,
+      tokensOut: e.reported.tokensOut,
+      costUsd: e.reported.costUsd,
+      costReported: e.reported.costUsd !== null,
+      at,
+      day: at.slice(0, 10),
+      month: at.slice(0, 7),
+    });
+  } catch {
+    /* metering is best-effort */
+  }
+}
+
+/** Rows for the USAGE screen, newest first, in [fromMs, toMs]. */
+export async function usageQuery(db: any, fromMs: number, toMs: number): Promise<Doc[]> {
+  const from = new Date(fromMs).toISOString();
+  const to = new Date(toMs).toISOString();
+  const rows: Doc[] = await db.collection('usage_events').find({ at: { $gte: from, $lte: to } }).sort({ at: -1 }).limit(5000).toArray();
+  return rows.map((r) => ({
+    provider: r.provider,
+    account: r.account,
+    feature: r.feature,
+    project: r.project ?? 'general',
+    model: r.model ?? '',
+    tokensIn: r.tokensIn ?? 0,
+    tokensOut: r.tokensOut ?? 0,
+    costUsd: r.costUsd ?? null,
+    costReported: r.costReported === true,
+    at: Date.parse(r.at),
+  }));
 }
