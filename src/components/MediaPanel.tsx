@@ -67,12 +67,13 @@ export function MediaPanel() {
   };
   const waiting = jobs.filter((j) => j.state === 'WAITING_APPROVAL');
   const done = jobs.filter((j) => j.state !== 'WAITING_APPROVAL');
-  const freeToday = ['cloudflare', 'huggingface'].map((k) => `${k} ${today[k] ?? 0}`).join(' . ');
+  // Every provider that made something today, by its real id; no hardcoded free list.
+  const madeToday = Object.entries(today).map(([k, v]) => `${k} ${v}`).join(' . ') || 'nothing yet';
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
       <div className="panel-header pb-2 flex flex-wrap justify-between gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">MEDIA . IMAGES</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">made today: {freeToday} . pollinations {today.pollinations ?? 0}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">made today: {madeToday}</span>
       </div>
 
       <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Provider keys, limits and the fallback chain moved to SETTINGS &gt; PROVIDERS &gt; ORDER, in the IMAGES section.</div>

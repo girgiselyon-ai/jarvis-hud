@@ -262,7 +262,7 @@ test('image chain: the user arranges the order, free and paid mix, and the appro
   assert.match(p.job.chainSnapshot[0].price, /\$0\.0336/); assert.equal(p.job.chainSnapshot[1].price, '$0');
   const ib = await inbox(db);
   const card = ib.items.find((i: any) => i.id === p.job.id);
-  assert.match(card.detail, /Chain: Google Gemini \(paid images\) \(\$0\.0336 per 1K image\) > Cloudflare Workers AI \(\$0\)/);
+  assert.match(card.detail, /Chain: Google Gemini \(\$0\.0336 per 1K image\) > Cloudflare Workers AI \(\$0\)/);
   const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
   assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.provider, 'gemini'); assert.equal(d.job.spentUsd, 0.0336);
   assert.equal(calls.filter((u) => u.includes('cloudflare')).length, 0); // the first chain provider answered, nothing else ran

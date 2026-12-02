@@ -66,6 +66,16 @@ export function providersWith(cap: CapabilityId): string[] {
   return PROVIDERS_META.filter((p) => (CAPS[p.id] ?? NO_CAPS)[cap] === 'live').map((p) => p.id);
 }
 
+/** Declared default order of the image fallback chain, free first then paid: product data, like TASK_STRENGTHS.
+ *  The user's saved order always overrides it; this is only the fresh-install default and the fallback when a saved chain is invalid. */
+const IMAGE_CHAIN_RANK: Record<string, number> = { cloudflare: 1, pollinations: 2, huggingface: 3, gemini: 4, openai: 5 };
+/** The default chain for a capability: every company whose matrix cell is live for it, in its declared rank. */
+export function defaultChain(cap: CapabilityId): string[] {
+  return PROVIDERS_META.filter((p) => (CAPS[p.id] ?? NO_CAPS)[cap] === 'live' && IMAGE_CHAIN_RANK[p.id] !== undefined)
+    .sort((a, b) => IMAGE_CHAIN_RANK[a.id] - IMAGE_CHAIN_RANK[b.id])
+    .map((p) => p.id);
+}
+
 const NO_CAPS: Record<CapabilityId, CapabilityStatus> = { brain: 'not_offered', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' };
 /** Custom (OpenAI-compatible) providers are chat brains only. */
 const REGISTRY_CAPS: Record<CapabilityId, CapabilityStatus> = { ...NO_CAPS, brain: 'live' };

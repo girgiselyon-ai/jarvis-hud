@@ -6,12 +6,11 @@ const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disa
 const call = async (url: string, body: Record<string, unknown>) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }); return { ok: r.ok, j: (await r.json().catch(() => ({}))) as any }; };
 const STATE_TONE: Record<string, string> = { ready: 'var(--ok)', needs_connection: 'var(--warn)', disabled: 'var(--warn)', kill_switch: 'var(--danger)' };
 const STATE_TEXT: Record<string, string> = { ready: 'READY', needs_connection: 'NEEDS CONNECTION', disabled: 'OFF OR KEY REFUSED', kill_switch: 'KILL SWITCH ON', opt_in_off: 'OPTION IS OFF' };
-const DEFAULT_ORDER = ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai'];
-
 /** IMAGES: one ordered chain for image providers. Any provider can be a fallback; the user arranges the order and switches providers in or out. */
 export function ImageChainPanel() {
   const [provs, setProvs] = useState<Prov[]>([]);
-  const [savedChain, setSavedChain] = useState<string[]>(DEFAULT_ORDER);
+  // No client-side default order: the server always sends the chain (its own default comes from the capability records).
+  const [savedChain, setSavedChain] = useState<string[]>([]);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [busy, setBusy] = useState('');
   const [err, setErr] = useState('');
