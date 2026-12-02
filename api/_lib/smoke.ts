@@ -1,4 +1,6 @@
-import { brainAudit } from './brain.js';
+import { brainAudit, masterKey, openSecret } from './brain.js';
+import { verifyKey } from '../network.js';
+import { PROVIDERS_META } from './providers-meta.js';
 import { mcpList, mcpTools } from './mcp.js';
 import { driveStatus } from './drive.js';
 
@@ -103,6 +105,33 @@ export async function smokeRun(db: any): Promise<Doc> {
       return r.ok ? { ok: true, detail: 'token accepted' } : { ok: false, detail: `GitHub said ${r.status}` };
     })),
   ]);
+  // Stage 6: one free auth probe per saved key, for every provider the user connected - brains, image and
+  // search providers, and custom OpenAI-compatible services. Paid providers are probed with their free
+  // account endpoints (never a paid generation). Mock-mode rows are reported as mock, local customs as browser-only.
+  const keyChecks: Array<Promise<Check>> = [];
+  const mk = masterKey();
+  const savedCreds: Doc[] = await db.collection('net_credentials').find({}).toArray();
+  const savedRegs: Doc[] = await db.collection('net_registry').find({}).toArray();
+  const savedPols: Doc[] = await db.collection('net_policy').find({}).toArray();
+  for (const c of savedCreds) {
+    const id = String(c._id);
+    const reg = savedRegs.find((r) => String(r._id) === id) ?? null;
+    const name = reg ? String(reg.name) : PROVIDERS_META.find((p) => p.id === id)?.name ?? id;
+    const pol = savedPols.find((p) => String(p._id) === id);
+    const tag = pol?.mode === 'mock' ? ' (MOCK mode)' : pol?.enabled ? '' : ' (off)';
+    if (reg?.local === true) { keyChecks.push(Promise.resolve({ id: `key-${id}`, label: `Key: ${name}${tag}`, status: 'skipped' as const, ms: 0, detail: 'local provider: reachable from your browser only, the cloud cannot probe it' })); continue; }
+    if (!mk) { keyChecks.push(Promise.resolve({ id: `key-${id}`, label: `Key: ${name}${tag}`, status: 'red' as const, ms: 0, detail: 'master key missing on the server: the saved key cannot be opened' })); continue; }
+    let secret = '';
+    try { secret = openSecret(id, c, mk); } catch { /* below */ }
+    if (!secret) { keyChecks.push(Promise.resolve({ id: `key-${id}`, label: `Key: ${name}${tag}`, status: 'red' as const, ms: 0, detail: 'saved key could not be opened' })); continue; }
+    keyChecks.push(timed(`key-${id}`, `Key: ${name}${tag}`, async () => {
+      const v = await verifyKey(id, secret, reg);
+      if (v.status === 'verified') return { ok: true, detail: `saved key verified${v.note ? ` (${v.note})` : ''}` };
+      if (v.status === 'unverified') return { ok: false, skip: true, detail: 'no free probe exists for this provider' };
+      return { ok: false, detail: `saved key rejected${v.note ? `: ${v.note}` : ''}` };
+    }));
+  }
+  checks.push(...await Promise.all(keyChecks));
   const red = checks.filter((c) => c.status === 'red').length;
   const green = checks.filter((c) => c.status === 'green').length;
   const result = { ok: true as const, at: new Date().toISOString(), overall: red ? 'red' : 'green', green, red, skipped: checks.length - green - red, checks };

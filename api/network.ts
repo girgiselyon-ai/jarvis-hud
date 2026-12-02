@@ -98,7 +98,7 @@ async function audit(db: any, type: string, target: string, detail = ''): Promis
   if (old.length) await col.deleteMany({ _id: { $in: old.map((d: any) => d._id) } });
 }
 
-async function verifyKey(provider: string, secret: string, reg?: Doc | null): Promise<{ status: 'verified' | 'failed' | 'unverified'; note?: string }> {
+export async function verifyKey(provider: string, secret: string, reg?: Doc | null): Promise<{ status: 'verified' | 'failed' | 'unverified'; note?: string }> {
   const get = async (url: string, headers: Record<string, string>): Promise<'verified' | 'failed'> => {
     try {
       const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });

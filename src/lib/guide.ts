@@ -68,6 +68,7 @@ export const SECTIONS: GuideSection[] = [
       'The order is edited in PROVIDERS or SETTINGS: move providers up and down, save, and the next request follows it.',
       'Each provider card lists what the company can do inside JARVIS today (CAN DO), what is committed in the plan (PLANNED), and what the company offers that is not wired here yet. The list is declared product data, never a guess.',
       'When a provider crosses 25, 50, 75, 90 or 99% of its monthly limit, the HUD flashes red for 6 seconds and the alert waits in WAITING FOR YOU and the bell until you acknowledge it. Alerts never block; the monthly limit itself is the hard stop.',
+      'HEALTH lists every provider with its state and 24-hour successes and failures. The smoke test probes every saved key with the provider\'s free account endpoint - never a paid generation - plus the live free-tier calls for Groq and Gemini.',
     ],
   },
   {

@@ -14,9 +14,14 @@ export function HealthPanel() {
   const [lim, setLim] = useState<any>(null);
   const [risk, setRisk] = useState<any[]>([]);
   const [smoke, setSmoke] = useState<any>(null);
+  const [net, setNet] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const load = async () => { const a = await post({ action: 'limits_get' }); if (a.ok) { setLim(a.j); if (a.j.smoke) setSmoke((s: any) => s ?? a.j.smoke); } const b = await post({ action: 'risk_get' }); if (b.ok) setRisk(b.j.table ?? []); };
+  const load = async () => {
+    const a = await post({ action: 'limits_get' }); if (a.ok) { setLim(a.j); if (a.j.smoke) setSmoke((s: any) => s ?? a.j.smoke); }
+    const b = await post({ action: 'risk_get' }); if (b.ok) setRisk(b.j.table ?? []);
+    try { const r = await fetch('/api/network', { headers: authHeaders() }); if (r.ok) setNet(await r.json()); } catch { /* keep last */ }
+  };
   useEffect(() => { void load(); }, []);
   const run = async () => { setBusy(true); setMsg(''); const { ok, j } = await post({ action: 'smoke_run' }); setBusy(false); if (ok) { setSmoke(j); void load(); } else setMsg(String(j.error ?? 'smoke test failed')); };
   return (
@@ -40,6 +45,18 @@ export function HealthPanel() {
           </div>
         ))}
       </div>
+      <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">PROVIDERS (24H)</div>
+      <div className="font-mono-tech text-[11px] flex flex-col gap-0.5">
+        {(net?.providers ?? []).map((p: any) => (
+          <div key={p.id} className="flex gap-2 flex-wrap">
+            <span className="w-52 shrink-0">{p.name}{p.local ? ' (local)' : ''}</span>
+            <span style={{ color: p.state === 'ready' ? 'var(--ok)' : p.state === 'credential_failed' ? 'var(--danger)' : '#8aa' }}>{String(p.state).toUpperCase().replace(/_/g, ' ')}</span>
+            <span className="text-[var(--text-dim)]">ok {p.health?.ok24h ?? 0} . failed {p.health?.fail24h ?? 0}{p.health?.lastError ? ` . last error: ${String(p.health.lastError.detail).slice(0, 60)}` : ''}</span>
+          </div>
+        ))}
+        {!net && <div className="text-[var(--text-dim)]">loading providers...</div>}
+      </div>
+
       <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">AUTOMATIC SWITCHES (latest)</div>
       <div className="font-mono-tech text-[11px] max-h-28 overflow-auto">
         {(lim?.switches ?? []).length === 0 && <div className="text-[var(--text-dim)]">No switch recorded yet. When a brain is out or limited, JARVIS moves to the next one and it appears here.</div>}
