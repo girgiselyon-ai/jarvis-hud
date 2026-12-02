@@ -83,7 +83,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
 
   files: {
     title: 'FILES',
-    what: 'Your Drive (limited to the JARVIS folder) and a small vault for small files.',
+    what: 'Your Google Drive (the JARVIS folder by default, the whole Drive once you grant full access in Settings) and a small vault for small files.',
     steps: ['GOOGLE DRIVE: browse folders, the path is on top. Overwrite, move and delete are proposals; deleted files stay in the trash 30 days.', 'Without Drive connected the first section shows MOCK placeholders only.', 'VAULT: small files (up to about 500 KB): + ADD FILE, VIEW, DELETE.'],
   },
 

@@ -332,7 +332,7 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'propose_drive_action',
     description:
-      'PROPOSE a change on your Drive disk (mkdir, write_text, overwrite_text, move, trash). Nothing happens until the user presses APPROVE on the exact payload in the FILES tab. Give the full exact content. Never claim it ran. parentId/fileId/toFolderId come from drive_list.',
+      'CHANGE your Drive disk (mkdir, write_text, overwrite_text, move, trash). The tool result tells you the real outcome. Creating a NEW file or folder INSIDE the JARVIS folder runs immediately (result status executed = it is DONE, say it was created, never say it is waiting). Everything else (overwrite, move, trash, anything outside JARVIS) only waits for the user APPROVE (result status awaiting_confirmation). Say exactly what the result says, never the other one. Give the full exact content. parentId/fileId/toFolderId come from drive_list.',
     parameters: {
       type: 'OBJECT' as const,
       properties: {

@@ -7,7 +7,6 @@ interface Item { id: string; name: string; mime: string; folder: boolean; size: 
 interface Listing { folder: { id: string; name: string }; path: Array<{ id: string; name: string }>; items: Item[] }
 interface Action { id: string; type: string; args: Record<string, unknown>; labels: Record<string, string>; hash: string; status: string; source: string; createdAt: string; result: string | null; desc: string; risk: string }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
-const DRIVE_TYPES = 'image/*,application/pdf,video/mp4,video/webm,video/quicktime,audio/mpeg,audio/wav,audio/ogg,audio/mp4,.txt,.md,.json,.csv';
 const TEXT_EXT: Record<string, string> = { txt: 'text/plain', md: 'text/markdown', json: 'application/json', csv: 'text/csv' };
 const fmt = (n: number): string => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1000))} KB`);
 
@@ -25,6 +24,8 @@ export function DriveBrowser({ email }: { email: string | null }) {
   const [prog, setProg] = useState('');
   const [sure, setSure] = useState('');
   const [nf, setNf] = useState<string | null>(null);
+  const [full, setFull] = useState(false);
+  useEffect(() => { void fetch('/api/companion?drivestatus=1', { headers: authHeaders() }).then((r) => r.json()).then((j) => setFull(!!j.full)).catch(() => undefined); }, []);
 
   const loadLs = useCallback(async (id?: string) => {
     const r = await fetch(`/api/companion?drivels=${encodeURIComponent(id ?? '1')}`, { headers: authHeaders() });
@@ -100,11 +101,11 @@ export function DriveBrowser({ email }: { email: string | null }) {
           <button className={btn} onClick={() => setNf(nf === null ? '' : null)}>NEW FOLDER</button>
           <label className={btn + ' cursor-pointer'}>
             UPLOAD HERE (any size)
-            <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
+            <input type="file" className="hidden" onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
         </span>
       </div>
-      <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">JARVIS sees only the "JARVIS" folder and what it created itself in it. Files you drop in by hand in Drive will not show here. It lists and reads text on its own. Every write, move or delete waits for your APPROVE.</div>
+      <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">{full ? 'FULL Drive access: JARVIS can browse your whole Drive and lists and reads text on its own. New files and folders inside JARVIS are created at once; every overwrite, move, delete (Trash only) and anything outside JARVIS waits for your APPROVE.' : 'JARVIS sees only the "JARVIS" folder and what it created itself in it. Files you drop in by hand in Drive will not show here. It lists and reads text on its own. Every write, move or delete waits for your APPROVE.'}</div>
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
       {prog && <div className="font-mono-tech text-[11px] text-[var(--primary)]">{prog}</div>}
 
