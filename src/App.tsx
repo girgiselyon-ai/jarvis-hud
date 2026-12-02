@@ -24,6 +24,7 @@ import { WikiPanel } from './components/WikiPanel';
 import { useView } from './lib/view';
 import { HealthPanel } from './components/HealthPanel';
 import { LadderPanel } from './components/LadderPanel';
+import { CustomProvidersPanel } from './components/CustomProvidersPanel';
 import { GuidePanel } from './components/GuidePanel';
 import { NetworkPanel } from './components/NetworkPanel';
 import { ProjectsPanel } from './components/ProjectsPanel';
@@ -209,6 +210,7 @@ function Shell() {
             <SubTabs name="providers" items={[
               { id: 'health', label: 'HEALTH', hint: 'Which provider answered last and which are failing.', node: <HealthPanel /> },
               { id: 'keys', label: 'KEYS & LIMITS', hint: 'Keys stay on the server and are never shown. Set limits and test.', node: <NetworkPanel /> },
+              { id: 'custom', label: 'CUSTOM PROVIDERS', hint: 'Add your own OpenAI-compatible services, then enable, test or remove them.', node: <CustomProvidersPanel /> },
               { id: 'order', label: 'ORDER', hint: 'Move up or down, then SAVE. The next request follows it.', node: <LadderPanel /> },
             ]} />
           </TabFrame>

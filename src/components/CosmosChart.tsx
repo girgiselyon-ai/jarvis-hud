@@ -51,7 +51,7 @@ function buildTraceNodes(traces: any[], selId?: string | null): Node[] {
 }
 
 // Which cosmos node(s) a notice/audit entry concerns.
-function noticeTargets(e: { type?: string; target?: string }): string[] {
+function noticeTargets(e: { type?: string; target?: string; detail?: string }): string[] {
   const t = String(e.type ?? ''), tgt = String(e.target ?? '');
   if (t.startsWith('drive_')) return ['sys:drive'];
   if (t.startsWith('device_') || t.startsWith('command_')) return ['sys:device'];
@@ -59,6 +59,8 @@ function noticeTargets(e: { type?: string; target?: string }): string[] {
   if (t.startsWith('core_')) return ['sys:core'];
   if (t.startsWith('wiki_')) return ['sys:wiki'];
   if (t.startsWith('brain_') || t.startsWith('mock_') || t.startsWith('ladder_') || t.startsWith('vision_')) return ['sys:brain', ...(tgt ? [tgt] : [])];
+  if (t.startsWith('media_')) return tgt ? [tgt] : []; // provider-level media events carry the provider id as target
+  if (t.startsWith('web_search')) { const d = String(e.detail ?? ''); const out = ['sys:web']; if (/tavily/i.test(d)) out.push('tavily'); if (/gemini/i.test(d)) out.push('gemini'); return out; }
   if (t.startsWith('run_')) return ['sys:runner', ...(tgt ? [`run:${tgt}`] : [])];
   return [];
 }
@@ -262,7 +264,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           const [ws, ds, da, dv, rn, mc, gh, cm, kn, wk, lm, tr, au] = await Promise.all([
             J('/api/companion?webstatus=1'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'), J('/api/companion'),
             J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_list' }) }), post('mcp_list'), post('gh_list'), post('core_list'), post('know_list'), post('wiki_list'), post('limits_get'),
-            post('trace_list'), J('/api/network?audit=1&types=brain_,mock_,ladder_,vision_,run_&limit=12'),
+            post('trace_list'), J('/api/network?audit=1&types=brain_,mock_,ladder_,vision_,run_,media_,web_search&limit=12'),
           ]);
           healthRef.current = lm?.smoke ? { overall: String(lm.smoke.overall), at: lm.smoke.at } : null;
           tracesRef.current = tr?.traces ?? []; auditsRef.current = au?.entries ?? [];
