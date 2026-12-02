@@ -31,6 +31,21 @@ test('capability matrix: honest live/planned/not_offered states', async () => {
   assert.equal(by('pollinations').capabilities.images, 'live');
 });
 
+test('stage 4: voice is live where it is wired today (Gemini + Groq), video stays planned, browser/maps declared honestly', async () => {
+  const db = fakeDb();
+  const recs = await providerRecords(db);
+  const by = (id: string) => recs.find((r) => r.id === id)!;
+  assert.equal(by('gemini').capabilities.voice, 'live'); // tts.ts + stt.ts
+  assert.equal(by('groq').capabilities.voice, 'live'); // Orpheus TTS + Whisper STT
+  assert.equal(by('openai').capabilities.voice, 'not_wired');
+  assert.equal(by('openai').capabilities.video, 'planned');
+  assert.equal(by('gemini').capabilities.browser, 'not_wired');
+  assert.equal(by('gemini').capabilities.maps, 'not_wired');
+  assert.equal(by('anthropic').capabilities.browser, 'not_wired');
+  assert.equal(by('cloudflare').capabilities.search, 'not_wired');
+  assert.equal(by('anthropic').capabilities.maps, 'not_offered');
+});
+
 test('keyless pollinations is enabled with no key row; keyed builtins start keyless and disabled', async () => {
   const db = fakeDb();
   const recs = await providerRecords(db);

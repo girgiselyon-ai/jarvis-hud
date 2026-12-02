@@ -66,6 +66,7 @@ export const SECTIONS: GuideSection[] = [
       'Every switch is written to the audit log and shown on the ROUTE line in the chat, with the provider, the model and the reason (a quota answer, a bad key, a timeout). Nothing switches silently.',
       'In AUTO mode JARVIS also routes by task type: a quick message prefers Groq, while analysis, code and writing prefer an enabled provider declared strong at that type, in your ORDER. The picked provider and the reason appear on the ROUTE line. Choosing a brain yourself, or STANDARD/DEEP, keeps your choice exactly.',
       'The order is edited in PROVIDERS or SETTINGS: move providers up and down, save, and the next request follows it.',
+      'Each provider card lists what the company can do inside JARVIS today (CAN DO), what is committed in the plan (PLANNED), and what the company offers that is not wired here yet. The list is declared product data, never a guess.',
     ],
   },
   {

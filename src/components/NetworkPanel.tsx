@@ -39,7 +39,22 @@ interface Overview {
     paidExecutionRequiresApproval: boolean;
   };
   providers: Provider[];
+  records?: Array<{ id: string; capabilities: Record<string, string> }>;
   audit: Array<{ at: string; type: string; target: string; detail: string }>;
+}
+
+/** Stage 4: the declared capability matrix, shown per provider. Only live / planned / not-wired are listed; not_offered is omitted. */
+const CAP_LABELS: Array<[string, string]> = [['brain', 'BRAIN'], ['images', 'IMAGES'], ['search', 'SEARCH'], ['video', 'VIDEO'], ['voice', 'VOICE'], ['browser', 'BROWSER'], ['maps', 'MAPS']];
+function CapabilityLines({ caps }: { caps: Record<string, string> }) {
+  const pick = (st: string) => CAP_LABELS.filter(([k]) => caps[k] === st).map(([, l]) => l);
+  const live = pick('live'); const planned = pick('planned'); const notWired = pick('not_wired');
+  return (
+    <div className="text-[10px] tracking-widest flex flex-col gap-0.5">
+      {live.length > 0 && <span className="text-[var(--primary)]">CAN DO: {live.join(' . ')}</span>}
+      {planned.length > 0 && <span className="text-[var(--accent)]">PLANNED: {planned.join(' . ')}</span>}
+      {notWired.length > 0 && <span className="text-[var(--text-dim)]">AT THE COMPANY, NOT WIRED HERE YET: {notWired.join(' . ')}</span>}
+    </div>
+  );
 }
 
 const SENS = ['public', 'internal', 'confidential', 'highly_sensitive'];
@@ -215,6 +230,7 @@ export function NetworkPanel() {
             </button>
             {open === p.id && (
               <div className="px-2.5 pb-2.5 flex flex-col gap-2 border-t border-[rgba(var(--primary-rgb),0.15)] pt-2">
+                {(() => { const rec = ov.records?.find((r) => r.id === p.id); return rec ? <CapabilityLines caps={rec.capabilities} /> : null; })()}
                 {p.local && (
                   <div className="flex flex-col gap-1 text-[10px] tracking-widest">
                     <div className="flex items-center gap-3">
