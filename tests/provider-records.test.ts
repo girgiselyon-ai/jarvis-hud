@@ -39,9 +39,9 @@ test('stage 4: voice is live where it is wired today (Gemini + Groq), video stay
   assert.equal(by('groq').capabilities.voice, 'live'); // Orpheus TTS + Whisper STT
   assert.equal(by('openai').capabilities.voice, 'not_wired');
   assert.equal(by('openai').capabilities.video, 'planned');
-  assert.equal(by('gemini').capabilities.browser, 'not_wired');
+  assert.equal(by('gemini').capabilities.browser, 'live'); // URL context tool in the page-read ladder
   assert.equal(by('gemini').capabilities.maps, 'not_wired');
-  assert.equal(by('anthropic').capabilities.browser, 'not_wired');
+  assert.equal(by('anthropic').capabilities.browser, 'live'); // web_fetch tool in the page-read ladder
   assert.equal(by('cloudflare').capabilities.search, 'not_wired');
   assert.equal(by('anthropic').capabilities.maps, 'not_offered');
 });

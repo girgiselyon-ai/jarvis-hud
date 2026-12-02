@@ -62,6 +62,49 @@ export async function runHuggingFace(secret: string, prompt: string, f: F = fetc
   return { mime: sniffMime(bytes), bytes, costUsd: 0, model: 'FLUX.1-schnell' };
 }
 
+/** OpenRouter Images API (openrouter.ai/docs/guides/overview/multimodal/image-generation). The chain step uses only
+ *  models with a listed :free variant; a paid OpenRouter image model runs only from a priced approval card.
+ *  The response carries the real usage.cost, which is recorded. */
+export async function runOpenRouter(secret: string, prompt: string, f: F = fetch): Promise<Gen> {
+  const auth = { Authorization: `Bearer ${secret.trim()}` };
+  let models: any = {};
+  try {
+    const mr = await f('https://openrouter.ai/api/v1/images/models', { headers: auth, signal: AbortSignal.timeout(TIMEOUT_MS) });
+    models = await json(mr);
+    if (!mr.ok) {
+      if (mr.status === 401 || mr.status === 403) throw new MediaError('auth', `OpenRouter refused the key (${mr.status}).`, mr.status);
+      throw new MediaError('unavailable', `OpenRouter model list answered ${mr.status}.`, mr.status);
+    }
+  } catch (e) {
+    if (e instanceof MediaError) throw e;
+    throw new MediaError('unavailable', 'OpenRouter did not answer in time.');
+  }
+  const list: any[] = Array.isArray(models?.data) ? models.data : Array.isArray(models) ? models : [];
+  const free = list.map((m) => String(m?.id ?? m?.slug ?? '')).find((id) => id.endsWith(':free'));
+  if (!free) throw new MediaError('unavailable', 'OpenRouter lists no free image model right now.');
+  const r = await post(f, 'https://openrouter.ai/api/v1/images', auth, { model: free, prompt: prompt.slice(0, 2000), n: 1 });
+  const j = await json(r);
+  if (!r.ok) {
+    const msg = clip(j?.error?.message ?? j?.error ?? '');
+    if (r.status === 401 || r.status === 403) throw new MediaError('auth', `OpenRouter refused the key (${r.status})${msg ? `: ${msg}` : ''}.`, r.status);
+    if (r.status === 402) throw new MediaError('quota', `OpenRouter says the account cannot cover this request${msg ? `: ${msg}` : ''}.`, 402);
+    if (r.status === 429) throw new MediaError('quota', 'OpenRouter is rate limiting this key.', 429);
+    throw new MediaError('refused', `OpenRouter answered ${r.status}${msg ? `: ${msg}` : ''}.`, r.status);
+  }
+  const item = Array.isArray(j?.data) ? j.data[0] : null;
+  let bytes: Uint8Array | null = null;
+  if (typeof item?.b64_json === 'string' && item.b64_json) bytes = b64(item.b64_json);
+  else if (typeof item?.url === 'string' && item.url) {
+    try {
+      const ir = await f(item.url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
+      if (ir.ok) bytes = new Uint8Array(await ir.arrayBuffer());
+    } catch { bytes = null; }
+  }
+  if (!bytes || bytes.length === 0) throw new MediaError('refused', 'OpenRouter returned no image.');
+  const cost = Number(j?.usage?.cost ?? 0);
+  return { mime: sniffMime(bytes), bytes, costUsd: Number.isFinite(cost) ? cost : 0, model: free, tokensIn: Number(j?.usage?.prompt_tokens ?? 0) || undefined, tokensOut: Number(j?.usage?.completion_tokens ?? 0) || undefined };
+}
+
 /** Google Gemini image models. Paid: the model list says no free tier. Uses the owner's own Gemini key. */
 export async function runGemini(secret: string, model: string, prompt: string, unitUsd: number, f: F = fetch): Promise<Gen> {
   const r = await post(f, `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { 'x-goog-api-key': secret.trim() },

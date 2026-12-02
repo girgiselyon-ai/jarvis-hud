@@ -10,7 +10,7 @@ test('stage 2: the image provider set is derived from the capability matrix', ()
   // The matrix is the one source: MEDIA_PROVIDER_IDS must equal providersWith('images') exactly.
   assert.deepEqual(sorted(MEDIA_PROVIDER_IDS), sorted(providersWith('images')));
   // Pin today's expected set so a matrix edit is a deliberate, reviewed act.
-  assert.deepEqual(sorted(providersWith('images')), ['cloudflare', 'gemini', 'huggingface', 'openai', 'pollinations']);
+  assert.deepEqual(sorted(providersWith('images')), ['cloudflare', 'gemini', 'huggingface', 'openai', 'openrouter', 'pollinations']);
   // Search and brains derive from the same matrix.
   assert.deepEqual(providersWith('search'), ['gemini', 'tavily']);
   assert.ok(providersWith('brain').includes('gemini') && !providersWith('brain').includes('manus'));
@@ -20,7 +20,7 @@ test('stage 2: default chain and provider metadata cover exactly the derived set
   assert.deepEqual(sorted(DEFAULT_CHAIN), sorted(MEDIA_PROVIDER_IDS));
   assert.deepEqual(sorted(MEDIA_PROVIDERS.map((p) => p.id)), sorted(MEDIA_PROVIDER_IDS));
   // Pin today's default order (free first, paid after) so a rank edit in the records is a deliberate, reviewed act.
-  assert.deepEqual(DEFAULT_CHAIN, ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai']);
+  assert.deepEqual(DEFAULT_CHAIN, ['cloudflare', 'pollinations', 'huggingface', 'openrouter', 'gemini', 'openai']);
   // Names come from PROVIDERS_META, not a second copy.
   assert.equal(MEDIA_PROVIDERS.find((p) => p.id === 'gemini')?.name, 'Google Gemini');
   assert.equal(MEDIA_PROVIDERS.find((p) => p.id === 'pollinations')?.noKey, true);

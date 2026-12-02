@@ -3,7 +3,7 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { masterKey, openSecret } from './brain.js';
 import { CAPABILITIES, newStore, propose, validateBytes, payloadHash, type Capability, type Params } from './media-jobs.js';
-import { MediaError, runCloudflare, runGemini, runHuggingFace, runOpenAI, runPollinations, parseCloudflareSecret, type Gen } from './media-providers.js';
+import { MediaError, runCloudflare, runGemini, runHuggingFace, runOpenAI, runOpenRouter, runPollinations, parseCloudflareSecret, type Gen } from './media-providers.js';
 import { defaultChain, providersWith } from './provider-records.js';
 import { PROVIDERS_META } from './providers-meta.js';
 
@@ -23,6 +23,7 @@ const MEDIA_INFO: Record<string, { tier: 'free' | 'paid'; docs: string; keyHelp:
   pollinations: { tier: 'free', optional: true, docs: 'https://github.com/pollinations/pollinations/blob/master/APIDOCS.md', keyHelp: 'No key, no account. Free but limited: one image per 45 seconds per IP address (shared by this server), 768 px, a small logo on every image, and the prompt becomes part of a publicly cached link, so do not use it for private prompts. Used only after Cloudflare says its daily quota is used, and only when you switch it on.' },
   huggingface: { tier: 'free', optional: true, docs: 'https://huggingface.co/docs/inference-providers/pricing', keyHelp: 'Key: an HF access token, entered in KEYS & LIMITS. The official page lists no free credits for free accounts: an account with credits can be billed. Used only after the providers above, and only when you switch it on.' },
   gemini: { tier: 'paid', docs: 'https://ai.google.dev/gemini-api/docs/pricing', keyHelp: 'Your own Gemini API key, entered in KEYS & LIMITS. Image models have no free tier: the key needs billing.' },
+  openrouter: { tier: 'free', optional: true, docs: 'https://openrouter.ai/docs/guides/overview/multimodal/image-generation', keyHelp: 'Your OpenRouter API key, entered in KEYS & LIMITS. The chain uses only models OpenRouter lists with a :free variant; if none is listed the step is skipped honestly. The real usage.cost from the response is recorded.' },
   openai: { tier: 'paid', docs: 'https://platform.openai.com/docs/pricing', keyHelp: 'Your own OpenAI API key, entered in KEYS & LIMITS. Billed by tokens.' },
 };
 const META_BY_ID: Record<string, { name: string; noKey?: boolean }> = Object.fromEntries(PROVIDERS_META.map((p) => [p.id, p]));
@@ -86,7 +87,7 @@ async function secretFor(db: any, id: string): Promise<string | null> {
   try { return openSecret(id, rec, mk) || null; } catch { return null; }
 }
 const capById = (id: string): Capability | undefined => CAPABILITIES.find((c) => c.id === id);
-/** The user's image chain order, validated. A stored value that is not exactly the five providers falls back to the default. */
+/** The user's image chain order, validated. A stored value that does not list every chain provider exactly once falls back to the default. */
 export async function mediaChain(db: any): Promise<string[]> {
   const opts: Doc = (await db.collection('net_policy').findOne({ _id: 'media_opts' })) ?? {};
   const c = Array.isArray(opts.chain) ? opts.chain.map(String) : [];
@@ -162,6 +163,7 @@ async function callProvider(db: any, id: string, c: Capability, prompt: string):
   if (id === 'cloudflare') return runCloudflare(secret, prompt, f);
   if (id === 'huggingface') return runHuggingFace(secret, prompt, f);
   if (id === 'gemini') { const cfg = c.provider === 'free' ? CHAIN_PAID.gemini : { model: c.model, unitUsd: c.unitUsd ?? 0 }; return runGemini(secret, cfg.model, prompt, cfg.unitUsd ?? 0, f); }
+  if (id === 'openrouter') return runOpenRouter(secret, prompt, f);
   if (id === 'openai') { const model = c.provider === 'free' ? CHAIN_PAID.openai.model : c.model; return runOpenAI(secret, model, prompt, f); }
   throw new MediaError('refused', 'Unknown provider.');
 }

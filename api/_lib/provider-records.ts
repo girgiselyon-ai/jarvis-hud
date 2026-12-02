@@ -37,10 +37,10 @@ export interface ProviderRecord {
 
 /** Static capability matrix per company. Only 'live' where JARVIS wires it today. */
 const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
-  gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'not_wired', maps: 'not_wired' },
+  gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'live', maps: 'not_wired' },
   openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'not_wired', maps: 'not_offered' },
-  anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_wired', maps: 'not_offered' },
-  openrouter: { brain: 'live', images: 'not_wired', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered' },
+  anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'live', maps: 'not_offered' },
+  openrouter: { brain: 'live', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered' },
   groq: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered' },
   manus: { brain: 'not_wired', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   cloudflare: { brain: 'not_offered', images: 'live', search: 'not_wired', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
@@ -68,7 +68,7 @@ export function providersWith(cap: CapabilityId): string[] {
 
 /** Declared default order of the image fallback chain, free first then paid: product data, like TASK_STRENGTHS.
  *  The user's saved order always overrides it; this is only the fresh-install default and the fallback when a saved chain is invalid. */
-const IMAGE_CHAIN_RANK: Record<string, number> = { cloudflare: 1, pollinations: 2, huggingface: 3, gemini: 4, openai: 5 };
+const IMAGE_CHAIN_RANK: Record<string, number> = { cloudflare: 1, pollinations: 2, huggingface: 3, openrouter: 4, gemini: 5, openai: 6 };
 /** The default chain for a capability: every company whose matrix cell is live for it, in its declared rank. */
 export function defaultChain(cap: CapabilityId): string[] {
   return PROVIDERS_META.filter((p) => (CAPS[p.id] ?? NO_CAPS)[cap] === 'live' && IMAGE_CHAIN_RANK[p.id] !== undefined)

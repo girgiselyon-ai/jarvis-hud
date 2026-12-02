@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { dlp } from './gateway.js';
-import { geminiSearchModels, masterKey, openSecret } from './brain.js';
+import { geminiSearchModels, masterKey, openSecret, providerModels } from './brain.js';
 
 type Doc = Record<string, any>;
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -154,13 +154,94 @@ const htmlToText = (h: string): string => h
   .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .replace(/[ \t]+/g, ' ').replace(/\n\s*\n+/g, '\n').trim();
 
-export async function webFetch(db: any, url: unknown): Promise<{ ok: boolean; url?: string; title?: string; text?: string; truncated?: boolean; error?: string }> {
+/** Provider-native page readers (stage C, browser capability): the company reads the page with its own
+ *  official tool - Gemini URL context (ai.google.dev/gemini-api/docs/url-context, billed as input tokens)
+ *  and Claude web_fetch (platform.claude.com docs: no charge beyond token costs). Direct fetch stays the
+ *  final fallback. Every attempt is audited. */
+async function geminiPageRead(key: string, url: string): Promise<{ ok: boolean; text?: string; engine?: string; error?: string }> {
+  const notes: string[] = [];
+  for (const gm of geminiSearchModels()) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `Read this page and return its main content as concise plain text, no commentary: ${url}` }] }],
+          tools: [{ url_context: {} }],
+        }),
+        signal: AbortSignal.timeout(20_000),
+      });
+      if (!r.ok) { notes.push(`${gm}: said ${r.status}`); continue; }
+      const j: any = await r.json();
+      const text = (j?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text).filter(Boolean).join('\n').trim();
+      if (text) return { ok: true, text: text.slice(0, OUT_CHARS), engine: `Gemini URL context (${gm})` };
+      notes.push(`${gm}: empty answer`);
+    } catch {
+      notes.push(`${gm}: unreachable`);
+    }
+  }
+  return { ok: false, error: notes.join('; ') || 'no Gemini model' };
+}
+
+async function claudePageRead(key: string, url: string): Promise<{ ok: boolean; text?: string; engine?: string; error?: string }> {
+  const model = providerModels('anthropic')[0] ?? 'claude-3-5-haiku-latest';
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'content-type': 'application/json' },
+      body: JSON.stringify({
+        model,
+        max_tokens: 2000,
+        messages: [{ role: 'user', content: `Read this page and return its main content as concise plain text, no commentary: ${url}` }],
+        tools: [{ type: 'web_fetch_20250910', name: 'web_fetch', max_uses: 3 }],
+      }),
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!r.ok) return { ok: false, error: `claude said ${r.status}` };
+    const j: any = await r.json();
+    const text = (Array.isArray(j?.content) ? j.content : []).filter((b: any) => b?.type === 'text').map((b: any) => String(b.text ?? '')).join('\n').trim();
+    if (text) return { ok: true, text: text.slice(0, OUT_CHARS), engine: `Claude web_fetch (${model})` };
+    return { ok: false, error: 'claude returned no text' };
+  } catch {
+    return { ok: false, error: 'claude unreachable' };
+  }
+}
+
+const BROWSER_READERS: Record<string, { label: string; env: string; read: (key: string, url: string) => Promise<{ ok: boolean; text?: string; engine?: string; error?: string }> }> = {
+  gemini: { label: 'Gemini', env: 'GEMINI_API_KEY', read: geminiPageRead },
+  anthropic: { label: 'Claude', env: 'ANTHROPIC_API_KEY', read: claudePageRead },
+};
+
+/** Browser-capable providers in the user's saved ORDER; the declared default when no order is saved. */
+export async function browserOrder(db: any): Promise<string[]> {
+  const doc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
+  const saved = (Array.isArray(doc?.order) ? doc!.order : []).map(String);
+  const inOrder = saved.filter((id) => id in BROWSER_READERS);
+  for (const id of Object.keys(BROWSER_READERS)) if (!inOrder.includes(id)) inOrder.push(id);
+  return inOrder;
+}
+
+export async function webFetch(db: any, url: unknown): Promise<{ ok: boolean; url?: string; title?: string; text?: string; truncated?: boolean; engine?: string; error?: string }> {
   const raw = typeof url === 'string' ? url.trim().slice(0, 500) : '';
   if (!raw) return { ok: false, error: 'empty url' };
   const f = dlp(raw);
   if (!f.clean) { await audit(db, 'web_fetch_blocked', 'dlp', `url withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `url blocked by DLP (${f.findings.join(', ')})` }; }
   const g = await gate(db, 'fetch');
   if (g) return { ok: false, error: g };
+  // Provider-native readers first (browser capability), in the user's ORDER; direct fetch is the final fallback.
+  for (const id of await browserOrder(db)) {
+    const rd = BROWSER_READERS[id];
+    const saved = await userSearchKey(db, id);
+    if (saved === 'off') { await audit(db, 'web_fetch_failed', raw, `${rd.label} is switched off, next`); continue; }
+    const key = saved ?? process.env[rd.env] ?? null;
+    if (!key) continue;
+    const res = await rd.read(key, raw);
+    if (res.ok && res.text) {
+      await audit(db, 'web_fetch', raw, `${res.text.length} chars read via ${res.engine}`);
+      return { ok: true, url: raw, text: res.text, truncated: res.text.length >= OUT_CHARS, engine: res.engine };
+    }
+    await audit(db, 'web_fetch_failed', raw, `${rd.label} native read failed (${res.error ?? 'unknown'}), next`);
+  }
   let cur: URL | string = await safeUrl(raw);
   try {
     for (let hop = 0; hop < 4; hop++) {

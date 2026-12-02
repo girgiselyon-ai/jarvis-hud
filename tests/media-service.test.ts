@@ -4,7 +4,7 @@ import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
 import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption, mediaSaveToDevice, mediaChain, mediaChainSave } from '../api/_lib/media-service.ts';
 import { decideCommand, pollCommands } from '../api/_lib/companion.ts';
-import { runCloudflare, runHuggingFace, runGemini, runOpenAI, runPollinations, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
+import { runCloudflare, runHuggingFace, runGemini, runOpenAI, runOpenRouter, runPollinations, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
 import { classifyAudit } from '../api/_lib/notify-events.ts';
 import { inbox } from '../api/_lib/inbox.ts';
 
@@ -49,6 +49,16 @@ test('providers: success, quota and auth are told apart', async () => {
   await assert.rejects(runGemini('k', 'm', 'x', 0.03, router({ 'generativelanguage.googleapis.com': () => resp(200, { candidates: [{ content: { parts: [{ text: 'no' }] } }] }) })), (e: any) => e.kind === 'refused');
   const o = await runOpenAI('k', 'gpt-image-2.6-flare', 'x', router({ 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }], usage: { input_tokens: 100, output_tokens: 1000 } }) }));
   assert.equal(o.costUsd, 0.0305);
+  const orr = await runOpenRouter('or_x', 'a fox', router({
+    'images/models': () => resp(200, { data: [{ id: 'acme/painter-xl' }, { id: 'acme/painter-xl:free' }] }),
+    'api/v1/images': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }], usage: { prompt_tokens: 10, completion_tokens: 500, cost: 0 } }),
+  }));
+  assert.equal(orr.mime, 'image/png');
+  assert.equal(orr.model, 'acme/painter-xl:free');
+  assert.equal(orr.costUsd, 0);
+  await assert.rejects(runOpenRouter('or_x', 'x', router({ 'images/models': () => resp(200, { data: [{ id: 'acme/painter-xl' }] }) })), (e: any) => e.kind === 'unavailable' && /no free image model/.test(e.message));
+  await assert.rejects(runOpenRouter('or_x', 'x', router({ 'images/models': () => resp(401, { error: 'bad key' }) })), (e: any) => e.kind === 'auth');
+  await assert.rejects(runOpenRouter('or_x', 'x', router({ 'images/models': () => resp(200, { data: [{ id: 'a/b:free' }] }), 'api/v1/images': () => resp(402, { error: { message: 'no credits' } }) })), (e: any) => e.kind === 'quota');
 });
 
 test('nothing connected: no job is created and the reason is honest', async () => {
@@ -242,10 +252,10 @@ test('save to device: queued as a high-risk approval, never sent before approval
 
 test('image chain: the user arranges the order, free and paid mix, and the approval card lists the chain with prices', async () => {
   const db = fakeDb();
-  assert.deepEqual(await mediaChain(db), ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai']); // default order
-  assert.equal((await mediaChainSave(db, ['gemini', 'cloudflare'])).ok, false); // must list all five exactly once
-  assert.equal((await mediaChainSave(db, ['gemini', 'gemini', 'cloudflare', 'pollinations', 'huggingface'])).ok, false);
-  const saved: any = await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface']);
+  assert.deepEqual(await mediaChain(db), ['cloudflare', 'pollinations', 'huggingface', 'openrouter', 'gemini', 'openai']); // default order
+  assert.equal((await mediaChainSave(db, ['gemini', 'cloudflare'])).ok, false); // must list every chain provider exactly once
+  assert.equal((await mediaChainSave(db, ['gemini', 'gemini', 'cloudflare', 'pollinations', 'huggingface', 'openrouter'])).ok, false);
+  const saved: any = await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface', 'openrouter']);
   assert.equal(saved.ok, true);
   assert.deepEqual(await mediaChain(db), saved.chain);
   assert.equal(classifyAudit('media_chain_saved'), 'skip');
@@ -282,7 +292,7 @@ test('image chain: a paid step that does not answer stops the chain (it may alre
   await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { monthlySpendLimitUsd: 1 });
   await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { monthlySpendLimitUsd: 5 });
   await mediaOption(db, 'gemini', true); await mediaOption(db, 'openai', true);
-  await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface']);
+  await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface', 'openrouter']);
   setMediaFetch(router({ 'generativelanguage.googleapis.com': () => { throw new Error('socket hangup'); }, 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }] }) })); calls.length = 0;
   const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
   const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
