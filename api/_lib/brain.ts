@@ -6,7 +6,7 @@ type Doc = Record<string, any>;
 export const BRAINS = ['groq', 'openai', 'gemini', 'openrouter', 'anthropic', 'manus'] as const;
 /** Selectable brain ids, derived from the capability matrix (stage 3): every company whose brain cell is live,
  *  plus Manus, selectable but always falling back (agent service, no chat dispatch wired). Same set as BRAINS today; a test pins that. */
-export const BRAIN_IDS: string[] = [...providersWith('brain'), 'manus'];
+export const BRAIN_IDS: string[] = [...new Set([...providersWith('brain'), 'manus'])];
 export type BrainId = string;
 
 const EXTERNAL: Record<string, { url: string; model: string; label: string }> = {
@@ -15,7 +15,7 @@ const EXTERNAL: Record<string, { url: string; model: string; label: string }> = 
   openrouter: { url: 'https://openrouter.ai/api/v1/chat/completions', model: 'openai/gpt-4o-mini', label: 'OpenRouter' },
   // Anthropic's OpenAI-compatible endpoint (their compatibility layer, beta). Not tested with a real key yet.
   anthropic: { url: 'https://api.anthropic.com/v1/chat/completions', model: 'claude-3-5-haiku-latest', label: 'Anthropic Claude' },
-  // Manus is an agent service, not a chat model: selecting it falls back to Groq with the reason logged.
+  // Manus is an agent service: its brain candidate runs as a task (api/_lib/manus.ts), never as a chat completion.
   manus: { url: '', model: 'manus', label: 'Manus' },
 };
 
@@ -204,7 +204,6 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
     return { kind: 'groq', brain, fallback: `${ext.label} unavailable (${why}); used Groq` };
   };
   if (gl?.killSwitch?.active) return fb('kill switch active');
-  if (brain === 'manus') return fb('Manus is an agent service, not a chat model');
   if (gl?.networkEnabled !== true) return fb('network disabled');
   if (!pol?.enabled) return fb('provider disabled');
   if (!cred) return fb('no key');

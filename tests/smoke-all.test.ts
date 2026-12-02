@@ -81,15 +81,15 @@ test('a local custom provider is skipped as browser-only and never probed from t
   } finally { f.restore(); }
 });
 
-test('a provider with no free probe is skipped, not failed', async () => {
+test('manus has a free probe now (task.list), so its key is probed not skipped', async () => {
   const db = fakeDb();
   await db.collection('net_credentials').insertOne({ _id: 'manus', ...seal('manus', 'manus-key'), status: 'unverified', last4: '-key' });
-  const f = stubFetch({});
+  const f = stubFetch({ 'https://api.manus.ai/v2/task.list': { body: { ok: true, tasks: [] } } });
   try {
     const r = await smokeRun(db);
     const c = check(r, 'key-manus');
-    assert.equal(c.status, 'skipped');
-    assert.match(c.detail, /no free probe/);
+    assert.equal(c.status, 'green');
+    assert.ok(f.seen.some((u) => u.includes('api.manus.ai')));
   } finally { f.restore(); }
 });
 

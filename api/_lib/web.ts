@@ -221,6 +221,67 @@ export async function browserOrder(db: any): Promise<string[]> {
   return inOrder;
 }
 
+/** Gemini Grounding with Google Maps (ai.google.dev/gemini-api/docs/maps-grounding). Free allowance: 5,000
+ *  requests/month on Gemini 3+ models, then $14 per 1,000 queries - JARVIS hard-stops at MAPS_MONTHLY_CAP
+ *  (kept under 5,000 because one prompt can spend several billed queries) and never goes paid silently.
+ *  The counter is per calendar month; a paid continuation would need its own priced approval, not this tool. */
+const MAPS_MONTHLY_CAP = 4500;
+export async function mapsStatus(db: any): Promise<{ keyed: boolean; used: number; cap: number }> {
+  const gk = await userSearchKey(db, 'gemini');
+  const keyed = !!(gk && gk !== 'off') || !!process.env.GEMINI_API_KEY;
+  const month = new Date().toISOString().slice(0, 7);
+  const r: Doc | null = await db.collection('web_conf').findOne({ _id: `count-maps-${month}` });
+  return { keyed, used: Number(r?.n ?? 0), cap: MAPS_MONTHLY_CAP };
+}
+
+export async function mapsSearch(db: any, query: unknown, lat?: number, lng?: number): Promise<{ ok: boolean; text?: string; places?: Array<{ title: string; uri: string }>; engine?: string; error?: string }> {
+  const q = typeof query === 'string' ? query.trim().slice(0, 300) : '';
+  if (!q) return { ok: false, error: 'empty query' };
+  const f = dlp(q);
+  if (!f.clean) { await audit(db, 'maps_search_blocked', 'dlp', `query withheld by DLP (${f.findings.join(', ')})`); return { ok: false, error: `query blocked by DLP (${f.findings.join(', ')})` }; }
+  const st = await webStatus(db);
+  if (!st.enabled) return { ok: false, error: 'web access is switched off in Settings' };
+  const saved = await userSearchKey(db, 'gemini');
+  if (saved === 'off') return { ok: false, error: 'Gemini is switched off in KEYS & LIMITS' };
+  const key = saved ?? process.env.GEMINI_API_KEY ?? null;
+  if (!key) return { ok: false, error: 'no Gemini key - maps grounding needs one (KEYS & LIMITS)' };
+  const month = new Date().toISOString().slice(0, 7);
+  const cnt = await db.collection('web_conf').findOneAndUpdate({ _id: `count-maps-${month}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: 'after' });
+  const n = Number((cnt?.value ?? cnt)?.n ?? 1);
+  if (n > MAPS_MONTHLY_CAP) { await audit(db, 'maps_search_blocked', q, `monthly free map allowance used (${MAPS_MONTHLY_CAP}); paid maps needs its own approval`); return { ok: false, error: `Monthly free map allowance used (${MAPS_MONTHLY_CAP} requests). More maps this month is paid ($14 per 1,000) and needs its own approval first.` }; }
+  const hasLoc = typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng);
+  const notes: string[] = [];
+  for (const gm of geminiSearchModels()) {
+    try {
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: q }] }],
+          tools: [{ google_maps: {} }],
+          ...(hasLoc ? { toolConfig: { retrievalConfig: { latLng: { latitude: lat, longitude: lng } } } } : {}),
+        }),
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (!r.ok) { notes.push(`${gm}: said ${r.status}`); await audit(db, 'maps_search_failed', q, `maps grounding on ${gm} said ${r.status}, next model`); continue; }
+      const j: any = await r.json();
+      const cand = j?.candidates?.[0];
+      const text = (cand?.content?.parts ?? []).map((p: any) => p?.text).filter(Boolean).join('\n').trim();
+      const chunks = Array.isArray(cand?.groundingMetadata?.groundingChunks) ? cand.groundingMetadata.groundingChunks : [];
+      const places = chunks.map((c: any) => c?.maps).filter((m: any) => m && (m.uri || m.title)).map((m: any) => ({ title: String(m.title ?? '').slice(0, 120), uri: String(m.uri ?? '').slice(0, 300) })).slice(0, 10);
+      if (text) {
+        await audit(db, 'maps_search', q, `maps grounding on ${gm}, ${places.length} place source(s), request ${n}/${MAPS_MONTHLY_CAP} this month`);
+        return { ok: true, text: text.slice(0, OUT_CHARS), places, engine: `Gemini maps grounding (${gm})` };
+      }
+      notes.push(`${gm}: empty answer`);
+    } catch {
+      notes.push(`${gm}: unreachable`);
+      await audit(db, 'maps_search_failed', q, `maps grounding on ${gm} unreachable, next model`);
+    }
+  }
+  return { ok: false, error: notes.join('; ') || 'no Gemini model answered' };
+}
+
 export async function webFetch(db: any, url: unknown): Promise<{ ok: boolean; url?: string; title?: string; text?: string; truncated?: boolean; engine?: string; error?: string }> {
   const raw = typeof url === 'string' ? url.trim().slice(0, 500) : '';
   if (!raw) return { ok: false, error: 'empty url' };

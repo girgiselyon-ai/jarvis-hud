@@ -27,7 +27,7 @@ import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
 import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
-import { webFetch, webSearch, webStatus, setWebEnabled } from './_lib/web.js';
+import { webFetch, webSearch, webStatus, setWebEnabled, mapsSearch, mapsStatus} from './_lib/web.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
@@ -312,6 +312,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     } else if (req.method === 'GET' && req.query?.webfetch) {
       const r = await webFetch(db, String(req.query.webfetch));
+      res.status(r.ok ? 200 : 400).json(r);
+      return;
+    } else if (req.method === 'GET' && req.query?.mapssearch !== undefined) {
+      const r = await mapsSearch(db, String(req.query.mapssearch), req.query.lat !== undefined ? Number(req.query.lat) : undefined, req.query.lng !== undefined ? Number(req.query.lng) : undefined);
       res.status(r.ok ? 200 : 400).json(r);
       return;
     } else if (req.method === 'GET' && req.query?.gwstatus) {

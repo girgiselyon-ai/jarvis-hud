@@ -13,7 +13,7 @@ test('stage 2: the image provider set is derived from the capability matrix', ()
   assert.deepEqual(sorted(providersWith('images')), ['cloudflare', 'gemini', 'huggingface', 'openai', 'openrouter', 'pollinations']);
   // Search and brains derive from the same matrix.
   assert.deepEqual(providersWith('search'), ['gemini', 'tavily']);
-  assert.ok(providersWith('brain').includes('gemini') && !providersWith('brain').includes('manus'));
+  assert.ok(providersWith('brain').includes('gemini') && providersWith('brain').includes('manus')); // manus brain wired in stage C (task-based)
 });
 
 test('stage 2: default chain and provider metadata cover exactly the derived set', () => {

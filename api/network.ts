@@ -4,6 +4,7 @@ import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { BRAINS, BRAIN_IDS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
 import { PROVIDERS_META } from './_lib/providers-meta.js';
+import { manusVerify } from './_lib/manus.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
 import { providerRecords } from './_lib/provider-records.js';
@@ -126,6 +127,7 @@ export async function verifyKey(provider: string, secret: string, reg?: Doc | nu
     }
     case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return { status: r.ok ? 'verified' : 'failed' }; } catch { return { status: 'failed' }; } }
     case 'gemini': return { status: await get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret }) };
+    case 'manus': return { status: await manusVerify(secret), note: 'checked against the documented task.list endpoint' };
     default: return reg ? { status: await get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) } : { status: 'unverified' };
   }
 }

@@ -27,7 +27,7 @@ test('capability matrix: honest live/planned/not_offered states', async () => {
   assert.equal(by('anthropic').capabilities.search, 'not_offered');
   assert.equal(by('tavily').capabilities.search, 'live');
   assert.equal(by('tavily').capabilities.brain, 'not_offered');
-  assert.equal(by('manus').capabilities.brain, 'not_wired');
+  assert.equal(by('manus').capabilities.brain, 'live'); // stage C: task-based brain via Manus API v2
   assert.equal(by('pollinations').capabilities.images, 'live');
 });
 
@@ -40,7 +40,7 @@ test('stage 4: voice is live where it is wired today (Gemini + Groq), video stay
   assert.equal(by('openai').capabilities.voice, 'not_wired');
   assert.equal(by('openai').capabilities.video, 'planned');
   assert.equal(by('gemini').capabilities.browser, 'live'); // URL context tool in the page-read ladder
-  assert.equal(by('gemini').capabilities.maps, 'not_wired');
+  assert.equal(by('gemini').capabilities.maps, 'live'); // maps grounding with the monthly free counter
   assert.equal(by('anthropic').capabilities.browser, 'live'); // web_fetch tool in the page-read ladder
   assert.equal(by('cloudflare').capabilities.search, 'not_wired');
   assert.equal(by('anthropic').capabilities.maps, 'not_offered');

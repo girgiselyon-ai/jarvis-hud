@@ -9,10 +9,10 @@ import { overview } from '../api/network.ts';
 const sorted = (a: readonly string[]) => [...a].sort();
 
 test('stage 3: the selectable brain set derives from the matrix (brain-live) plus Manus', () => {
-  assert.deepEqual(sorted(BRAIN_IDS), sorted([...providersWith('brain'), 'manus']));
+  assert.deepEqual(sorted(BRAIN_IDS), sorted([...new Set([...providersWith('brain'), 'manus'])]));
   // Same set as the legacy BRAINS list today; a matrix edit is now the reviewed way to change it.
   assert.deepEqual(sorted(BRAIN_IDS), sorted(BRAINS));
-  assert.ok(!providersWith('brain').includes('manus'));
+  assert.ok(providersWith('brain').includes('manus')); // stage C: Manus brain is wired (task-based, honest labeling)
 });
 
 test('stage 3: search ladder derives from the matrix and keeps the saved order first', async () => {

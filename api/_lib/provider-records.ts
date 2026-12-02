@@ -37,12 +37,12 @@ export interface ProviderRecord {
 
 /** Static capability matrix per company. Only 'live' where JARVIS wires it today. */
 const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
-  gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'live', maps: 'not_wired' },
+  gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'live', maps: 'live' },
   openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'not_wired', maps: 'not_offered' },
   anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'live', maps: 'not_offered' },
   openrouter: { brain: 'live', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered' },
   groq: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered' },
-  manus: { brain: 'not_wired', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+  manus: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   cloudflare: { brain: 'not_offered', images: 'live', search: 'not_wired', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   huggingface: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   tavily: { brain: 'not_offered', images: 'not_offered', search: 'live', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
