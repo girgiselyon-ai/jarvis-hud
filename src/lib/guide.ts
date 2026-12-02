@@ -64,6 +64,7 @@ export const SECTIONS: GuideSection[] = [
       'The chain is provider first, then the models inside each provider. Gemini is the base: every Gemini model is tried in order, then the next provider in the order you saved, with all of its models, and so on.',
       'Groq is an ordinary place in the chain: put it where you want it and it is tried there; if you never place it, it is the last resort.',
       'Every switch is written to the audit log and shown on the ROUTE line in the chat, with the provider, the model and the reason (a quota answer, a bad key, a timeout). Nothing switches silently.',
+      'In AUTO mode JARVIS also routes by task type: a quick message prefers Groq, while analysis, code and writing prefer an enabled provider declared strong at that type, in your ORDER. The picked provider and the reason appear on the ROUTE line. Choosing a brain yourself, or STANDARD/DEEP, keeps your choice exactly.',
       'The order is edited in PROVIDERS or SETTINGS: move providers up and down, save, and the next request follows it.',
     ],
   },

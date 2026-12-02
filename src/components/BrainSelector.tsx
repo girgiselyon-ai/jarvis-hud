@@ -7,7 +7,7 @@ import { getOpMode, setOpMode, useProjects, type OpMode } from '../lib/projects'
 const BRAINS: Array<{ id: OpMode; label: string; hint: string }> = [
   { id: 'standard', label: 'STANDARD', hint: 'fast, light reasoning (cyan accent)' },
   { id: 'deep_thinking', label: 'DEEP', hint: 'strongest model, high reasoning (gold accent)' },
-  { id: 'automatic', label: 'AUTO', hint: 'JARVIS picks per request (accent follows the picked brain)' },
+  { id: 'automatic', label: 'AUTO', hint: 'JARVIS picks per request: task type routes to a strong enabled provider (accent follows the picked brain)' },
 ];
 
 export function BrainSelector() {

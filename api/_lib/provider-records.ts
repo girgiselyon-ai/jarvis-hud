@@ -49,6 +49,19 @@ const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
   tavily: { brain: 'not_offered', images: 'not_offered', search: 'live', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   pollinations: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
 };
+/** Task types the chat classifier can route by (stage 3.5). */
+export type TaskType = 'quick' | 'analysis' | 'code' | 'writing';
+/** Declared task strengths per company: honest product data. In automatic mode a task type prefers an
+ *  enabled provider declared strong at it, in the user's ORDER; anything not listed is never strength-picked.
+ *  Groq is the quick base; registry customs declare no strengths. */
+export const TASK_STRENGTHS: Record<string, TaskType[]> = {
+  gemini: ['analysis', 'code'],
+  anthropic: ['analysis', 'writing', 'code'],
+  openai: ['code', 'analysis', 'writing'],
+  openrouter: ['analysis'],
+  groq: ['quick'],
+};
+
 /** Ids of builtin companies whose matrix cell for `cap` is live today. Stage 2+: capability consumers derive their provider sets from here instead of keeping their own hardcoded lists. */
 export function providersWith(cap: CapabilityId): string[] {
   return PROVIDERS_META.filter((p) => (CAPS[p.id] ?? NO_CAPS)[cap] === 'live').map((p) => p.id);

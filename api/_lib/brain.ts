@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { providersWith } from './provider-records.js';
+import { providersWith, TASK_STRENGTHS, type TaskType } from './provider-records.js';
 
 type Doc = Record<string, any>;
 
@@ -222,6 +222,25 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
   const models = modelsFor(brain, pol.allowedModels);
   const model = models[0] ?? ext.model;
   return { kind: 'real', brain, label: ext.label, url: ext.url, model, models: models.length ? models : [model], secret };
+}
+
+/** Stage 3.5: in automatic mode a classified task type prefers the first provider in the user's ORDER that is
+ *  enabled (real mode) and declared strong at that type. Returns null when nothing strong is enabled - the
+ *  caller keeps the ordinary selection, and the ladder fallback still applies. Never picks a mock provider. */
+export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ plan: BrainPlan; note: string } | null> {
+  const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
+  const stored = String(sel?.brain ?? 'groq');
+  const seen = new Set<string>();
+  for (const cand of await brainChain(db, stored)) {
+    if (seen.has(cand)) continue;
+    seen.add(cand);
+    if (!(TASK_STRENGTHS[cand] ?? []).includes(taskType)) continue;
+    const pol: Doc | null = cand === 'groq' ? { enabled: true } : await db.collection('net_policy').findOne({ _id: cand });
+    if (!pol?.enabled || pol?.mode === 'mock') continue;
+    const plan = await planFor(db, cand);
+    if (plan.kind === 'real' || plan.kind === 'groq') return { plan, note: `task routing: ${taskType} -> ${plan.kind === 'real' ? plan.label : 'Groq'}` };
+  }
+  return null;
 }
 
 /** The server decides the brain for every chat from the stored selection.

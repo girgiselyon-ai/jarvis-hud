@@ -5,7 +5,7 @@ import { learnFromTurn } from './_lib/learn.js';
 import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
-import { brainAudit, brainChain, planBrain, planFor, type BrainPlan } from './_lib/brain.js';
+import { brainAudit, brainChain, planBrain, planFor, taskRoutedPlan, type BrainPlan } from './_lib/brain.js';
 import { sanitizeTurnId, traceEvent, tracePush, type TraceEvent } from './_lib/trace.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
@@ -473,31 +473,36 @@ interface Route {
   model: string;
   reason: string;
   classified: boolean;
+  taskType: 'quick' | 'analysis' | 'code' | 'writing';
   fallback?: string;
 }
 
 const DEEP_HINTS = /\b(analy[sz]e|analysis|architecture|design|compare|trade-?off|strategy|plan|debug|why|explain|derive|prove|optimi[sz]e|refactor|algorithm|review|evaluate|roadmap|step by step|in depth|detailed)\b/i;
 const CODE_HINT = /```|\b(function|class|typescript|react|sql|regex|api|schema)\b/i;
+const WRITE_HINT = /\b(write|draft|compose|rewrite|essay|article|blog|caption|story|poem|speech|cover letter)\b|\b(اكتب|اكتبلي|صيغ|صياغة|مقال|بوست|خطاب)\b/i;
 const ACTION_HINT = /^(please )?(status|scan|alert|switch|toggle|turn|set|open|create|list|remember|note|add|rename|draft)\b/i;
 
-/** Deterministic complexity classifier for Automatic mode. No extra model call, so it costs nothing on the shared key. */
-function classify(text: string): { deep: boolean; reason: string } {
+/** Deterministic complexity classifier for Automatic mode. No extra model call, so it costs nothing on the shared key.
+ *  Stage 3.5: also classifies the task type used for strength routing. */
+function classify(text: string): { deep: boolean; reason: string; taskType: Route['taskType'] } {
   const t = text.trim();
   const words = t.split(/\s+/).filter(Boolean).length;
-  if (ACTION_HINT.test(t) && words <= 14) return { deep: false, reason: 'short command' };
-  if (DEEP_HINTS.test(t)) return { deep: true, reason: 'reasoning keywords' };
-  if (CODE_HINT.test(t)) return { deep: true, reason: 'technical content' };
-  if (words > 45) return { deep: true, reason: 'long request' };
-  if ((t.match(/\?/g) ?? []).length >= 2) return { deep: true, reason: 'multi-part question' };
-  return { deep: false, reason: 'simple request' };
+  if (ACTION_HINT.test(t) && words <= 14) return { deep: false, reason: 'short command', taskType: 'quick' };
+  if (CODE_HINT.test(t)) return { deep: true, reason: 'technical content', taskType: 'code' };
+  if (WRITE_HINT.test(t)) return { deep: true, reason: 'writing request', taskType: 'writing' };
+  if (DEEP_HINTS.test(t)) return { deep: true, reason: 'reasoning keywords', taskType: 'analysis' };
+  if (words > 45) return { deep: true, reason: 'long request', taskType: 'analysis' };
+  if ((t.match(/\?/g) ?? []).length >= 2) return { deep: true, reason: 'multi-part question', taskType: 'analysis' };
+  return { deep: false, reason: 'simple request', taskType: 'quick' };
 }
 
 function resolveRoute(opMode: unknown, text: string): Route {
   const requested = opMode === 'standard' || opMode === 'deep_thinking' ? opMode : 'automatic';
-  if (requested === 'standard') return { requested, resolved: 'standard', model: STANDARD_MODEL, reason: 'user selected', classified: false };
-  if (requested === 'deep_thinking') return { requested, resolved: 'deep_thinking', model: DEEP_MODEL, reason: 'user selected', classified: false };
+  const c0 = classify(text);
+  if (requested === 'standard') return { requested, resolved: 'standard', model: STANDARD_MODEL, reason: 'user selected', classified: false, taskType: c0.taskType };
+  if (requested === 'deep_thinking') return { requested, resolved: 'deep_thinking', model: DEEP_MODEL, reason: 'user selected', classified: false, taskType: c0.taskType };
   const c = classify(text);
-  return { requested, resolved: c.deep ? 'deep_thinking' : 'standard', model: c.deep ? DEEP_MODEL : STANDARD_MODEL, reason: c.reason, classified: true };
+  return { requested, resolved: c.deep ? 'deep_thinking' : 'standard', model: c.deep ? DEEP_MODEL : STANDARD_MODEL, reason: c.reason, classified: true, taskType: c.taskType };
 }
 
 /** Gemini-style UPPERCASE JSON schema -> the lowercase JSON Schema Groq expects. */
@@ -835,6 +840,17 @@ export default async function handler(req: any, res: any): Promise<void> {
   }
   const wantStream = req.body?.stream === true;
   const route: Route & { provider?: string } = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
+  // Stage 3.5: automatic mode routes by task-type strength (explicit brain/mode choices are respected as-is).
+  if (route.requested === 'automatic' && dbRef) {
+    try {
+      const tr = await taskRoutedPlan(dbRef, route.taskType);
+      if (tr && tr.plan.brain !== plan.brain) {
+        await brainAudit(dbRef, 'task_route', tr.plan.brain, `${route.taskType}: ${plan.brain} -> ${tr.plan.brain}`);
+        plan = tr.plan;
+        route.reason = `${route.reason}; ${tr.note}`;
+      }
+    } catch { /* task routing is optional; the ladder still applies */ }
+  }
   if (plan.kind === 'groq' && plan.fallback) route.fallback = plan.fallback;
   const callGroq = (model: string, deep: boolean): Promise<Response> =>
     fetch(GROQ_URL, {
