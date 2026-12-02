@@ -13,7 +13,7 @@ const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 export function PullRequestPanel() {
   const [saved, setSaved] = useState<string[]>([]);
   const [text, setText] = useState('');
-  const [mode, setMode] = useState('MOCK');
+  const [mode, setMode] = useState('OFF');
   const [props, setProps] = useState<Proposal[]>([]);
   const [msg, setMsg] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -23,7 +23,7 @@ export function PullRequestPanel() {
   const refresh = async (reset = true) => {
     const { j } = await post({ action: 'gh_list' });
     if (Array.isArray(j.repos)) { setSaved(j.repos); if (reset) setText(j.repos.join('\n')); }
-    setMode(String(j.mode ?? 'MOCK'));
+    setMode(String(j.mode ?? 'OFF'));
     setProps(Array.isArray(j.proposals) ? j.proposals : []);
   };
   useEffect(() => { void refresh(); }, []);
@@ -53,7 +53,7 @@ export function PullRequestPanel() {
           <button className={btn} disabled={!dirty} onClick={() => void saveRepos()}>SAVE</button>
           <button className={btn} disabled={!dirty} onClick={() => setText(saved.join('\n'))}>DISCARD</button>
           {dirty && <span className="text-[var(--warn,#fbbf24)]">unsaved changes</span>}
-          {mode === 'MOCK' && <span className="text-[var(--alert)]">MOCK: no GitHub token on the server yet, approving sends nothing</span>}
+          {mode === 'OFF' && <span className="text-[var(--alert)]">NOT CONNECTED: no GitHub token on the server yet, approving sends nothing</span>}
         </div>
       </div>
       <div className="flex gap-2 flex-wrap">

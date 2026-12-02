@@ -42,7 +42,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
     title: 'PULL REQUESTS',
     what: 'Proposals to change a repo. You approve the exact change, not a summary of it.',
     steps: ['A proposal shows the repo, the branch and the diff hash.', 'APPROVE binds to that hash; any change to the content invalidates it.', 'Without an allow-listed repo nothing can be proposed.'],
-    note: 'Mock state until a repo is allow-listed: the panel says so instead of pretending.',
+    note: 'No token yet: the panel says NOT CONNECTED and approving sends nothing, instead of pretending.',
   },
   helpers: {
     title: 'HELPERS',

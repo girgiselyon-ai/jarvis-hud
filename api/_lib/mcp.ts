@@ -16,7 +16,7 @@ export interface McpServer { _id: string; name: string; url: string; authEnv?: s
 
 export async function mcpList(db: any): Promise<Doc[]> {
   const rows: Doc[] = await db.collection('mcp_servers').find({}).sort({ name: 1 }).limit(30).toArray();
-  return rows.map((r) => ({ id: r._id, name: r.name, url: r.url, allow: r.allow ?? [], enabled: r.enabled !== false, keyed: r.authEnv ? !!process.env[r.authEnv] : true, mode: r.authEnv && !process.env[r.authEnv] ? 'mock' : 'live' }));
+  return rows.map((r) => ({ id: r._id, name: r.name, url: r.url, allow: r.allow ?? [], enabled: r.enabled !== false, keyed: r.authEnv ? !!process.env[r.authEnv] : true, mode: r.authEnv && !process.env[r.authEnv] ? 'off' : 'live' }));
 }
 
 export async function mcpSave(db: any, b: Doc): Promise<Doc> {
@@ -81,7 +81,7 @@ async function open(s: Doc, f: Fetcher): Promise<{ ok: true; session?: string } 
 export async function mcpTools(db: any, id: string, f: Fetcher = fetch as any): Promise<Doc> {
   const s: Doc | null = await db.collection('mcp_servers').findOne({ _id: id });
   if (!s) return { ok: false, error: 'unknown server' };
-  if (s.authEnv && !process.env[s.authEnv]) return { ok: true, mock: true, tools: [], note: 'MOCK: the key for this server is not set yet' };
+  if (s.authEnv && !process.env[s.authEnv]) return { ok: true, tools: [], note: 'Not connected: the key for this server is not set yet.' };
   const o = await open(s, f);
   if (!o.ok) return o;
   const t = await rpc(s, 'tools/list', {}, f, o.session);
@@ -101,7 +101,7 @@ export async function mcpCall(db: any, id: string, tool: unknown, args: unknown,
   if (ser.length > 4000) return { ok: false, error: 'arguments too long' };
   const d = dlp(ser);
   if (!d.clean) { await brainAudit(db, 'mcp_call_blocked', id, `arguments withheld by DLP (${d.findings.join(', ')})`); return { ok: false, error: `arguments blocked by DLP (${d.findings.join(', ')})` }; }
-  if (s.authEnv && !process.env[s.authEnv]) { await brainAudit(db, 'mcp_call', id, `${name} MOCK, no key`); return { ok: true, mock: true, text: 'MOCK: this server has no key yet, nothing was called.' }; }
+  if (s.authEnv && !process.env[s.authEnv]) { await brainAudit(db, 'mcp_call_blocked', id, `${name.slice(0, 40)} not connected, no key`); return { ok: false, error: 'This server is not connected (its key is not set). Nothing was called.' }; }
   const day = new Date().toISOString().slice(0, 10);
   const c = await db.collection('web_conf').findOneAndUpdate({ _id: `count-mcp-${day}` }, { $inc: { n: 1 } }, { upsert: true, returnDocument: 'after' });
   if (((c?.value ?? c)?.n ?? 1) > DAILY_CAP) return { ok: false, error: `daily MCP limit reached (${DAILY_CAP})` };

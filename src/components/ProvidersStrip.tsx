@@ -18,7 +18,7 @@ export function ProvidersStrip({ status }: { status: string }) {
       {provs.map((p) => {
         const on = p.id in draft ? draft[p.id] : p.policy.enabled;
         return (
-          <span key={p.id} className="flex items-center gap-1.5 shrink-0 border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-0.5 bg-black/30" title={`${PROV_LABEL[p.state] ?? p.state} // ${p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'} // ok ${p.health?.ok24h ?? 0}/${p.health?.fail24h ?? 0} in 24h`}>
+          <span key={p.id} className="flex items-center gap-1.5 shrink-0 border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-0.5 bg-black/30" title={`${PROV_LABEL[p.state] ?? p.state} // ok ${p.health?.ok24h ?? 0}/${p.health?.fail24h ?? 0} in 24h`}>
             <span className={`font-semibold tracking-wider ${on ? 'text-[var(--text-main)]' : 'text-[var(--text-dim)]'}`}>{p.name}</span>
             <span style={{ color: STATE_COLOR[p.state] ?? 'var(--text-dim)' }}>{(PROV_LABEL[p.state] ?? p.state).replace(' READY', '')}</span>
             <button type="button" aria-label={`Toggle ${p.name}`} aria-pressed={on} className={`sys-switch small ${on ? 'on' : ''}`} onClick={() => toggle(p)} />

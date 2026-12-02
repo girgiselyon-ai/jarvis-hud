@@ -56,13 +56,13 @@ export async function gwStatus(db: any): Promise<Doc> {
     email: c?.email ?? null,
     since: c?.since ?? null,
     scopes: c?.scopes ?? null,
-    mode: c?.ct ? 'live' : 'mock',
+    mode: c?.ct ? 'live' : 'off',
     needs: gwConfigured() ? null : 'OAuth client not set up on the server yet',
   };
 }
 
 export async function gwStart(db: any, host: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  if (!gwConfigured()) return { ok: false, error: 'Gmail/Calendar OAuth is not set up on the server yet (needs the Google client id and secret). Staying in MOCK mode.' };
+  if (!gwConfigured()) return { ok: false, error: 'Gmail/Calendar OAuth is not set up on the server yet (needs the Google client id and secret). Gmail/Calendar stays not connected.' };
   const state = crypto.randomBytes(24).toString('hex');
   await db.collection('gw_state').deleteMany({});
   await db.collection('gw_state').insertOne({ _id: state, at: Date.now() });

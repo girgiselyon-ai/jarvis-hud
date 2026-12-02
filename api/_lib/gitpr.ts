@@ -20,7 +20,7 @@ export const ghHash = (id: string, repo: string, title: string, body: string, fi
 
 export async function ghConf(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('gh_conf').findOne({ _id: 'main' });
-  return { repos: c?.repos ?? [], keyed: !!process.env.GITHUB_PR_TOKEN, mode: process.env.GITHUB_PR_TOKEN ? 'LIVE' : 'MOCK' };
+  return { repos: c?.repos ?? [], keyed: !!process.env.GITHUB_PR_TOKEN, mode: process.env.GITHUB_PR_TOKEN ? 'LIVE' : 'OFF' };
 }
 
 export async function ghSaveRepos(db: any, input: unknown): Promise<Doc> {
@@ -111,12 +111,11 @@ export async function ghDecide(db: any, id: string, approve: boolean, hash: stri
   await brainAudit(db, 'gh_pr_approved', id, `${a.repo} hash ${a.hash.slice(0, 12)}`);
   const token = process.env.GITHUB_PR_TOKEN;
   let r: { ok: boolean; result: string; url?: string };
-  if (!token) r = { ok: true, result: 'MOCK: no GitHub token on the server, nothing was sent. Add the key and approve again.' };
+  if (!token) r = { ok: false, result: 'Not connected: there is no GitHub token on the server, so nothing was sent. Add the key and approve again.' };
   else { try { r = await openPr(a, token, f); } catch { r = { ok: false, result: 'GitHub was unreachable' }; } }
-  const mock = !token;
-  await col.updateOne({ _id: id }, { $set: { status: mock ? 'mock_done' : r.ok ? 'done' : 'failed', result: r.result.slice(0, 300), url: r.url ?? null, finishedAt: new Date().toISOString() } });
-  await brainAudit(db, mock ? 'gh_pr_mock' : r.ok ? 'gh_pr_done' : 'gh_pr_failed', id, r.result.slice(0, 120));
-  return { ok: true, result: r.result, url: r.url, mock };
+  await col.updateOne({ _id: id }, { $set: { status: r.ok ? 'done' : 'failed', result: r.result.slice(0, 300), url: r.url ?? null, finishedAt: new Date().toISOString() } });
+  await brainAudit(db, r.ok ? 'gh_pr_done' : 'gh_pr_failed', id, r.result.slice(0, 120));
+  return { ok: true, result: r.result, url: r.url ?? null };
 }
 
 export async function ghList(db: any): Promise<Doc> {

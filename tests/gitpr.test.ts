@@ -20,7 +20,11 @@ test('proposal needs an allowed repo, DLP clean, and the exact hash', async () =
   assert.equal((await ghDecide(db, p.id, true, 'wrong')).ok, false);
   const d: any = await ghDecide(db, p.id, true, p.hash);
   assert.equal(d.ok, true);
-  assert.equal(d.mock, true);
+  assert.match(d.result, /Not connected/); // no token: the approval fails honestly, nothing is simulated
+  const row: any = await db.collection('gh_actions').findOne({ _id: p.id });
+  assert.equal(row.status, 'failed');
+  const audits = (await db.collection('net_audit').find({}).toArray()).map((x: any) => x.type);
+  assert.ok(audits.includes('gh_pr_failed')); assert.ok(!audits.includes('gh_pr_mock'));
 });
 test('live path opens a branch and a PR, never merges', async () => {
   process.env.GITHUB_PR_TOKEN = 't';

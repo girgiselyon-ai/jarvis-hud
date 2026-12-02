@@ -27,7 +27,7 @@ export function ProvidersCard() {
               <div className="flex flex-col min-w-0">
                 <span className={`font-semibold tracking-wider ${on ? 'text-[var(--text-main)]' : 'text-[var(--text-dim)]'}`}>{p.name}</span>
                 <span className="text-[10px] text-[var(--text-dim)] truncate">
-                  {PROV_LABEL[p.state] ?? p.state} // {p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'} // ok {ago(h?.lastOk)} // {h?.ok24h ?? 0}/{h?.fail24h ?? 0}
+                  {PROV_LABEL[p.state] ?? p.state} // ok {ago(h?.lastOk)} // {h?.ok24h ?? 0}/{h?.fail24h ?? 0}
                 </span>
               </div>
               <button

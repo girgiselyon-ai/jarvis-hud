@@ -51,14 +51,14 @@ export async function driveStatus(db: any): Promise<Doc> {
     email: c?.email ?? null,
     autoCreate: c?.autoCreate !== false,
     since: c?.since ?? null,
-    mode: c?.ct ? 'live' : 'mock',
+    mode: c?.ct ? 'live' : 'off',
     full: !!c?.full,
     needs: driveConfigured() ? null : 'OAuth client not set up on the server yet',
   };
 }
 
 export async function driveStart(db: any, host: string, full = false): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
-  if (!driveConfigured()) return { ok: false, error: 'Drive OAuth is not set up on the server yet (needs the Google client id and secret). Staying in MOCK mode.' };
+  if (!driveConfigured()) return { ok: false, error: 'Drive OAuth is not set up on the server yet (needs the Google client id and secret). Drive stays not connected.' };
   const state = crypto.randomBytes(24).toString('hex');
   await db.collection('drive_state').deleteMany({});
   await db.collection('drive_state').insertOne({ _id: state, at: Date.now() });

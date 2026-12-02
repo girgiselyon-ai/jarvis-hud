@@ -251,7 +251,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'gmailCalendar=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
       setGwNote(r.j.error ?? 'could not start the connection');
     }
-    if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files go back to MOCK mode. Files already in your Drive stay there.'); }
+    if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
     if (dDrive === true) {
       const r = await driveCall('drive_start');
       if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'drive=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
