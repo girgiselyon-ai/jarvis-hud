@@ -43,3 +43,11 @@ test('uploads accept any file type, with a safe fallback', () => {
   assert.equal(uploadMime(''), 'application/octet-stream');
   assert.equal(uploadMime('bad type\r\nx: y'), null);
 });
+test('full access is requested only when asked for, and the default stays drive.file', async () => {
+  process.env.GOOGLE_CLIENT_ID = 'cid'; process.env.GOOGLE_CLIENT_SECRET = 'sec'; process.env.JARVIS_MASTER_KEY = 'k'.repeat(40);
+  const db = { collection: () => ({ insertOne: async () => {}, deleteMany: async () => {} }) };
+  const a: any = await driveStart(db, 'h.app');
+  const b: any = await driveStart(db, 'h.app', true);
+  assert.equal(new URL(a.url).searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.file');
+  assert.equal(new URL(b.url).searchParams.get('scope'), 'https://www.googleapis.com/auth/drive');
+});

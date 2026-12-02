@@ -10,6 +10,9 @@ type Doc = Record<string, any>;
  *  The OAuth client id and secret live in server environment variables. The refresh token is sealed with the master key.
  *  Nothing here is ever sent to the browser or to a model. */
 export const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+export const FULL_SCOPE = 'https://www.googleapis.com/auth/drive';
+/** Access tokens minted for a connection that holds the full Drive scope. Used only to widen the JARVIS-folder check. */
+const fullTokens = new Set<string>();
 export const DRIVE_MIMES = new Set([
   'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'application/pdf',
   'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4',
@@ -49,20 +52,21 @@ export async function driveStatus(db: any): Promise<Doc> {
     autoCreate: c?.autoCreate !== false,
     since: c?.since ?? null,
     mode: c?.ct ? 'live' : 'mock',
+    full: !!c?.full,
     needs: driveConfigured() ? null : 'OAuth client not set up on the server yet',
   };
 }
 
-export async function driveStart(db: any, host: string): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+export async function driveStart(db: any, host: string, full = false): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   if (!driveConfigured()) return { ok: false, error: 'Drive OAuth is not set up on the server yet (needs the Google client id and secret). Staying in MOCK mode.' };
   const state = crypto.randomBytes(24).toString('hex');
   await db.collection('drive_state').deleteMany({});
   await db.collection('drive_state').insertOne({ _id: state, at: Date.now() });
   const p = new URLSearchParams({
-    client_id: process.env.GOOGLE_CLIENT_ID as string, redirect_uri: redirectUri(host), response_type: 'code', scope: SCOPE,
+    client_id: process.env.GOOGLE_CLIENT_ID as string, redirect_uri: redirectUri(host), response_type: 'code', scope: full ? FULL_SCOPE : SCOPE,
     access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state,
   });
-  await audit(db, 'drive_connect_started', 'drive', 'scope drive.file');
+  await audit(db, 'drive_connect_started', 'drive', full ? 'scope drive (FULL access, requested by the user)' : 'scope drive.file');
   return { ok: true, url: `https://accounts.google.com/o/oauth2/v2/auth?${p}` };
 }
 
@@ -78,14 +82,16 @@ export async function driveCallback(db: any, host: string, code: string, state: 
   });
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.refresh_token) { await audit(db, 'drive_connect_failed', 'drive', `token exchange ${r.status}`); return { ok: false, error: 'token' }; }
-  if (!String(j.scope ?? '').includes('drive.file')) { await audit(db, 'drive_connect_failed', 'drive', 'scope not granted'); return { ok: false, error: 'scope' }; }
+  const granted = String(j.scope ?? '').split(/\s+/);
+  const full = granted.includes(FULL_SCOPE);
+  if (!full && !granted.includes(SCOPE)) { await audit(db, 'drive_connect_failed', 'drive', 'scope not granted'); return { ok: false, error: 'scope' }; }
   let email: string | null = null;
   try {
     const a: any = await (await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { authorization: `Bearer ${j.access_token}` } })).json();
     email = a?.user?.emailAddress ?? null;
   } catch { /* the account label is optional */ }
-  await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { ...seal(j.refresh_token, key), email, since: new Date().toISOString(), folderId: null } }, { upsert: true });
-  await audit(db, 'drive_connected', 'drive', `scope drive.file${email ? ', ' + email : ''}`);
+  await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { ...seal(j.refresh_token, key), email, since: new Date().toISOString(), folderId: null, full } }, { upsert: true });
+  await audit(db, 'drive_connected', 'drive', `scope ${full ? 'drive (FULL access)' : 'drive.file'}${email ? ', ' + email : ''}`);
   return { ok: true };
 }
 
@@ -118,11 +124,16 @@ async function accessToken(db: any): Promise<{ token: string; conn: Doc } | null
     if (j?.error === 'invalid_grant') { await db.collection('drive_conn').deleteOne({ _id: 'main' }); await audit(db, 'drive_disconnected', 'drive', 'Google no longer accepts the saved access, so JARVIS switched Drive off'); }
     return null;
   }
+  if (c.full) fullTokens.add(j.access_token);
   return { token: j.access_token, conn: c };
 }
 
 async function folder(db: any, token: string, conn: Doc): Promise<string> {
   if (conn.folderId) return conn.folderId;
+  // Reconnecting must not create a second JARVIS folder: reuse the one that already exists.
+  const q = new URLSearchParams({ q: `'root' in parents and trashed=false and mimeType='application/vnd.google-apps.folder' and name='JARVIS'`, fields: 'files(id)', pageSize: '1' });
+  const ex: any = await (await fetch(`https://www.googleapis.com/drive/v3/files?${q}`, { headers: { authorization: `Bearer ${token}` } })).json().catch(() => ({}));
+  if (ex.files?.[0]?.id) { await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { folderId: ex.files[0].id } }); return ex.files[0].id; }
   const r: any = await (await fetch('https://www.googleapis.com/drive/v3/files', {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'JARVIS', mimeType: 'application/vnd.google-apps.folder' }),
@@ -167,7 +178,14 @@ const FOLDER = 'application/vnd.google-apps.folder';
 const hdr = (t: string): Record<string, string> => ({ authorization: `Bearer ${t}` });
 
 /** True only when `id` is the JARVIS root or sits (at any depth) inside it. Every Drive action checks this first. */
-async function inTree(token: string, root: string, id: string): Promise<boolean> {
+async function inTree(token: string, root: string, id: string, strict = false): Promise<boolean> {
+  if (fullTokens.has(token) && !strict) {
+    // Full Drive access: any existing, non-trashed item is reachable. Writes still wait for the user's APPROVE.
+    if (id === 'root') return true;
+    const r = await fetch(`${API}/${encodeURIComponent(id)}?fields=id,trashed`, { headers: hdr(token) });
+    const f: any = await r.json().catch(() => ({}));
+    return r.ok && !!f.id && !f.trashed;
+  }
   let cur = id;
   for (let i = 0; i < 12; i++) {
     if (cur === root) return true;
@@ -360,8 +378,8 @@ export async function queueDriveAction(db: any, type: unknown, args: unknown, so
   if (v.type === 'mkdir' || v.type === 'write_text') v.args.parentId = v.args.parentId || c.root;
   const id = 'dra-' + crypto.randomBytes(6).toString('hex');
   const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
-  if ((v.type === 'mkdir' || v.type === 'write_text') && conn?.autoCreate !== false) {
-    // Auto lane: only creates something new, only inside JARVIS, never over an existing name. DLP already passed above.
+  if ((v.type === 'mkdir' || v.type === 'write_text') && conn?.autoCreate !== false && (await inTree(c.token, c.root, String(v.args.parentId), true))) {
+    // Auto lane: only creates something new, only inside JARVIS (checked strictly, even with full access), never over an existing name. DLP already passed above.
     if (await nameTaken(c, String(v.args.parentId), String(v.args.name))) return { ok: false, error: `"${v.args.name}" already exists there. JARVIS never overwrites by creating. Pick another name, or propose an overwrite (needs approval).` };
     const h = driveHash(id, v.type, v.args);
     await db.collection('drive_actions').insertOne({ _id: id, type: v.type, args: v.args, labels, hash: h, status: 'approved', auto: true, source, createdAt: now, approvedAt: now });
@@ -425,7 +443,7 @@ async function runDrive(db: any, type: DriveType, a: Doc): Promise<{ ok: boolean
   if (type === 'move') {
     const m: any = await (await fetch(`${API}/${encodeURIComponent(a.fileId)}?fields=parents`, { headers: hdr(c.token) })).json().catch(() => ({}));
     if (a.fileId === c.root) return { ok: false, result: 'the JARVIS root cannot be moved' };
-    if (await inTree(c.token, a.fileId, a.toFolderId)) return { ok: false, result: 'cannot move a folder into itself' };
+    if (await inTree(c.token, a.fileId, a.toFolderId, true)) return { ok: false, result: 'cannot move a folder into itself' };
     const q = new URLSearchParams({ addParents: a.toFolderId, removeParents: (m.parents ?? []).join(',') });
     const r = await fetch(`${API}/${encodeURIComponent(a.fileId)}?${q}`, { method: 'PATCH', headers: jh, body: '{}' });
     return { ok: r.ok, result: r.ok ? 'moved' : `Drive said ${r.status}` };

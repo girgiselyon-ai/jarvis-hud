@@ -191,7 +191,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
   useEffect(() => {
     void loadBrain();
   }, [loadBrain]);
-  const [drive, setDrive] = useState<{ configured: boolean; connected: boolean; email: string | null; autoCreate?: boolean } | null>(null);
+  const [drive, setDrive] = useState<{ configured: boolean; connected: boolean; email: string | null; autoCreate?: boolean; full?: boolean } | null>(null);
   const [dDrive, setDDrive] = useState<boolean | null>(null);
   const [driveNote, setDriveNote] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('drive');
@@ -339,6 +339,18 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           <input type="checkbox" aria-label="Google Drive storage" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
         </label>
         {drive?.connected && (
+          <div className="flex items-center justify-between gap-2 font-mono-tech text-[11px] text-[var(--text-main)]">
+            <span>Drive access: <b className={drive.full ? 'text-[var(--primary)]' : 'text-[var(--text-dim)]'}>{drive.full ? 'FULL (whole Drive, every change needs your approval)' : 'JARVIS folder only'}</b></span>
+            {!drive.full && (
+              <button type="button" className="border border-[var(--primary)] px-2 py-0.5 text-[var(--primary)] shrink-0" onClick={async () => {
+                const r = await driveCall('drive_start', { full: true });
+                if (r.ok && r.j.url) { window.location.href = r.j.url; return; }
+                setDriveNote(r.j.error ?? 'could not start the connection');
+              }}>GRANT FULL DRIVE ACCESS</button>
+            )}
+          </div>
+        )}
+        {drive?.connected && (
           <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
             <span>Auto-create new files and folders in JARVIS, no approval <b className="text-[var(--text-dim)]">(delete, overwrite, move always ask)</b></span>
             <input type="checkbox" aria-label="Auto-create in Drive" checked={autoV} onChange={(e) => setDAuto(e.target.checked === (drive?.autoCreate !== false) ? null : e.target.checked)} />
@@ -356,7 +368,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           </div>
         )}
         {drive?.connected && <RestoreFromBackup onNote={setDriveNote} />}
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. JARVIS can only see files it creates itself in a "JARVIS" folder, never the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Off by default. Turn on, press SAVE, and Google asks you to allow JARVIS. By default JARVIS only sees files it creates in a "JARVIS" folder. Only if you press GRANT FULL DRIVE ACCESS (and approve it at Google) can he see the rest of your Drive. It stays connected until you turn it off here. Turning it off revokes the access at Google and deletes the saved token. Not connected: big files are only labelled MOCK placeholders and nothing is stored.{drive && !drive.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
         {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
       </div>
         </>

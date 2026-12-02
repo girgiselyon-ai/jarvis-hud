@@ -215,7 +215,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       if (a.startsWith('drive_')) {
         const host = String(req.headers.host);
-        if (a === 'drive_start') { const r = await driveStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'drive_start') { const r = await driveStart(db, host, b.full === true); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_disconnect') { res.status(200).json({ ...(await driveDisconnect(db)), status: await driveStatus(db) }); return; }
         if (a === 'drive_project_folder') { const r = await driveProjectFolder(db, b.name); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_upload_session') { const r = await driveUploadSession(db, host, b.name, b.mime, b.size, b.parentId); res.status(r.ok ? 200 : 400).json(r); return; }

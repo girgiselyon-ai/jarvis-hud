@@ -97,7 +97,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'drive', title: 'Drive: what JARVIS can touch', tags: 'drive scope folder jarvis backups knowledge wiki projects',
     lines: [
-      'JARVIS only sees the JARVIS folder in your Drive (the drive.file scope). Everything he saves lives inside it: projects, knowledge, the wiki mirror and backups.',
+      'JARVIS sees the JARVIS folder in your Drive by default (the drive.file scope). GRANT FULL DRIVE ACCESS in this section lets him browse and, with your approval, change the whole Drive (deletes go to the Trash). Everything he saves lives inside it: projects, knowledge, the wiki mirror and backups.',
       'Deleting from Drive moves the file to the trash, so it can be restored for 30 days.',
       'Backups are full copies of the store, and restoring one is a proposal with a hash: you see the plan and the counts before anything is replaced. Keys and tokens are never restored from a backup.',
     ],
