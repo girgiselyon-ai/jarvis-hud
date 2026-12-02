@@ -172,6 +172,8 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
   const [brain, setBrainState] = useState('groq');
   const [brainInfo, setBrainInfo] = useState<Record<string, string>>({});
   const [brainList, setBrainList] = useState<Array<{ id: string; name: string }>>([]);
+  const [notBrains, setNotBrains] = useState<string[]>([]);
+  const [brainNote, setBrainNote] = useState('');
   const loadBrain = useCallback(async (body?: Record<string, unknown>) => {
     try {
       const r = await fetch('/api/network', {
@@ -179,11 +181,19 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
         headers: { 'content-type': 'application/json', ...authHeaders() },
         ...(body ? { body: JSON.stringify(body) } : {}),
       });
-      if (!r.ok) return;
-      const j = (await r.json()) as { brain: string; providers: Array<{ id: string; name: string; state: string }> };
+      if (!r.ok) {
+        if (body?.action === 'set_brain') {
+          const j = (await r.json().catch(() => ({}))) as { error?: string };
+          setBrainNote(j.error ?? 'The brain was not changed.');
+        }
+        return;
+      }
+      const j = (await r.json()) as { brain: string; providers: Array<{ id: string; name: string; state: string; canBrain?: boolean }> };
       setBrainState(j.brain);
       setBrainInfo(Object.fromEntries(j.providers.map((p) => [p.id, p.state])));
-      setBrainList(j.providers.filter((p) => p.id !== 'groq').map((p) => ({ id: p.id, name: p.name })));
+      setBrainList(j.providers.filter((p) => p.id !== 'groq' && p.canBrain !== false).map((p) => ({ id: p.id, name: p.name })));
+      setNotBrains(j.providers.filter((p) => p.canBrain === false).map((p) => p.name));
+      if (body?.action === 'set_brain') setBrainNote('');
     } catch {
       /* keep last known */
     }
@@ -312,6 +322,10 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
           })}
         </select>
       </label>
+      {notBrains.length > 0 && (
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Not offered as a brain: {notBrains.join(', ')} - these providers have no chat capability (they do images, search or tasks only), so they cannot answer conversations.</div>
+      )}
+      {brainNote && <div className="font-mono-tech text-[10px] text-[var(--alert)]">{brainNote}</div>}
       <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
         <span>Lock after idle (minutes)</span>
         <select

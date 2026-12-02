@@ -1,6 +1,7 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
 import { UNCERTAINTY_RULE, honestyPass } from './_lib/honesty.js';
 import { CLARIFICATION_RULE, parseQuestionLine } from './_lib/clarify.js';
+import { parseReportedUsage, recordUsage, type ReportedUsage } from './_lib/usage.js';
 import { PERSONA_EN } from '../src/lib/persona.js';
 import { coreContext } from './_lib/core.js';
 import { profileContext } from './_lib/profile.js';
@@ -842,6 +843,14 @@ export default async function handler(req: any, res: any): Promise<void> {
     } catch { /* task routing is optional; the ladder still applies */ }
   }
   if (plan.kind === 'groq' && plan.fallback) route.fallback = plan.fallback;
+  /** Stage 7 fix: the main chat path meters usage exactly like the gateway does - provider-reported numbers only. */
+  const usageKind = (provider: string): 'openai' | 'anthropic' => (provider === 'anthropic' ? 'anthropic' : 'openai');
+  let usedAccount = 'deployment key';
+  const meterReply = async (usageSource: any): Promise<void> => {
+    if (!dbRef) return;
+    const reported = parseReportedUsage(usageKind(String((route as any).provider ?? 'groq')), usageSource);
+    if (reported) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported });
+  };
   const callGroq = (model: string, deep: boolean): Promise<Response> =>
     fetch(GROQ_URL, {
       method: 'POST',
@@ -857,7 +866,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         temperature: deep ? 0.6 : 0.85,
         max_tokens: deep ? 2500 : 900,
         reasoning_effort: deep ? 'high' : 'low',
-        ...(wantStream ? { stream: true } : {}),
+        ...(wantStream ? { stream: true, stream_options: { include_usage: true } } : {}),
       }),
     });
   const callExternal = (p: Extract<BrainPlan, { kind: 'real' }>): Promise<Response> => {
@@ -873,7 +882,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         tool_choice: 'auto',
         temperature: 0.85,
         max_tokens: 1500,
-        ...(wantStream ? { stream: true } : {}),
+        ...(wantStream ? { stream: true, stream_options: { include_usage: true } } : {}),
       }),
     });
   };
@@ -883,8 +892,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     const gk = process.env.GEMINI_API_KEY;
     const msgs = withImages([{ role: 'system', content: sysP(req.body?.project) }, ...(gk ? withGeminiThoughts(history) : history)], images);
     return gk
-      ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true } : {}) }) })
-      : fetch(GROQ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct', messages: msgs, temperature: 0.4, max_tokens: 1200, ...(wantStream ? { stream: true } : {}) }) });
+      ? fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${gk}` }, body: JSON.stringify({ model: process.env.GEMINI_MODEL ?? 'gemini-flash-lite-latest', messages: msgs, temperature: 0.4, max_tokens: 1500, ...(wantStream ? { stream: true, stream_options: { include_usage: true } } : {}) }) })
+      : fetch(GROQ_URL, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${key}` }, body: JSON.stringify({ model: process.env.GROQ_VISION_MODEL ?? 'meta-llama/llama-4-scout-17b-16e-instruct', messages: msgs, temperature: 0.4, max_tokens: 1200, ...(wantStream ? { stream: true, stream_options: { include_usage: true } } : {}) }) });
   };
   try {
     let response: Response | null = null;
@@ -944,6 +953,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (r && r.ok) {
         response = r;
         route.provider = c.brain;
+        usedAccount = c.brain === 'groq' ? 'deployment key' : `your ${c.label} key`;
         route.requested = plan.brain;
         route.resolved = 'standard';
         route.model = `${c.brain}/${c.model}`;
@@ -971,6 +981,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
     if (wantStream && response.ok && response.body) {
       let streamChars = 0;
+      let streamUsage: ReportedUsage | null = null;
       res.status(200);
       res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
       res.setHeader('Cache-Control', 'no-store, no-transform');
@@ -993,6 +1004,10 @@ export default async function handler(req: any, res: any): Promise<void> {
             j = JSON.parse(payload);
           } catch {
             continue;
+          }
+          if (j?.usage) {
+            const u = parseReportedUsage(usageKind(String((route as any).provider ?? 'groq')), j);
+            if (u) streamUsage = u;
           }
           const delta = j?.choices?.[0]?.delta ?? {};
           if (typeof delta.content === 'string' && delta.content) {
@@ -1020,6 +1035,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       ev('reply_sent', { chars: streamChars, ms: Date.now() - t0, mock: false });
       await flush(true);
+      if (dbRef && streamUsage) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported: streamUsage }).catch(() => {});
       const q = parseQuestionLine(text.trim());
       const hon = honestyPass(q.text, contents);
       res.write(`data: ${JSON.stringify({ done: true, text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question } })}\n\n`);
@@ -1035,6 +1051,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
 
     const message = data?.choices?.[0]?.message ?? {};
+    await meterReply(data);
     const functionCalls = (Array.isArray(message.tool_calls) ? message.tool_calls : []).map(
       (call: any) => {
         let args: Record<string, unknown> = {};

@@ -76,7 +76,6 @@ export function NetworkPanel() {
       setMList((m) => ({ ...m, [id]: r.ok ? { models: j.models ?? [], source: j.source ?? '', why: j.why ?? '' } : { models: [], source: '', why: j.error ?? 'refused' } }));
     } catch { setMList((m) => ({ ...m, [id]: { models: [], source: '', why: 'network link unavailable' } })); }
   };
-  const [showAudit, setShowAudit] = useState(false);
   const [gDraft, setGDraft] = useState<Record<string, unknown>>({});
   const [pDraft, setPDraft] = useState<Record<string, Partial<Policy>>>({});
   const [tProv, setTProv] = useState('openai');
@@ -322,16 +321,7 @@ export function NetworkPanel() {
           </div>
         )}
       </div>
-      <button type="button" className="self-start font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]" onClick={() => setShowAudit((v) => !v)}>
-        {showAudit ? 'HIDE NETWORK AUDIT' : 'NETWORK AUDIT'}
-      </button>
-      {showAudit && (
-        <div className="max-h-36 overflow-y-auto flex flex-col gap-1 font-mono-tech text-[10px] text-[var(--text-dim)]">
-          {ov.audit.length === 0 ? <span>No network activity yet.</span> : ov.audit.map((a, i) => (
-            <span key={i}>{a.at.slice(5, 16).replace('T', ' ')} {a.type} {a.target} {a.detail}</span>
-          ))}
-        </div>
-      )}
+      <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">The network audit moved to its own AUDIT tab, after ORDER.</div>
     </div>
   );
 }

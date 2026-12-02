@@ -24,6 +24,7 @@ import { WikiPanel } from './components/WikiPanel';
 import { useView } from './lib/view';
 import { HealthPanel } from './components/HealthPanel';
 import { LadderPanel } from './components/LadderPanel';
+import { NetworkAuditPanel } from './components/NetworkAuditPanel';
 import { CustomProvidersPanel } from './components/CustomProvidersPanel';
 import { GuidePanel } from './components/GuidePanel';
 import { NetworkPanel } from './components/NetworkPanel';
@@ -212,6 +213,7 @@ function Shell() {
               { id: 'keys', label: 'KEYS & LIMITS', hint: 'Keys stay on the server and are never shown. Set limits and test.', node: <NetworkPanel /> },
               { id: 'custom', label: 'CUSTOM PROVIDERS', hint: 'Add your own OpenAI-compatible services, then enable, test or remove them.', node: <CustomProvidersPanel /> },
               { id: 'order', label: 'ORDER', hint: 'Move up or down, then SAVE. The next request follows it.', node: <LadderPanel /> },
+              { id: 'netaudit', label: 'AUDIT', hint: 'Every network decision JARVIS made, in order.', node: <NetworkAuditPanel /> },
             ]} />
           </TabFrame>
         )}

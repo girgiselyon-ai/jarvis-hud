@@ -31,7 +31,7 @@ export function HealthPanel() {
         <button className={btn} onClick={() => void load()}>REFRESH</button>
       </div>
 
-      <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">FREE-TIER LIMITS TODAY {lim ? `(${lim.day}, UTC)` : ''}</div>
+      <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">PROVIDER LIMITS TODAY - EVERY ENABLED PROVIDER {lim ? `(${lim.day}, UTC)` : ''}</div>
       <div className="grid gap-2 sm:grid-cols-2">
         {(lim?.providers ?? []).map((p: any) => (
           <div key={p.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded p-2 font-mono-tech text-[11px]">

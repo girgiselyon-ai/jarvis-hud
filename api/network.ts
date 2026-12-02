@@ -3,6 +3,7 @@ import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { BRAINS, BRAIN_IDS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
+import { PROVIDERS_META } from './_lib/providers-meta.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
 import { providerRecords } from './_lib/provider-records.js';
@@ -115,11 +116,13 @@ export async function verifyKey(provider: string, secret: string, reg?: Doc | nu
     case 'cloudflare': {
       const m = /^([a-f0-9]{32}):(.+)$/.exec(secret);
       if (!m) return { status: 'failed', note: 'saved value is not ACCOUNT_ID:API_TOKEN' };
-      // Diagnose which half failed: the token alone, or the token against this account id.
+      // Diagnose which half failed: the token alone, or Workers AI on this account. We probe the
+      // surface the app actually uses (Workers AI models list), not the broader account-token read
+      // that a Workers-AI-scoped token is rightly denied.
       const tok = await get('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${m[2]}` });
       if (tok !== 'verified') return { status: 'failed', note: 'the API token itself was rejected (revoked, mistyped, or it is a Global API Key - verify needs an API Token)' };
-      const acct = await get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/tokens/verify`, { Authorization: `Bearer ${m[2]}` });
-      return acct === 'verified' ? { status: 'verified', note: 'token valid for this account' } : { status: 'failed', note: 'token is valid but this account id rejected it: re-check the account id, and that the token was created for this account with Workers AI access' };
+      const ai = await get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/ai/models`, { Authorization: `Bearer ${m[2]}` });
+      return ai === 'verified' ? { status: 'verified', note: 'token valid, Workers AI reachable on this account' } : { status: 'failed', note: 'token is valid but Workers AI on this account rejected it: re-check the account id, and that the token has Workers AI access on this account' };
     }
     case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return { status: r.ok ? 'verified' : 'failed' }; } catch { return { status: 'failed' }; } }
     case 'gemini': return { status: await get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret }) };
@@ -168,6 +171,7 @@ export async function overview(db: any): Promise<Doc> {
     delete (pol as Doc)._id;
     return {
       id: p.id, name: p.name, category: p.category, docs: p.docs, keyLink: (p as Doc).keyLink ?? '', keyHow: (p as Doc).keyHow ?? '', registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
+      canBrain: p.registry || BRAIN_IDS.includes(p.id),
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null, verifyNote: c.verifyNote ?? '' } : null,
       policy: pol,
       health: healthOf(p.id),
@@ -240,7 +244,12 @@ export default async function handler(req: any, res: any): Promise<void> {
       const brain = String(b.brain ?? '');
       const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
       if (![...BRAIN_IDS, ...regIds].includes(brain as any)) {
-        res.status(400).json({ error: 'unknown brain' });
+        const known = PROVIDERS_META.find((m) => m.id === brain);
+        if (known) {
+          res.status(400).json({ error: `${known.name} is not a chat brain. Its registered capabilities do not include answering chat, so it cannot be the default brain. Pick a provider with a brain capability.` });
+        } else {
+          res.status(400).json({ error: 'unknown brain' });
+        }
         return;
       }
       await policies.updateOne({ _id: 'brain' }, { $set: { brain, at: new Date().toISOString() } }, { upsert: true });

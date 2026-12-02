@@ -250,7 +250,11 @@ export async function planBrain(db: any): Promise<BrainPlan> {
   const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const id = String(sel?.brain ?? 'groq');
   const ok = BRAIN_IDS.includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
-  if (!ok || id === 'groq') return planFor(db, ok ? id : 'groq');
+  if (!ok) {
+    await brainAudit(db, 'brain_fallback', id, 'selected brain is not a chat-capable provider; falling back to Groq');
+    return planFor(db, 'groq');
+  }
+  if (id === 'groq') return planFor(db, id);
   const pol: Doc | null = await db.collection('net_policy').findOne({ _id: id });
   if (pol?.enabled) return planFor(db, id);
   for (const cand of await ladderFor(db, id)) {

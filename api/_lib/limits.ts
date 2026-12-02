@@ -1,3 +1,4 @@
+import { PROVIDERS_META } from './providers-meta.js';
 // Free-tier limit tracking. Every response from a known provider is observed (never the request, never any key):
 // status, the rate-limit headers the provider sends, and an own per-day request counter.
 type Doc = Record<string, any>;
@@ -6,6 +7,12 @@ export const PROVIDER_HOSTS: Record<string, string> = {
   'api.groq.com': 'groq',
   'generativelanguage.googleapis.com': 'gemini',
   'api.tavily.com': 'tavily',
+  'api.openai.com': 'openai',
+  'api.anthropic.com': 'anthropic',
+  'openrouter.ai': 'openrouter',
+  'api.cloudflare.com': 'cloudflare',
+  'router.huggingface.co': 'huggingface',
+  'api-inference.huggingface.co': 'huggingface',
 };
 
 export function providerOf(url: string): string | null {
@@ -56,7 +63,17 @@ export async function limitsView(db: any): Promise<Doc> {
   const rows: Doc[] = await db.collection('limits').find({ day }).toArray();
   const by: Record<string, Doc> = {};
   for (const r of rows) by[String(r.provider)] = r;
-  const providers = Object.entries(FREE_TIER).map(([id, f]) => {
+  // Every enabled provider (or one with a saved key) gets a card, not only the three with known free-tier numbers.
+  const [pols, creds]: [Doc[], Doc[]] = await Promise.all([
+    db.collection('net_policy').find({}).toArray(),
+    db.collection('net_credentials').find({}).toArray(),
+  ]);
+  const ids = new Set<string>(['groq']);
+  for (const p of pols) if ((p as Doc).enabled) ids.add(String((p as Doc)._id));
+  for (const c of creds) ids.add(String((c as Doc)._id));
+  const meta = new Map(PROVIDERS_META.map((m) => [m.id, m.name]));
+  const providers = [...ids].sort().map((id) => {
+    const f = FREE_TIER[id] ?? { label: meta.get(id) ?? id, role: '', note: 'This provider does not publish remaining quota. JARVIS shows the requests it counted and any 429 errors.', headers: false };
     const r = by[id];
     const s = summarize((r?.headers ?? {}) as Record<string, string>);
     const bill = !!r && r.lastStatus === 402;
