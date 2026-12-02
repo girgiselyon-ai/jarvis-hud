@@ -187,7 +187,7 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
       const id = chain[i];
       const st = (await providerStates(db)).find((p) => p.id === id);
       if (c.provider === 'free' && st && !st.optedIn) continue; // switched off in the IMAGES chain: never tried or listed (a direct paid card pins its provider)
-      if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: 'not connected, skipped' }); continue; }
+      if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: st?.state === 'disabled' ? 'off in KEYS & LIMITS, skipped' : st?.state === 'kill_switch' ? 'kill switch on, skipped' : 'not connected, skipped' }); continue; }
       const stepPaid = id in CHAIN_PAID;
       if (stepPaid && CHAIN_PAID[id].unitUsd !== null) {
         const limit = st.dailyLimitUsd;

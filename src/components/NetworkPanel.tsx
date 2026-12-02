@@ -137,6 +137,17 @@ export function NetworkPanel() {
   const editGlobal = (patch: Record<string, unknown>) => setGDraft((d) => ({ ...d, ...patch }));
   const gv = <K extends keyof Overview['global']>(k: K) => (k in gDraft ? gDraft[k as string] : g[k]) as Overview['global'][K];
   const pol = (p: Provider): Policy => ({ ...p.policy, ...(pDraft[p.id] ?? {}) });
+  // One click connects an image/search provider, like the old IMAGES chain CONNECT did:
+  // save the key, switch the provider on with its current limits, and verify the key.
+  const saveKey = async (p: Provider) => {
+    await call({ action: 'set_credential', provider: p.id, secret });
+    setSecret('');
+    if (p.category === 'image' || p.category === 'search') {
+      const cur = pol(p);
+      await call({ action: 'set_provider', provider: p.id, enabled: true, mode: 'real', allowAutomaticRouting: cur.allowAutomaticRouting, allowedModels: cur.allowedModels, dailySpendLimitUsd: cur.dailySpendLimitUsd, monthlySpendLimitUsd: cur.monthlySpendLimitUsd, maxSensitivityAllowed: cur.maxSensitivityAllowed, privacyPolicyAccepted: cur.privacyPolicyAccepted, pricingKnown: cur.pricingKnown });
+      await call({ action: 'verify_credential', provider: p.id });
+    }
+  };
   const saveAll = async () => {
     if (Object.keys(gDraft).length) await call({ action: 'set_global', ...g, ...gDraft });
     for (const id of Object.keys(pDraft)) {
@@ -226,7 +237,7 @@ export function NetworkPanel() {
                 {!p.local && (
                 <div className="flex gap-1.5">
                   <input className={`${input} flex-1 min-w-0`} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={p.id === 'cloudflare' ? (p.credential ? 'replace ACCOUNT_ID:API_TOKEN' : 'paste ACCOUNT_ID:API_TOKEN (stored encrypted, never shown again)') : p.credential ? 'replace API key' : 'paste API key (stored encrypted, never shown again)'} />
-                  <button type="button" className={btn} disabled={!secret || !ov.masterKey.configured} onClick={async () => { await call({ action: 'set_credential', provider: p.id, secret }); setSecret(''); }}>SAVE KEY</button>
+                  <button type="button" className={btn} disabled={!secret || !ov.masterKey.configured} onClick={() => void saveKey(p)}>SAVE KEY</button>
                 </div>
                 )}
                 {p.credential && !p.local && (

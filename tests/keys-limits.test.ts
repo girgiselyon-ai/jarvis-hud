@@ -4,6 +4,7 @@ import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
 import { overview } from '../api/network.ts';
 import { userSearchKey, webSearch } from '../api/_lib/web.ts';
+import { providerStates } from '../api/_lib/media-service.ts';
 
 process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
 delete process.env.GEMINI_API_KEY;
@@ -72,4 +73,14 @@ test('webSearch prefers the stored tavily key and says when a saved key is off',
   assert.match(String(r2.results?.[0]?.snippet ?? ''), /switched OFF/);
   const notes = db.collection('net_audit').rows.filter((a: any) => a.type === 'web_search' || a.type === 'web_search_failed').map((a: any) => a.detail);
   assert.ok(!notes.some((d: string) => d.includes('tvly-stored')), 'key leaked into audit');
+});
+
+test('a saved image key without enabling stays off; enabling makes the chain step ready', async () => {
+  const db = fakeDb();
+  await db.collection('net_credentials').insertOne({ _id: 'cloudflare', ...seal('cloudflare', 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa:tokentokentokentokentoken'), status: 'unverified', last4: 'oken' });
+  let st = (await providerStates(db)).find((p) => p.id === 'cloudflare');
+  assert.equal(st.state, 'disabled'); // key saved in KEYS & LIMITS but never switched on: the bug Elyon hit
+  await db.collection('net_policy').insertOne({ _id: 'cloudflare', enabled: true, mode: 'real' });
+  st = (await providerStates(db)).find((p) => p.id === 'cloudflare');
+  assert.equal(st.state, 'ready');
 });
