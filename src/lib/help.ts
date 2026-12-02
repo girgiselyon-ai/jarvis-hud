@@ -35,7 +35,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   runs: {
     title: 'RUNS',
     what: 'Start an agent run and read its steps and result.',
-    steps: ['Pick the agent, write the task, then START. Nothing runs until you start it.', 'The steps appear as they happen; a failed step says so and is not hidden.', 'The result stays on this run. A run that would change something outside asks first.'],
+    steps: ['Pick the agent, write the task, then START. Nothing runs until you start it.', 'The orchestrator classifies the goal once (code, writing, analysis) and walks your brain ORDER, brains strong at that type first; every step line shows which brain answered it [provider . model].', 'The steps appear as they happen; a failed step says so and is not hidden. A paid provider that would need an approval is skipped with a note, the run never pauses, and the approval waits in WAITING FOR YOU.', 'The result stays on this run. A run that would change something outside asks first.'],
     note: 'A run without a real provider key is refused, not faked.',
   },
   pr: {

@@ -67,6 +67,8 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'drive_connect_started', 'gw_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
   // reminder management clicks are their own feedback
   'reminder_added', 'reminder_dismissed',
+  // orchestrator: the pick is covered by run_started; a skipped paid provider already leaves a pending approval in WAITING FOR YOU
+  'orchestrator_pick', 'orchestrator_skip',
   // bulk chatter
   'knowledge_part', 'chat_attach_shared', 'chat_attach_stored', 'chat_attach_withheld',
   // already covered by an inbox approval item (would double-notify)

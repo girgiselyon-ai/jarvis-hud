@@ -10,7 +10,7 @@ test('meaningful events are notices', () => {
 });
 
 test('noise and already-covered events stay quiet', () => {
-  for (const t of ['mcp_call', 'web_search', 'web_fetch', 'run_step', 'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'approval_requested', 'device_command_queued', 'knowledge_part']) {
+  for (const t of ['mcp_call', 'web_search', 'web_fetch', 'run_step', 'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'approval_requested', 'device_command_queued', 'knowledge_part', 'orchestrator_pick', 'orchestrator_skip']) {
     assert.equal(classifyAudit(t), 'skip', `${t} must stay quiet (covered elsewhere or noise)`);
   }
 });
