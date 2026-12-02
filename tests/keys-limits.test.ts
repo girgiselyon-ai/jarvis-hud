@@ -1,0 +1,75 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import { fakeDb } from './fakedb.ts';
+import { overview } from '../api/network.ts';
+import { userSearchKey, webSearch } from '../api/_lib/web.ts';
+
+process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
+delete process.env.GEMINI_API_KEY;
+delete process.env.TAVILY_API_KEY;
+const seal = (provider: string, secret: string) => {
+  const key = crypto.scryptSync(process.env.JARVIS_MASTER_KEY!, 'jarvis-net-v1', 32);
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from(provider));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+};
+
+test('KEYS & LIMITS lists image and search key rows; the brain ladder does not', async () => {
+  const db = fakeDb();
+  const ov = await overview(db);
+  const ids = ov.providers.map((p: any) => p.id);
+  for (const id of ['cloudflare', 'huggingface', 'tavily']) assert.ok(ids.includes(id), `${id} missing from KEYS & LIMITS`);
+  assert.equal(ov.providers.find((p: any) => p.id === 'cloudflare').category, 'image');
+  assert.equal(ov.providers.find((p: any) => p.id === 'tavily').category, 'search');
+  for (const id of ['cloudflare', 'huggingface', 'tavily']) assert.ok(!ov.ladder.includes(id), `${id} leaked into the brain ladder`);
+  // Every key row tells the user how to get the key and links to the official page that issues it.
+  for (const p of ov.providers) {
+    assert.ok(p.keyLink.startsWith('https://'), `${p.id} has no key link`);
+    assert.ok(String(p.keyHow).length > 40, `${p.id} has no key instructions`);
+  }
+  assert.equal(ov.providers.find((p: any) => p.id === 'gemini').keyLink, 'https://aistudio.google.com/app/apikey');
+  assert.equal(ov.providers.find((p: any) => p.id === 'cloudflare').keyLink, 'https://dash.cloudflare.com/profile/api-tokens');
+});
+
+test('a stored search key is used only while its provider is on', async () => {
+  const db = fakeDb();
+  assert.equal(await userSearchKey(db, 'tavily'), null);
+  await db.collection('net_credentials').insertOne({ _id: 'tavily', ...seal('tavily', 'tvly-test-key'), status: 'unverified', last4: '-key' });
+  assert.equal(await userSearchKey(db, 'tavily'), 'off'); // saved but not enabled
+  await db.collection('net_policy').insertOne({ _id: 'tavily', enabled: true, mode: 'real' });
+  assert.equal(await userSearchKey(db, 'tavily'), 'tvly-test-key');
+  await db.collection('net_policy').updateOne({ _id: 'tavily' }, { $set: { enabled: false } });
+  assert.equal(await userSearchKey(db, 'tavily'), 'off');
+});
+
+test('webSearch prefers the stored tavily key and says when a saved key is off', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true, killSwitch: { active: false } });
+  await db.collection('net_credentials').insertOne({ _id: 'tavily', ...seal('tavily', 'tvly-stored-9999'), status: 'verified', last4: '9999' });
+  await db.collection('net_policy').insertOne({ _id: 'tavily', enabled: true, mode: 'real' });
+  const seen: string[] = [];
+  const orig = globalThis.fetch;
+  globalThis.fetch = (async (url: any, init: any) => {
+    seen.push(`${String(url)}|${init?.headers?.authorization ?? ''}`);
+    return new Response(JSON.stringify({ results: [{ title: 't', url: 'https://x.test', content: 'c' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as any;
+  try {
+    const r = await webSearch(db, 'cairo weather');
+    assert.equal(r.ok, true);
+    assert.equal(r.engine, 'tavily');
+    assert.ok(seen.some((s) => s.startsWith('https://api.tavily.com/search|Bearer tvly-stored-9999')), `stored key not used: ${seen}`);
+  } finally {
+    globalThis.fetch = orig;
+  }
+  // Saved key switched off: no usable key, the answer is an honest MOCK that says a saved key is off, nothing is searched.
+  await db.collection('net_policy').updateOne({ _id: 'tavily' }, { $set: { enabled: false } });
+  const r2 = await webSearch(db, 'cairo weather');
+  assert.equal(r2.ok, true);
+  assert.equal(r2.mock, true);
+  assert.match(String(r2.results?.[0]?.snippet ?? ''), /switched OFF/);
+  const notes = db.collection('net_audit').rows.filter((a: any) => a.type === 'web_search' || a.type === 'web_search_failed').map((a: any) => a.detail);
+  assert.ok(!notes.some((d: string) => d.includes('tvly-stored')), 'key leaked into audit');
+});

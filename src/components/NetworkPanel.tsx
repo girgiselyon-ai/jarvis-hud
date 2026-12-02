@@ -18,6 +18,8 @@ interface Provider {
   name: string;
   category: string;
   docs: string;
+  keyLink: string;
+  keyHow: string;
   credential: { last4: string; status: string; updatedAt: string; verifiedAt: string | null } | null;
   policy: Policy;
   state: string;
@@ -193,8 +195,8 @@ export function NetworkPanel() {
       <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
         {ov.providers.map((p) => (
           <div key={p.id} className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30">
-            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); if (open !== p.id && !mList[p.id]) void loadModels(p.id); }}>
-              <span className="text-[var(--text-main)] tracking-wider">{p.name}</span>
+            <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); if (open !== p.id && !mList[p.id] && p.category !== 'image' && p.category !== 'search') void loadModels(p.id); }}>
+              <span className="text-[var(--text-main)] tracking-wider">{p.name}{(p.category === 'image' || p.category === 'search') && <span className="text-[10px] tracking-widest text-[var(--text-dim)]"> {p.category === 'image' ? '. IMAGES' : '. SEARCH'}</span>}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
                 {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
                 {p.local && <span className="text-[var(--accent)]">LOCAL</span>}
@@ -215,9 +217,15 @@ export function NetworkPanel() {
                     {pol(p).localCheck && <span className="text-[var(--text-dim)]">last check: {pol(p).localCheck!.ok ? 'reachable' : 'UNREACHABLE'} {pol(p).localCheck!.at.slice(0, 16).replace('T', ' ')} {pol(p).localCheck!.detail}</span>}
                   </div>
                 )}
+                {p.keyLink && !p.local && (
+                  <div className="text-[10px] text-[var(--text-dim)] flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    <span className="normal-case">{p.keyHow}</span>
+                    <a className="text-[var(--primary)] tracking-widest" href={p.keyLink} target="_blank" rel="noreferrer">GET A KEY &#8599;</a>
+                  </div>
+                )}
                 {!p.local && (
                 <div className="flex gap-1.5">
-                  <input className={`${input} flex-1 min-w-0`} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={p.credential ? 'replace API key' : 'paste API key (stored encrypted, never shown again)'} />
+                  <input className={`${input} flex-1 min-w-0`} type="password" autoComplete="off" value={secret} onChange={(e) => setSecret(e.target.value)} placeholder={p.id === 'cloudflare' ? (p.credential ? 'replace ACCOUNT_ID:API_TOKEN' : 'paste ACCOUNT_ID:API_TOKEN (stored encrypted, never shown again)') : p.credential ? 'replace API key' : 'paste API key (stored encrypted, never shown again)'} />
                   <button type="button" className={btn} disabled={!secret || !ov.masterKey.configured} onClick={async () => { await call({ action: 'set_credential', provider: p.id, secret }); setSecret(''); }}>SAVE KEY</button>
                 </div>
                 )}
@@ -231,9 +239,12 @@ export function NetworkPanel() {
                 <div className="grid grid-cols-2 gap-2 text-[10px] tracking-widest text-[var(--text-dim)]">
                   <label className="flex flex-col gap-1">DAILY USD<input className={input} type="number" min={0} value={pol(p).dailySpendLimitUsd} onChange={(e) => editProvider(p, { dailySpendLimitUsd: Number(e.target.value) })} /></label>
                   <label className="flex flex-col gap-1">MONTHLY USD<input className={input} type="number" min={0} value={pol(p).monthlySpendLimitUsd} onChange={(e) => editProvider(p, { monthlySpendLimitUsd: Number(e.target.value) })} /></label>
+                  {(p.category !== 'image' && p.category !== 'search') && (
                   <label className="flex flex-col gap-1">MAX SENSITIVITY
                     <select className={input} value={pol(p).maxSensitivityAllowed} onChange={(e) => editProvider(p, { maxSensitivityAllowed: e.target.value })}>{SENS.map((s) => <option key={s} value={s}>{s}</option>)}</select>
                   </label>
+                  )}
+                  {(p.category !== 'image' && p.category !== 'search') && (
                   <div className="flex flex-col gap-1 col-span-2" data-testid={`models-${p.id}`}>
                     <div className="flex items-center gap-3">ALLOWED MODELS (pick; the first picked is the main one)
                       <button type="button" className="text-[var(--primary)]" onClick={() => void loadModels(p.id)}>{mList[p.id]?.busy ? 'LOADING...' : 'RELOAD LIST'}</button>
@@ -246,10 +257,15 @@ export function NetworkPanel() {
                       })}
                     </div>
                   </div>
+                  )}
                 </div>
                 <div className="flex flex-wrap gap-4 text-[11px] text-[var(--text-main)]">
+                  {(p.category !== 'image' && p.category !== 'search') && (
+                  <>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).privacyPolicyAccepted} onChange={(e) => editProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).allowAutomaticRouting} onChange={(e) => editProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
+                  </>
+                  )}
                   <label className="flex items-center gap-1.5 text-[var(--alert)]"><input type="checkbox" checked={pol(p).mode === 'mock'} onChange={(e) => editProvider(p, { mode: e.target.checked ? 'mock' : 'real' })} />MOCK mode (simulated replies, no key, no spend)</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).enabled} onChange={(e) => editProvider(p, { enabled: e.target.checked })} />enabled</label>
                 </div>
@@ -262,7 +278,7 @@ export function NetworkPanel() {
       <div className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30 p-2.5 flex flex-col gap-2 font-mono-tech text-[11px]">
         <span className="text-[10px] tracking-widest text-[var(--text-dim)]">GATEWAY TEST (policy, DLP, budget, approval)</span>
         <div className="flex gap-1.5">
-          <select className={input} value={tProv} onChange={(e) => setTProv(e.target.value)}>{ov.providers.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+          <select className={input} value={tProv} onChange={(e) => setTProv(e.target.value)}>{ov.providers.filter((p) => p.category !== 'image' && p.category !== 'search').map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
           <select className={input} value={tSens} onChange={(e) => setTSens(e.target.value)}>{SENS.map((x) => <option key={x} value={x}>{x}</option>)}</select>
         </div>
         <div className="flex gap-1.5">

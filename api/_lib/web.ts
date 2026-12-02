@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { dlp } from './gateway.js';
-import { geminiSearchModels } from './brain.js';
+import { geminiSearchModels, masterKey, openSecret } from './brain.js';
 
 type Doc = Record<string, any>;
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -10,11 +10,28 @@ const audit = async (db: any, type: string, target: string, detail = ''): Promis
 const DAILY_SEARCH_CAP = 30;
 const DAILY_FETCH_CAP = 60;
 const MAX_BYTES = 400_000;
+
+/** A search key the user saved in KEYS & LIMITS wins over a server env key. Returns 'off' when a saved key exists but the provider is switched off or unopenable. */
+export async function userSearchKey(db: any, id: string): Promise<string | 'off' | null> {
+  const c: Doc | null = await db.collection('net_credentials').findOne({ _id: id });
+  if (!c) return null;
+  const pol: Doc | null = await db.collection('net_policy').findOne({ _id: id });
+  const mk = masterKey();
+  if (!pol?.enabled || pol?.mode === 'mock' || !mk) return 'off';
+  try {
+    return openSecret(id, c, mk) || 'off';
+  } catch {
+    return 'off';
+  }
+}
 const OUT_CHARS = 4000;
 
 export async function webStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('web_conf').findOne({ _id: 'main' });
-  return { enabled: c?.enabled !== false, keyed: !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY), provider: process.env.GEMINI_API_KEY ? 'Gemini grounding, then Tavily' : 'Tavily', mode: (process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY) ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+  const gk = await userSearchKey(db, 'gemini');
+  const tk = await userSearchKey(db, 'tavily');
+  const keyed = !!(gk && gk !== 'off') || !!(tk && tk !== 'off') || !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY);
+  return { enabled: c?.enabled !== false, keyed, provider: process.env.GEMINI_API_KEY ? 'Gemini grounding, then Tavily' : 'Tavily', mode: keyed ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
 }
 export async function setWebEnabled(db: any, on: boolean): Promise<void> {
   await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
@@ -50,7 +67,9 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
   const notes: string[] = [];
   for (const prov of await searchLadder(db)) {
     if (prov === 'gemini') {
-      const gk = process.env.GEMINI_API_KEY;
+      const uk = await userSearchKey(db, 'gemini');
+      if (uk === 'off') { notes.push('Gemini: off in KEYS & LIMITS'); continue; }
+      const gk = uk ?? process.env.GEMINI_API_KEY;
       if (!gk) { notes.push('Gemini: no key'); continue; }
       // Every Gemini search model in order; a 429 or an empty answer moves to the next model.
       for (const gm of geminiSearchModels()) {
@@ -77,7 +96,9 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
       continue;
     }
     if (prov === 'tavily') {
-      const key = process.env.TAVILY_API_KEY;
+      const uk = await userSearchKey(db, 'tavily');
+      if (uk === 'off') { notes.push('Tavily: off in KEYS & LIMITS'); continue; }
+      const key = uk ?? process.env.TAVILY_API_KEY;
       if (!key) { notes.push('Tavily: no key'); continue; }
       try {
         const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, body: JSON.stringify({ query: q, max_results: 6, search_depth: 'basic' }), signal: AbortSignal.timeout(12_000) });
@@ -89,9 +110,12 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
       } catch { notes.push('Tavily: unreachable'); await audit(db, 'web_search_failed', q, 'Tavily unreachable or timed out'); }
     }
   }
-  if (!process.env.GEMINI_API_KEY && !process.env.TAVILY_API_KEY) {
-    await audit(db, 'web_search', q, 'MOCK, no search key set');
-    return { ok: true, mock: true, engine: 'mock', results: [{ title: 'MOCK result: no search key is set yet', url: 'https://example.com/mock', snippet: 'MOCK. Real web results appear once a search key is added on the server. Nothing was searched.' }] };
+  const gkAny = await userSearchKey(db, 'gemini');
+  const tkAny = await userSearchKey(db, 'tavily');
+  if (!(gkAny && gkAny !== 'off') && !(tkAny && tkAny !== 'off') && !process.env.GEMINI_API_KEY && !process.env.TAVILY_API_KEY) {
+    const offNote = gkAny === 'off' || tkAny === 'off' ? ' A saved search key is switched OFF in KEYS & LIMITS.' : '';
+    await audit(db, 'web_search', q, `MOCK, no usable search key${offNote ? ' (a saved key is off)' : ''}`);
+    return { ok: true, mock: true, engine: 'mock', results: [{ title: 'MOCK result: no usable search key', url: 'https://example.com/mock', snippet: `MOCK. Real web results appear once a search key is added in KEYS & LIMITS or on the server. Nothing was searched.${offNote}` }] };
   }
   await audit(db, 'web_search_failed', q, `every search provider missed: ${notes.join('; ').slice(0, 140)}`);
   return { ok: false, error: `no search provider answered (${notes.join('; ')})` };

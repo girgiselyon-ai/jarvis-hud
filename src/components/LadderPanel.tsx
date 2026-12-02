@@ -46,7 +46,7 @@ export function LadderPanel() {
     return true;
   };
   const apply = (j: any) => {
-    setProvs(j.providers ?? []);
+    setProvs((j.providers ?? []).filter((p: { category?: string }) => p.category !== "image" && p.category !== "search"));
     setSaved(j.ladder ?? []);
     setBrain(j.brain ?? 'groq');
     if (j.gemini) setGem(j.gemini);

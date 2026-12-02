@@ -15,11 +15,11 @@ export const CHAIN_PAID: Record<string, { model: string; unitUsd: number | null;
   openai: { model: 'gpt-image-1-mini', unitUsd: null, priceText: 'billed by tokens, no fixed price' },
 };
 export const MEDIA_PROVIDERS: Array<{ id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; optional?: boolean; noKey?: boolean }> = [
-  { id: 'cloudflare', name: 'Cloudflare Workers AI', tier: 'free', docs: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', keyHelp: 'Paste ACCOUNT_ID:API_TOKEN (a Workers AI token). Free: 10,000 neurons a day.' },
+  { id: 'cloudflare', name: 'Cloudflare Workers AI', tier: 'free', docs: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', keyHelp: 'Key: ACCOUNT_ID:API_TOKEN (a Workers AI token), entered in KEYS & LIMITS. Free: 10,000 neurons a day.' },
   { id: 'pollinations', name: 'Pollinations (option)', tier: 'free', optional: true, noKey: true, docs: 'https://github.com/pollinations/pollinations/blob/master/APIDOCS.md', keyHelp: 'No key, no account. Free but limited: one image per 45 seconds per IP address (shared by this server), 768 px, a small logo on every image, and the prompt becomes part of a publicly cached link, so do not use it for private prompts. Used only after Cloudflare says its daily quota is used, and only when you switch it on.' },
-  { id: 'huggingface', name: 'Hugging Face (option)', tier: 'free', optional: true, docs: 'https://huggingface.co/docs/inference-providers/pricing', keyHelp: 'Paste your HF access token. The official page lists no free credits for free accounts: an account with credits can be billed. Used only after the providers above, and only when you switch it on.' },
-  { id: 'gemini', name: 'Google Gemini (paid images)', tier: 'paid', docs: 'https://ai.google.dev/gemini-api/docs/pricing', keyHelp: 'Your own Gemini API key. Image models have no free tier: the key needs billing.' },
-  { id: 'openai', name: 'OpenAI (paid images)', tier: 'paid', docs: 'https://platform.openai.com/docs/pricing', keyHelp: 'Your own OpenAI API key. Billed by tokens.' },
+  { id: 'huggingface', name: 'Hugging Face (option)', tier: 'free', optional: true, docs: 'https://huggingface.co/docs/inference-providers/pricing', keyHelp: 'Key: an HF access token, entered in KEYS & LIMITS. The official page lists no free credits for free accounts: an account with credits can be billed. Used only after the providers above, and only when you switch it on.' },
+  { id: 'gemini', name: 'Google Gemini (paid images)', tier: 'paid', docs: 'https://ai.google.dev/gemini-api/docs/pricing', keyHelp: 'Your own Gemini API key, entered in KEYS & LIMITS. Image models have no free tier: the key needs billing.' },
+  { id: 'openai', name: 'OpenAI (paid images)', tier: 'paid', docs: 'https://platform.openai.com/docs/pricing', keyHelp: 'Your own OpenAI API key, entered in KEYS & LIMITS. Billed by tokens.' },
 ];
 const NAME: Record<string, string> = Object.fromEntries(MEDIA_PROVIDERS.map((p) => [p.id, p.name]));
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');

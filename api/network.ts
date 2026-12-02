@@ -24,16 +24,21 @@ async function detectLocal(raw: string): Promise<boolean> {
 type Doc = Record<string, any>;
 
 const PROVIDERS = [
-  { id: 'gemini', name: 'Google Gemini', category: 'direct_llm', docs: 'https://ai.google.dev/gemini-api/docs/pricing' },
-  { id: 'anthropic', name: 'Anthropic Claude', category: 'direct_llm', docs: 'https://www.anthropic.com/pricing#api' },
-  { id: 'openai', name: 'OpenAI', category: 'direct_llm', docs: 'https://openai.com/api/pricing/' },
-  { id: 'openrouter', name: 'OpenRouter', category: 'aggregator', docs: 'https://openrouter.ai/docs' },
-  { id: 'groq', name: 'Groq (secondary slot)', category: 'direct_llm', docs: 'https://console.groq.com/docs/rate-limits' },
-  { id: 'manus', name: 'Manus', category: 'agent_platform', docs: 'https://manus.im' },
+  { id: 'gemini', name: 'Google Gemini', category: 'direct_llm', docs: 'https://ai.google.dev/gemini-api/docs/pricing', keyLink: 'https://aistudio.google.com/app/apikey', keyHow: 'Google AI Studio: sign in with your Google account, press "Create API key", copy it and paste it below. Free keys exist for text; image models need billing on the key.' },
+  { id: 'anthropic', name: 'Anthropic Claude', category: 'direct_llm', docs: 'https://www.anthropic.com/pricing#api', keyLink: 'https://console.anthropic.com/settings/keys', keyHow: 'Anthropic Console: sign in, open Settings > API keys, press "Create Key", copy it and paste it below. Paid: the account needs credits.' },
+  { id: 'openai', name: 'OpenAI', category: 'direct_llm', docs: 'https://openai.com/api/pricing/', keyLink: 'https://platform.openai.com/api-keys', keyHow: 'OpenAI Platform: sign in, open API keys, press "Create new secret key", copy it and paste it below. Paid: the account needs credits.' },
+  { id: 'openrouter', name: 'OpenRouter', category: 'aggregator', docs: 'https://openrouter.ai/docs', keyLink: 'https://openrouter.ai/settings/keys', keyHow: 'OpenRouter: sign in, open Keys, press "Create Key", copy it and paste it below. One key reaches many models; some are free.' },
+  { id: 'groq', name: 'Groq (secondary slot)', category: 'direct_llm', docs: 'https://console.groq.com/docs/rate-limits', keyLink: 'https://console.groq.com/keys', keyHow: 'Groq Console: sign in, open API Keys, press "Create API Key", copy it and paste it below. A free tier exists.' },
+  { id: 'manus', name: 'Manus', category: 'agent_platform', docs: 'https://manus.im', keyLink: 'https://manus.im/app?show_settings=integrations&app_name=api', keyHow: 'Manus: sign in at manus.im, open Settings > Integrations > API, press "Create API Key", copy it right away (it is shown once) and paste it below. API access needs a Manus plan that includes it.' },
 ] as const;
 const IDS: string[] = PROVIDERS.map((p) => p.id);
-/** Image providers share the credential store but are not chat brains: they never appear in the ladder or the providers list. */
-const MEDIA_ONLY = ['cloudflare', 'huggingface'];
+/** Image and search key rows: they share this credential store and appear in the KEYS & LIMITS tab, but they are not brains and never enter the brain ladder. Cloudflare stores "account_id:api_token" as one sealed secret. */
+const KEY_ROWS = [
+  { id: 'cloudflare', name: 'Cloudflare Workers AI (images)', category: 'image', docs: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', keyLink: 'https://dash.cloudflare.com/profile/api-tokens', keyHow: 'Cloudflare dashboard: your Account ID sits on any Workers overview page; then open My Profile > API Tokens, press "Create Token" with Workers AI access, and enter it below as ACCOUNT_ID:API_TOKEN. Free: 10,000 neurons a day.' },
+  { id: 'huggingface', name: 'Hugging Face (images)', category: 'image', docs: 'https://huggingface.co/docs/inference-providers/pricing', keyLink: 'https://huggingface.co/settings/tokens', keyHow: 'Hugging Face: sign in, open Settings > Access Tokens, press "Create new token", copy it and paste it below. The official page lists no free credits for free accounts.' },
+  { id: 'tavily', name: 'Tavily (web search)', category: 'search', docs: 'https://docs.tavily.com/', keyLink: 'https://app.tavily.com/home', keyHow: 'Tavily: sign up at tavily.com, open your dashboard home, copy the API key shown there and paste it below. A free monthly tier exists.' },
+];
+const KEY_ROW_IDS: string[] = KEY_ROWS.map((r) => r.id);
 const SENS = ['public', 'internal', 'confidential', 'highly_sensitive'];
 
 const GLOBAL_DEFAULT = {
@@ -107,12 +112,13 @@ async function verifyKey(provider: string, secret: string, reg?: Doc | null): Pr
     case 'anthropic': return get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
     case 'huggingface': return get('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${secret}` });
     case 'cloudflare': { const m = /^([a-f0-9]{32}):(.+)$/.exec(secret); return m ? get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/tokens/verify`, { Authorization: `Bearer ${m[2]}` }) : 'failed'; }
+    case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return r.ok ? 'verified' : 'failed'; } catch { return 'failed'; } }
     case 'gemini': return get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret });
     default: return reg ? get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) : 'unverified';
   }
 }
 
-async function overview(db: any): Promise<Doc> {
+export async function overview(db: any): Promise<Doc> {
   const [creds, pols, gl, auditRows] = await Promise.all([
     db.collection('net_credentials').find({}).toArray(),
     db.collection('net_policy').find({}).toArray(),
@@ -138,13 +144,14 @@ async function overview(db: any): Promise<Doc> {
   const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
   const regLocal = new Set(regs.filter((r) => r.local === true).map((r) => String(r._id)));
   const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
-  const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
+  const ladderIds = [...IDS, ...regs.map((r) => String(r._id))];
+  const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...KEY_ROWS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
   const providers = all.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
     delete (pol as Doc)._id;
     return {
-      id: p.id, name: p.name, category: p.category, docs: p.docs, registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
+      id: p.id, name: p.name, category: p.category, docs: p.docs, keyLink: (p as Doc).keyLink ?? '', keyHow: (p as Doc).keyHow ?? '', registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
       credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
       policy: pol,
       health: healthOf(p.id),
@@ -160,7 +167,7 @@ async function overview(db: any): Promise<Doc> {
   return {
     masterKey: { configured: !!masterKey() },
     brain: (BRAINS as readonly string[]).includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
-    ladder: normalizeLadder(ladderDoc?.order, all.map((x) => x.id)),
+    ladder: normalizeLadder(ladderDoc?.order, ladderIds),
     gemini: { models: geminiModels(), search: geminiSearchModels() },
     searchLadder: await searchLadder(db),
     global,
@@ -279,7 +286,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const order = raw.filter((x: string, i: number) => raw.indexOf(x) === i);
       await policies.updateOne({ _id: 'search_ladder' }, { $set: { order, at: new Date().toISOString() } }, { upsert: true });
       await audit(db, 'search_ladder_saved', 'search', order.join(' > ') || 'empty');
-    } else if (IDS.includes(provider) || MEDIA_ONLY.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
+    } else if (IDS.includes(provider) || KEY_ROW_IDS.includes(provider) || !!(await db.collection('net_registry').findOne({ _id: provider }))) {
       if (action === 'set_provider') {
         const patch: Doc = {
           enabled: b.enabled === true,
