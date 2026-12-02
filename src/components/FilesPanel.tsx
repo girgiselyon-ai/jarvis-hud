@@ -119,7 +119,7 @@ export function FilesPanel() {
               <div className="flex items-center justify-between flex-wrap gap-2 font-mono-tech text-[10px] tracking-widest">
                 <span className="text-[var(--text-dim)]">BIG FILES . GOOGLE DRIVE <b className="text-[var(--alert)]">NOT CONNECTED . MOCK</b></span>
                 <label className={btn + ' cursor-pointer'}>
-                  + ADD BIG FILE (images, PDF, video, audio, up to 200 MB)
+                  + ADD BIG FILE (images, PDF, video, audio, any size)
                   <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void bigUpload(e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               </div>

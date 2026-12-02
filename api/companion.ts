@@ -6,7 +6,7 @@ import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
 import { decideGwAction, gwCallback, gwDisconnect, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
-import { decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
+import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveMockSave, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { setLearning } from './_lib/learn.js';
@@ -217,6 +217,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const host = String(req.headers.host);
         if (a === 'drive_start') { const r = await driveStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_disconnect') { res.status(200).json({ ...(await driveDisconnect(db)), status: await driveStatus(db) }); return; }
+        if (a === 'drive_project_folder') { const r = await driveProjectFolder(db, b.name); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_upload_session') { const r = await driveUploadSession(db, host, b.name, b.mime, b.size, b.parentId); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'drive_finish') { const r = await driveFinish(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }
         if (a === 'drive_mock_save') { const r = await driveMockSave(db, b.name, b.mime, b.size); res.status(r.ok ? 200 : 400).json({ ...r, drive: await driveList(db) }); return; }

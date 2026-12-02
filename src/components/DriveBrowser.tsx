@@ -99,7 +99,7 @@ export function DriveBrowser({ email }: { email: string | null }) {
         <span className="flex gap-1.5 flex-wrap">
           <button className={btn} onClick={() => setNf(nf === null ? '' : null)}>NEW FOLDER</button>
           <label className={btn + ' cursor-pointer'}>
-            UPLOAD HERE (up to 200 MB)
+            UPLOAD HERE (any size)
             <input type="file" className="hidden" accept={DRIVE_TYPES} onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ''; }} />
           </label>
         </span>

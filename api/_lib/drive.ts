@@ -15,7 +15,7 @@ export const DRIVE_MIMES = new Set([
   'video/mp4', 'video/webm', 'video/quicktime', 'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4',
   'text/plain', 'text/markdown', 'application/json', 'text/csv',
 ]);
-export const MAX_DRIVE_BYTES = 200 * 1024 * 1024;
+export const MAX_DRIVE_BYTES = 5 * 1024 * 1024 * 1024 * 1024; // no JARVIS limit: the browser uploads straight to Google, whose own limit applies
 export const MAX_INLINE_BYTES = 2_500_000;
 const MAX_INDEX = 200;
 
@@ -139,7 +139,7 @@ export async function driveUploadSession(db: any, host: string, name: unknown, m
   const m = String(mime ?? '');
   const n = Number(size);
   if (!DRIVE_MIMES.has(m)) return { ok: false, error: 'type not supported for Drive (images, PDF, mp4/webm/mov video, mp3/wav/ogg audio, text)' };
-  if (!Number.isFinite(n) || n <= 0 || n > MAX_DRIVE_BYTES) return { ok: false, error: 'file must be between 1 byte and 200 MB' };
+  if (!Number.isFinite(n) || n <= 0 || n > MAX_DRIVE_BYTES) return { ok: false, error: 'file must not be empty' };
   const a = await accessToken(db);
   if (!a) return { ok: false, error: 'Drive is not connected' };
   const root = await folder(db, a.token, a.conn);
@@ -516,4 +516,18 @@ export async function driveReadText(db: any, fileId: string, max = 60_000): Prom
   const r = await fetch(`${API}/${encodeURIComponent(fileId)}?alt=media`, { headers: hdr(c.token) });
   if (!r.ok) return { ok: false, error: `Drive said ${r.status}` };
   return { ok: true, text: (await r.text()).slice(0, max) };
+}
+
+/** The user's own press (CREATE FOLDER in a project): find or create JARVIS/<project name>. Audited. Nothing is overwritten. */
+export async function driveProjectFolder(db: any, projectName: unknown): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected (Settings > Drive)' };
+  const nm = String(projectName ?? '').replace(/[^\w .()-]/g, '').trim().slice(0, 60) || 'Project';
+  const q = new URLSearchParams({ q: `'${c.root}' in parents and trashed=false and mimeType='${FOLDER}' and name='${nm.replace(/'/g, '')}'`, fields: 'files(id)', pageSize: '1' });
+  const j: any = await (await fetch(`${API}?${q}`, { headers: hdr(c.token) })).json().catch(() => ({}));
+  if (j.files?.[0]?.id) return { ok: true, id: j.files[0].id, name: nm };
+  const r: any = await (await fetch(API, { method: 'POST', headers: { ...hdr(c.token), 'content-type': 'application/json' }, body: JSON.stringify({ name: nm, mimeType: FOLDER, parents: [c.root] }) })).json().catch(() => ({}));
+  if (!r.id) return { ok: false, error: 'Drive refused to create the folder' };
+  await audit(db, 'drive_project_folder', nm, 'created by the user from the project FILES tab');
+  return { ok: true, id: r.id, name: nm };
 }

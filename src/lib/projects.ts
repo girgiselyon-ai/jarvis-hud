@@ -67,6 +67,8 @@ export interface ProjectDetails {
   /** Decisions the user approved, and the ones JARVIS proposed that still wait. */
   decisions?: Decision[];
   decisionDrafts?: Decision[];
+  /** This project's folder on the user's Drive (JARVIS/<name>). Created only when the user presses CREATE FOLDER. */
+  driveFolder?: { id: string; name: string };
 }
 export interface Project extends ProjectDetails {
   id: string;
@@ -495,6 +497,7 @@ function cleanDetails(d: ProjectDetails): ProjectDetails {
   if (typeof d.contextSummary === 'string') out.contextSummary = d.contextSummary.trim().slice(0, 600);
   if (d.lastEvent && typeof d.lastEvent.text === 'string') out.lastEvent = { text: d.lastEvent.text.slice(0, 300), at: d.lastEvent.at || new Date().toISOString() };
   if (typeof d.notes === 'string') out.notes = d.notes.slice(0, 6000);
+  if (d.driveFolder && typeof d.driveFolder.id === 'string' && /^[\w-]{5,100}$/.test(d.driveFolder.id)) out.driveFolder = { id: d.driveFolder.id, name: String(d.driveFolder.name ?? '').slice(0, 60) };
   if (d.decisions) out.decisions = cleanDecisions(d.decisions, 100);
   if (d.decisionDrafts) out.decisionDrafts = cleanDecisions(d.decisionDrafts, 10);
   if (d.techStack) out.techStack = cleanList(d.techStack, 12);

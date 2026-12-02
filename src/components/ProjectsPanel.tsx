@@ -18,6 +18,7 @@ import {
 import { ProjectReview } from './ProjectReview';
 import { downloadProject } from '../lib/projectReview';
 import { ProjectNotes } from './ProjectNotes';
+import { ProjectFiles } from './ProjectFiles';
 import { ProjectDecisions } from './ProjectDecisions';
 import { PROJECT_TEMPLATES, templateById } from '../lib/projectTemplates';
 import { ProjectActivity } from './ProjectActivity';
@@ -34,7 +35,7 @@ export function ProjectsPanel() {
   const [code, setCode] = useState('');
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
-  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions'>('plan')
+  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions' | 'files'>('plan')
   const [review, setReview] = useState(false);
   useEffect(() => {
     const open = () => { try { if (sessionStorage.getItem('jarvis_open_review')) { sessionStorage.removeItem('jarvis_open_review'); setReview(true); } } catch { /* private mode */ } };
@@ -149,12 +150,14 @@ export function ProjectsPanel() {
                 { id: 'plan', label: 'PLAN', badge: (active.plan ?? []).filter((x) => x.status !== 'done').length },
                 { id: 'memory', label: 'MEMORY', badge: active.facts.length },
                 { id: 'notes', label: 'NOTES' },
+                { id: 'files', label: 'FILES' },
                 { id: 'decisions', label: 'DECISIONS', badge: (active.decisionDrafts ?? []).length },
                 { id: 'activity', label: 'ACTIVITY' },
                 { id: 'details', label: 'DETAILS' },
               ]} />
               {sec === 'plan' && <ProjectPlan project={active} />}
               {sec === 'notes' && <ProjectNotes project={active} />}
+              {sec === 'files' && <ProjectFiles project={active} />}
               {sec === 'decisions' && <ProjectDecisions project={active} />}
               {sec === 'activity' && <ProjectActivity project={active} />}
               {sec === 'details' && <ProjectDetails project={active} always />}

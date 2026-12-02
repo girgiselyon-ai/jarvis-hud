@@ -169,3 +169,12 @@ test('approvals report a visible result, and failures are marked failed', async 
   assert.match(toast.listResults().at(-1)!.text, /rejected.*Nothing was recorded/);
   toast.clearResultsForTest();
 });
+
+test('project Drive folder is kept only with a valid id and a clean name', async () => {
+  const proj = await import('../src/lib/projects');
+  const p = proj.createProject('Files test');
+  proj.updateProject(p.id, { driveFolder: { id: '1AbC_def-123', name: 'Files test' } });
+  assert.equal(proj.findProject(p.id)!.driveFolder?.id, '1AbC_def-123');
+  proj.updateProject(p.id, { driveFolder: { id: "bad id'; drop", name: 'x' } });
+  assert.equal(proj.findProject(p.id)!.driveFolder?.id, '1AbC_def-123');
+});
