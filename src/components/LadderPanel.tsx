@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
+import { ImageChainPanel } from './ImageChainPanel';
 
 interface Prov { id: string; name: string; category: string; registry?: boolean; baseUrl?: string; model?: string; state: string; local?: boolean }
 
@@ -141,6 +142,8 @@ export function LadderPanel() {
           <button type="button" className={btn} disabled={searchDraft === null} onClick={() => { void post({ action: 'search_ladder_save', order: searchDraft ?? search }).then((ok) => ok && setSearchDraft(null)); }}>SAVE</button>
         </div>
       </div>
+
+      <ImageChainPanel />
 
       <div className="panel-header pb-1 font-orbitron text-[11px] tracking-widest text-[var(--primary)]">OPENAI-COMPATIBLE REGISTRY</div>
       <div className="font-mono-tech text-[11px] flex flex-col gap-1.5">

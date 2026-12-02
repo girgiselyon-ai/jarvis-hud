@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
-import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption, mediaSaveToDevice } from '../api/_lib/media-service.ts';
+import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption, mediaSaveToDevice, mediaChain, mediaChainSave } from '../api/_lib/media-service.ts';
 import { decideCommand, pollCommands } from '../api/_lib/companion.ts';
 import { runCloudflare, runHuggingFace, runGemini, runOpenAI, runPollinations, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
 import { classifyAudit } from '../api/_lib/notify-events.ts';
@@ -55,7 +55,7 @@ test('nothing connected: no job is created and the reason is honest', async () =
   const db = fakeDb();
   const r = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
   assert.equal(r.ok, false);
-  assert.match((r as any).error, /not connected/);
+  assert.match((r as any).error, /no provider in your image chain is ready/);
   assert.equal((await db.collection('media_jobs').find({}).toArray()).length, 0);
   const cat = await mediaCatalogLive(db);
   assert.equal(cat.find((c) => c.id === 'free-image')!.availability, 'NEEDS_CONNECTION');
@@ -97,7 +97,7 @@ test('free chain: quota on Cloudflare switches to Hugging Face and says so, only
   setMediaFetch(undefined);
 });
 
-test('free chain: quota with no second provider fails honestly, bad key does not fall through', async () => {
+test('free chain: quota with no second provider fails honestly, and any failure (even a bad key) falls through to the next switched-on provider', async () => {
   const db = fakeDb(); await connect(db, 'cloudflare', CF);
   setMediaFetch(router({ 'api.cloudflare.com': cfQuota }));
   const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
@@ -108,7 +108,8 @@ test('free chain: quota with no second provider fails honestly, bad key does not
   setMediaFetch(router({ 'api.cloudflare.com': () => resp(401, {}), 'router.huggingface.co': hfOk })); calls.length = 0;
   const p2: any = await mediaPropose(db2, 'free-image', { prompt: 'x' });
   const d2: any = await mediaDecide(db2, p2.job.id, true, p2.job.payloadHash);
-  assert.equal(d2.job.state, 'FAILED'); assert.equal(calls.filter((u) => u.includes('huggingface')).length, 0);
+  assert.equal(d2.job.state, 'SUCCEEDED'); assert.equal(d2.job.provider, 'huggingface');
+  assert.equal(d2.job.attempts[0].provider, 'cloudflare'); assert.match(d2.job.attempts[0].result, /^auth/);
   setMediaFetch(undefined);
 });
 
@@ -185,7 +186,9 @@ test('pollinations: keyless, only after switched on, pacing answer falls through
   assert.ok(calls.some((u) => u.includes('image.pollinations.ai/prompt/a%20lake')));
   const g = await runPollinations('x', router({ 'image.pollinations.ai': () => resp(402, {}) }).bind(null) as any).catch((e: any) => e);
   assert.equal(g.kind, 'quota');
-  assert.equal(((await mediaOption(db, 'cloudflare', true)) as any).ok, false, 'only optional providers have a switch');
+  const allSwitch: any = await mediaOption(db, 'cloudflare', true);
+  assert.equal(allSwitch.ok, true, 'every image provider has an IN CHAIN switch now');
+  assert.equal(allSwitch.options.cloudflare, true); assert.equal(allSwitch.options.gemini, false);
   setMediaFetch(undefined);
 });
 
@@ -238,4 +241,57 @@ test('save to device: queued as a high-risk approval, never sent before approval
   const r: any = await mediaResult(db, p.job.id);
   assert.equal(delivered.args.contentBase64, r.base64); // the device gets exactly the stored bytes
   setMediaFetch(undefined); setMediaSaver(undefined);
+});
+
+test('image chain: the user arranges the order, free and paid mix, and the approval card lists the chain with prices', async () => {
+  const db = fakeDb();
+  assert.deepEqual(await mediaChain(db), ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai']); // default order
+  assert.equal((await mediaChainSave(db, ['gemini', 'cloudflare'])).ok, false); // must list all five exactly once
+  assert.equal((await mediaChainSave(db, ['gemini', 'gemini', 'cloudflare', 'pollinations', 'huggingface'])).ok, false);
+  const saved: any = await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface']);
+  assert.equal(saved.ok, true);
+  assert.deepEqual(await mediaChain(db), saved.chain);
+  assert.equal(classifyAudit('media_chain_saved'), 'skip');
+
+  // gemini first, switched on, inside its daily limit: the free request is made by gemini and charged its listed price
+  await connect(db, 'cloudflare', CF);
+  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 1 });
+  await mediaOption(db, 'gemini', true);
+  const gem = () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { data: PNG.toString('base64') } }] } }] });
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk, 'generativelanguage.googleapis.com': gem })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  assert.ok(p.ok);
+  assert.deepEqual(p.job.chainSnapshot.map((x: any) => x.id), ['gemini', 'cloudflare']); // only switched-on steps, in the user's order
+  assert.match(p.job.chainSnapshot[0].price, /\$0\.0336/); assert.equal(p.job.chainSnapshot[1].price, '$0');
+  const ib = await inbox(db);
+  const card = ib.items.find((i: any) => i.id === p.job.id);
+  assert.match(card.detail, /Chain: Google Gemini \(paid images\) \(\$0\.0336 per 1K image\) > Cloudflare Workers AI \(\$0\)/);
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.provider, 'gemini'); assert.equal(d.job.spentUsd, 0.0336);
+  assert.equal(calls.filter((u) => u.includes('cloudflare')).length, 0); // the first chain provider answered, nothing else ran
+
+  // a paid step over its daily limit is skipped and told, the chain continues to the free one
+  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { dailySpendLimitUsd: 0 } });
+  const p2: any = await mediaPropose(db, 'free-image', { prompt: 'y' });
+  const d2: any = await mediaDecide(db, p2.job.id, true, p2.job.payloadHash);
+  assert.equal(d2.job.state, 'SUCCEEDED'); assert.equal(d2.job.provider, 'cloudflare'); assert.equal(d2.job.spentUsd, 0);
+  assert.match(d2.job.attempts[0].result, /over its daily limit/);
+  setMediaFetch(undefined);
+});
+
+test('image chain: a paid step that does not answer stops the chain (it may already be charged), other failures fall through', async () => {
+  const db = fakeDb();
+  await connect(db, 'cloudflare', CF);
+  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 1 });
+  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { dailySpendLimitUsd: 5 });
+  await mediaOption(db, 'gemini', true); await mediaOption(db, 'openai', true);
+  await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface']);
+  setMediaFetch(router({ 'generativelanguage.googleapis.com': () => { throw new Error('socket hangup'); }, 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }] }) })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.state, 'UNKNOWN');
+  assert.match(d.job.error, /did not answer/);
+  assert.equal(calls.filter((u) => u.includes('openai')).length, 0); // the chain stopped; no second provider was tried
+  assert.equal(calls.filter((u) => u.includes('cloudflare')).length, 0);
+  setMediaFetch(undefined);
 });

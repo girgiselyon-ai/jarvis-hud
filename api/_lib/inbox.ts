@@ -121,11 +121,14 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     });
   }
   for (const m of media as Doc[]) {
+    const chainText = Array.isArray(m.chainSnapshot) && m.chainSnapshot.length
+      ? `Chain: ${m.chainSnapshot.map((x: Doc) => `${x.name} (${x.price})`).join(' > ')}. The first provider that answers makes the image; every failed step is shown.`
+      : '';
     const cost = m.estimateUsd === null || m.estimateUsd === undefined ? 'OpenAI-style token billing: no fixed price per image, the real cost shows after it runs' : m.estimateUsd === 0 ? 'cost $0' : `cost about $${m.estimateUsd}`;
     items.push({
       id: String(m._id), type: 'media', at: String(m.createdAt ?? ''),
       title: `Image: "${cut(m.params?.prompt, 60)}"`,
-      detail: cut(`${m.capabilityId}${m.mock ? ' (mock)' : ''}, ${cost}. Exactly this prompt and nothing else.`, 160),
+      detail: cut(`${m.capabilityId}${m.mock ? ' (mock)' : ''}, ${cost}. ${chainText ? `${chainText} ` : ''}Exactly this prompt and nothing else.`, 260),
       hash: String(m.payloadHash ?? ''), where: 'files',
       endpoint: '/api/companion', body: { action: 'media_decide', id: String(m._id), approve: true, hash: String(m.payloadHash ?? '') },
     });

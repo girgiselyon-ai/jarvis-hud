@@ -72,7 +72,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // already covered by an inbox approval item (would double-notify)
   'drive_action_proposed', 'gw_action_proposed', 'gh_pr_proposed', 'core_proposed', 'core_learned', 'wiki_edit_proposed',
   'restore_proposed', 'approval_requested', 'device_command_queued',
-  'media_job_proposed', 'media_job_done', 'media_job_rejected', 'media_option_changed', 'media_save_device_queued',
+  'media_job_proposed', 'media_job_done', 'media_job_rejected', 'media_option_changed', 'media_save_device_queued', 'media_chain_saved',
 ]);
 
 /** Dynamic prefixes: audits built as `task_${action}` / `routine_${action}` land here. */
