@@ -180,6 +180,8 @@ export interface RouteTrace {
 export interface HonestyMeta {
   source: string | null;
   flags: string[];
+  /** Stage 14: the one clarifying question JARVIS stopped at, when it asked one. */
+  question?: string | null;
 }
 interface ChatReply {
   route?: RouteTrace;
@@ -431,6 +433,7 @@ async function runTextCommand(raw: string): Promise<void> {
     if (text) {
       const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
       appendMessage('jarvis', text, routeLabel, honesty);
+      if (honesty?.question) logTerminal(`JARVIS ASKS // ${honesty.question}`, 'info');
       if (honesty?.source) logTerminal(`SOURCE // ${honesty.source}`, 'info');
       for (const f of honesty?.flags ?? []) logTerminal(`HONESTY CHECK // ${f} has no confirming tool result in this conversation`, 'warn');
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');

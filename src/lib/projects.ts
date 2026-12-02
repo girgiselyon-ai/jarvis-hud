@@ -146,8 +146,8 @@ export interface ConvoMessage {
   at: string;
   /** How the brain was routed for this reply. */
   route?: string;
-  /** Stage 13: where the facts came from, plus action claims no tool confirmed. */
-  honesty?: { source: string | null; flags: string[] };
+  /** Stage 13/14: where the facts came from, action claims no tool confirmed, and the one clarifying question. */
+  honesty?: { source: string | null; flags: string[]; question?: string | null };
 }
 export interface Conversation {
   id: string;
@@ -1212,7 +1212,7 @@ export function appendMessage(role: ConvoMessage['role'], text: string, route?: 
           ...c,
           title: c.messages.length === 0 && role === 'user' ? clean.slice(0, 40) : c.title,
           updatedAt: at,
-          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}), ...(honesty && (honesty.source || honesty.flags.length) ? { honesty } : {}) }].slice(-100),
+          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}), ...(honesty && (honesty.source || honesty.flags.length || honesty.question) ? { honesty } : {}) }].slice(-100),
         }
       : c,
   );
