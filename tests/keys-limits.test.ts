@@ -65,12 +65,11 @@ test('webSearch prefers the stored tavily key and says when a saved key is off',
   } finally {
     globalThis.fetch = orig;
   }
-  // Saved key switched off: no usable key, the answer is an honest MOCK that says a saved key is off, nothing is searched.
+  // Saved key switched off: no usable key, the answer is an honest error that says a saved key is off; nothing is searched, nothing is faked.
   await db.collection('net_policy').updateOne({ _id: 'tavily' }, { $set: { enabled: false } });
   const r2 = await webSearch(db, 'cairo weather');
-  assert.equal(r2.ok, true);
-  assert.equal(r2.mock, true);
-  assert.match(String(r2.results?.[0]?.snippet ?? ''), /switched OFF/);
+  assert.equal(r2.ok, false);
+  assert.match(String(r2.error ?? ''), /switched OFF/);
   const notes = db.collection('net_audit').rows.filter((a: any) => a.type === 'web_search' || a.type === 'web_search_failed').map((a: any) => a.detail);
   assert.ok(!notes.some((d: string) => d.includes('tvly-stored')), 'key leaked into audit');
 });

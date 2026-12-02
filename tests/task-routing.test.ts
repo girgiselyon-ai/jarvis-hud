@@ -26,7 +26,7 @@ function saveKey(master: string) {
 test('stage 3.5: a quick task routes to Groq even when another brain is selected and enabled', async () => {
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
-  await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'mock' }); // mock is never strength-picked
+  await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'mock' }); // legacy mode value, ignored since stage 8
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['gemini', 'groq'] });
   const tr = await taskRoutedPlan(db, 'quick');
   assert.ok(tr, 'expected a quick-task pick');
@@ -69,10 +69,12 @@ test('stage 3.5: nothing strong enabled means no reroute (the ordinary selection
   assert.equal(await taskRoutedPlan(db2, 'code'), null);
 });
 
-test('stage 3.5: mock-mode providers are never strength-picked', async () => {
+test('stage 8: a strong provider without a key falls back to Groq, never simulated', async () => {
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'anthropic' });
-  await db.collection('net_policy').insertOne({ _id: 'anthropic', enabled: true, mode: 'mock' });
+  await db.collection('net_policy').insertOne({ _id: 'anthropic', enabled: true, mode: 'mock' }); // legacy mode value, treated as real
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['anthropic'] });
-  assert.equal(await taskRoutedPlan(db, 'writing'), null);
+  const tr = await taskRoutedPlan(db, 'writing');
+  assert.ok(tr, 'strength pick still happens');
+  assert.equal(tr!.plan.kind, 'groq'); // no key: honest fallback, not a simulated reply
 });

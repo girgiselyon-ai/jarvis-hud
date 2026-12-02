@@ -60,7 +60,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // routine success noise
-  'mcp_call', 'web_search', 'web_fetch', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick',
+  'mcp_call', 'web_search', 'web_fetch', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
   // user-initiated confirmations (the click itself is the feedback)
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
   'learning_switch', 'drive_auto_mkdir', 'learn_project_routed', 'drive_project_folder', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',

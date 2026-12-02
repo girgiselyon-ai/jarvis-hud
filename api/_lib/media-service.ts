@@ -62,7 +62,7 @@ export async function providerStates(db: any): Promise<ProviderState[]> {
   for (const p of MEDIA_PROVIDERS) {
     const [cred, pol]: [Doc | null, Doc | null] = p.noKey ? [null, null] : await Promise.all([db.collection('net_credentials').findOne({ _id: p.id }), db.collection('net_policy').findOne({ _id: p.id })]);
     const optional = !!p.optional; const noKey = !!p.noKey; const optedIn = p.id === 'cloudflare' ? opts[p.id] !== false : opts[p.id] === true;
-    const enabled = noKey ? true : !!pol?.enabled && pol?.mode !== 'mock';
+    const enabled = noKey ? true : !!pol?.enabled;
     const connected = noKey ? true : !!cred && cred.status !== 'failed';
     const state = gl?.killSwitch?.active ? 'kill_switch' : !noKey && !cred ? 'needs_connection' : !enabled || !connected ? 'disabled' : optional && !optedIn ? 'opt_in_off' : 'ready';
     // Daily cap: null means no daily cap (user left it blank); 0 still means $0 a day. Monthly is the base limit (0 or unset blocks paid steps).

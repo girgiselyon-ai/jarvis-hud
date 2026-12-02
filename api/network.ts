@@ -62,7 +62,6 @@ const PROVIDER_DEFAULT = {
   maxSensitivityAllowed: 'internal',
   privacyPolicyAccepted: false,
   pricingKnown: false,
-  mode: 'real' as string,
 };
 
 function masterKey(): Buffer | null {
@@ -173,7 +172,7 @@ export async function overview(db: any): Promise<Doc> {
       policy: pol,
       health: healthOf(p.id),
       dayUsd: dayUsd.get(p.id) ?? 0,
-      state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : regLocal.has(p.id) ? (pol.enabled ? 'ready' : 'disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+      state: regLocal.has(p.id) ? (pol.enabled ? 'ready' : 'disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
   const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
@@ -246,14 +245,6 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       await policies.updateOne({ _id: 'brain' }, { $set: { brain, at: new Date().toISOString() } }, { upsert: true });
       await audit(db, 'brain_changed', brain);
-      if (brain !== 'groq') {
-        const hasKey = !!(await creds.findOne({ _id: brain }));
-        const pol: Doc | null = await policies.findOne({ _id: brain });
-        if (!hasKey && !pol?.mode) {
-          await policies.updateOne({ _id: brain }, { $set: { mode: 'mock', enabled: true } }, { upsert: true });
-          await audit(db, 'provider_mode_mock', brain, 'no key yet, auto MOCK');
-        }
-      }
     } else if (action === 'set_global') {
       const patch: Doc = {
         networkEnabled: b.networkEnabled === true,
@@ -314,15 +305,14 @@ export default async function handler(req: any, res: any): Promise<void> {
           maxSensitivityAllowed: SENS.includes(String(b.maxSensitivityAllowed)) ? String(b.maxSensitivityAllowed) : 'internal',
           privacyPolicyAccepted: b.privacyPolicyAccepted === true,
           pricingKnown: b.pricingKnown === true,
-          mode: b.mode === 'mock' ? 'mock' : 'real',
         };
         const localReg = await db.collection('net_registry').findOne({ _id: provider, local: true });
-        if (patch.enabled && patch.mode !== 'mock' && !localReg && !(await creds.findOne({ _id: provider }))) {
+        if (patch.enabled && !localReg && !(await creds.findOne({ _id: provider }))) {
           res.status(400).json({ error: 'Add a credential before enabling this provider' });
           return;
         }
         await policies.updateOne({ _id: provider }, { $set: patch }, { upsert: true });
-        await audit(db, patch.enabled ? 'provider_enabled' : 'provider_disabled', provider, `${patch.mode === 'mock' ? 'MOCK ' : ''}limits d${patch.dailySpendLimitUsd}/m${patch.monthlySpendLimitUsd}`);
+        await audit(db, patch.enabled ? 'provider_enabled' : 'provider_disabled', provider, `limits d${patch.dailySpendLimitUsd}/m${patch.monthlySpendLimitUsd}`);
       } else if (action === 'set_credential') {
         const key = masterKey();
         if (!key) {
@@ -342,11 +332,6 @@ export default async function handler(req: any, res: any): Promise<void> {
         const now = new Date().toISOString();
         await creds.replaceOne({ _id: provider }, { _id: provider, ...seal(provider, secret, key), last4: secret.slice(-4), keyVersion: 'v1', status: 'unverified', createdAt: now, updatedAt: now }, { upsert: true });
         await audit(db, existed ? 'credential_replaced' : 'credential_added', provider, `ending ${secret.slice(-4)}`);
-        const prevPol: Doc | null = await policies.findOne({ _id: provider });
-        if (prevPol?.mode === 'mock') {
-          await policies.updateOne({ _id: provider }, { $set: { mode: 'real', enabled: true } });
-          await audit(db, 'provider_mode_real', provider, 'real key saved, MOCK off');
-        }
       } else if (action === 'remove_credential') {
         await creds.deleteOne({ _id: provider });
         await policies.updateOne({ _id: provider }, { $set: { enabled: false } }, { upsert: true });

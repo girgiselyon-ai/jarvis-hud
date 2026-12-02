@@ -21,7 +21,6 @@ const EXTERNAL: Record<string, { url: string; model: string; label: string }> = 
 
 export type BrainPlan =
   | { kind: 'groq'; brain: BrainId; fallback?: string }
-  | { kind: 'mock'; brain: BrainId; label: string }
   | { kind: 'real'; brain: BrainId; label: string; url: string; model: string; models: string[]; secret: string };
 
 export function masterKey(): Buffer | null {
@@ -205,7 +204,6 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
     return { kind: 'groq', brain, fallback: `${ext.label} unavailable (${why}); used Groq` };
   };
   if (gl?.killSwitch?.active) return fb('kill switch active');
-  if (pol?.mode === 'mock') return { kind: 'mock', brain, label: ext.label };
   if (brain === 'manus') return fb('Manus is an agent service, not a chat model');
   if (gl?.networkEnabled !== true) return fb('network disabled');
   if (!pol?.enabled) return fb('provider disabled');
@@ -226,7 +224,7 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
 
 /** Stage 3.5: in automatic mode a classified task type prefers the first provider in the user's ORDER that is
  *  enabled (real mode) and declared strong at that type. Returns null when nothing strong is enabled - the
- *  caller keeps the ordinary selection, and the ladder fallback still applies. Never picks a mock provider. */
+ *  caller keeps the ordinary selection, and the ladder fallback still applies. */
 export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ plan: BrainPlan; note: string } | null> {
   const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const stored = String(sel?.brain ?? 'groq');
@@ -236,7 +234,7 @@ export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ pla
     seen.add(cand);
     if (!(TASK_STRENGTHS[cand] ?? []).includes(taskType)) continue;
     const pol: Doc | null = cand === 'groq' ? { enabled: true } : await db.collection('net_policy').findOne({ _id: cand });
-    if (!pol?.enabled || pol?.mode === 'mock') continue;
+    if (!pol?.enabled) continue;
     const plan = await planFor(db, cand);
     if (plan.kind === 'real' || plan.kind === 'groq') return { plan, note: `task routing: ${taskType} -> ${plan.kind === 'real' ? plan.label : 'Groq'}` };
   }
@@ -245,7 +243,7 @@ export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ pla
 
 /** The server decides the brain for every chat from the stored selection.
  *  Stage 3: the main brain must be an enabled provider. A disabled selection falls to the first enabled
- *  member of the user's ladder (mock-mode counts as enabled); if none is enabled, planFor records the
+ *  member of the user's ladder; if none is enabled, planFor records the
  *  honest fallback to Groq exactly as before. */
 export async function planBrain(db: any): Promise<BrainPlan> {
   if (!db) return { kind: 'groq', brain: 'groq' };

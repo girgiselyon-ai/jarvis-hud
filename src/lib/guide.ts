@@ -155,7 +155,7 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'Keys live on the server, encrypted, and never reach the browser. A provider without a key is skipped and the skip is logged.',
       'Daily and monthly spend limits exist per provider and globally; a call above the limit becomes an approval instead of a surprise bill.',
-      'Anything labelled MOCK is simulated: no model was called and nothing was spent.',
+      'Nothing is simulated. If a provider is not connected, JARVIS says exactly that instead of faking a reply: add the key in KEYS & LIMITS and the real answer comes from the provider.',
     ],
   },
   {

@@ -1,12 +1,26 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
 import { control, createTask, tick } from '../api/_lib/tasks.ts';
 
+process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
+const seal = (provider: string, secret: string) => {
+  const key = crypto.scryptSync(process.env.JARVIS_MASTER_KEY!, 'jarvis-net-v1', 32);
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from(provider));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+};
+// Stage 8: no mock dispatch exists anymore. Tasks run against a stubbed real Groq answer.
+globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: '1. step one\n2. step two\n3. step three\nQUOTE: "The Nile is the longest river in Africa."' } }], usage: { prompt_tokens: 3, completion_tokens: 2 } }), { status: 200, headers: { 'content-type': 'application/json' } })) as any;
+
 async function setup() {
   const db = fakeDb();
-  await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true, killSwitch: { active: false } });
-  await db.collection('net_policy').insertOne({ _id: 'groq', enabled: true, mode: 'mock', maxSensitivityAllowed: 'internal' });
+  await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true, killSwitch: { active: false }, paidExecutionRequiresApproval: false });
+  await db.collection('net_policy').insertOne({ _id: 'groq', enabled: true, maxSensitivityAllowed: 'internal', privacyPolicyAccepted: true, pricingKnown: true, monthlySpendLimitUsd: 5 });
+  await db.collection('net_credentials').insertOne({ _id: 'groq', ...seal('groq', 'gsk-task-test'), status: 'verified', last4: 'test' });
   return db;
 }
 const run = async (db: any, id: string, max = 20) => {
@@ -19,14 +33,14 @@ const run = async (db: any, id: string, max = 20) => {
   return t;
 };
 
-test('task runs plan then steps to done, labeled mock, state persisted', async () => {
+test('task runs plan then steps to done against a real dispatch, state persisted', async () => {
   const db = await setup();
   const { task } = await createTask(db, { goal: 'research x', maxSteps: 3 });
   const t = await run(db, task._id);
   assert.equal(t.status, 'done');
-  assert.equal(t.outcome, 'mock');
+  assert.equal(t.outcome, 'done');
   assert.equal(t.steps.length, 3);
-  assert.ok(t.steps.every((s: any) => s.mock && /MOCK/.test(s.result)));
+  assert.ok(t.steps.every((s: any) => !s.mock && /gpt-oss/.test(String(s.model))));
 });
 
 test('pause stops progress, resume continues, stop is final', async () => {
@@ -91,7 +105,7 @@ test('agent stays DRAFT until approved, edits send it back to DRAFT, approved ag
   assert.equal(task.maxSteps, 2);
   const t = await run(db, task._id);
   assert.equal(t.status, 'done');
-  assert.ok(t.steps[0].result.includes('MOCK'));
+  assert.ok(t.steps[0].result.length > 0 && !t.steps[0].mock);
   await saveAgent(db, MD + ' More.', id);
   assert.equal((await db.collection('agents_md').findOne({ _id: id })).status, 'draft');
 });
@@ -117,7 +131,7 @@ test('private, loopback and credentialed URLs are refused before any fetch', asy
   assert.ok(await checkUrl('http://8.8.8.8:8080/'));
 });
 
-test('research task: unreadable source is reported, mock output is never called verified', async () => {
+test('research task: unreadable source is reported, only exact quotes count as verified', async () => {
   const db = await setup();
   setFetcher(async () => ({ status: 200, ok: true, headers: new Map([['content-type', 'text/html']]), arrayBuffer: async () => Buffer.from('<title>Doc</title><p>The Nile is the longest river in Africa.</p>') }));
   const { task } = (await createTask(db, { goal: 'rivers', urls: ['http://8.8.8.8/a', 'http://127.0.0.1/b'] })) as any;
@@ -125,8 +139,9 @@ test('research task: unreadable source is reported, mock output is never called 
   const t = await run(db, task._id);
   setFetcher(undefined);
   assert.equal(t.status, 'done');
-  assert.equal(t.outcome, 'mock');
+  assert.equal(t.outcome, 'unverified'); // one source failed, so done would be a lie even with a verified quote
   assert.equal(t.report.failedSources, 1);
+  assert.ok(t.steps[0].verified.length >= 1); // the stubbed model quoted the page word for word
   assert.match(t.steps[1].error, /private/);
 });
 

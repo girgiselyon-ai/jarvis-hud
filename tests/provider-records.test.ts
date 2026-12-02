@@ -55,26 +55,23 @@ test('keyless pollinations is enabled with no key row; keyed builtins start keyl
   const gem = recs.find((r) => r.id === 'gemini')!;
   assert.equal(gem.key.saved, false);
   assert.equal(gem.enabled, false);
-  assert.equal(gem.mode, 'real');
   assert.equal(gem.dailyAlertUsd, null);
 });
 
-test('key, limits, mode and ladder rank mirror the existing stores', async () => {
+test('key, limits and ladder rank mirror the existing stores', async () => {
   const db = fakeDb();
   await db.collection('net_credentials').insertOne({ _id: 'gemini', last4: 'ab12', status: 'verified', verifyNote: 'ok' });
   await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'real', monthlySpendLimitUsd: 5, dailySpendLimitUsd: 1.5 });
-  await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true, mode: 'mock', monthlySpendLimitUsd: 0 });
+  await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true, monthlySpendLimitUsd: 0 });
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openai', 'gemini'] });
   const recs = await providerRecords(db);
   const gem = recs.find((r) => r.id === 'gemini')!;
   assert.deepEqual(gem.key, { saved: true, last4: 'ab12', status: 'verified', verifyNote: 'ok' });
   assert.equal(gem.enabled, true);
-  assert.equal(gem.mode, 'real');
   assert.equal(gem.monthlyLimitUsd, 5);
   assert.equal(gem.dailyAlertUsd, 1.5);
   assert.equal(gem.ladderRank, 2);
   const oai = recs.find((r) => r.id === 'openai')!;
-  assert.equal(oai.mode, 'mock');
   assert.equal(oai.ladderRank, 1);
   assert.equal(recs.find((r) => r.id === 'groq')!.ladderRank, null);
 });

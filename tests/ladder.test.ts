@@ -58,9 +58,9 @@ test('ladder keeps the user order (groq included) and leaves out the primary; pl
   assert.deepEqual(await brainChain(db, 'gemini'), ['gemini', 'openai', 'x-acme', 'groq']);
   await db.collection('net_registry').insertOne({ _id: 'x-acme', name: 'Acme', baseUrl: 'https://api.acme.test/v1', model: 'm' });
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'x-acme' });
-  await db.collection('net_policy').insertOne({ _id: 'x-acme', mode: 'mock', enabled: true });
+  await db.collection('net_policy').insertOne({ _id: 'x-acme', enabled: true });
   const p = await planBrain(db);
-  assert.equal(p.kind, 'mock');
+  assert.equal(p.kind, 'groq'); // no key saved: honest fallback, never simulated
   assert.equal(p.brain, 'x-acme');
 });
 
@@ -70,7 +70,7 @@ test('the Gemini chain lists every model in order and never repeats one', () => 
   assert.equal(new Set(m).size, m.length);
 });
 
-test('every provider except groq can be a brain; manus is mock-only', async () => {
+test('every provider except groq can be a brain; manus stays selectable', async () => {
   const { BRAINS } = await import('../api/_lib/brain.ts');
   for (const id of ['openai', 'gemini', 'openrouter', 'anthropic', 'manus']) assert.ok((BRAINS as readonly string[]).includes(id));
 });

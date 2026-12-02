@@ -93,14 +93,14 @@ test('a provider with no free probe is skipped, not failed', async () => {
   } finally { f.restore(); }
 });
 
-test('mock mode and disabled policies are named on the key row, and the probe still runs free', async () => {
+test('a legacy mock-mode row carries no tag, and a disabled policy is named on the key row', async () => {
   const db = fakeDb();
   await db.collection('net_credentials').insertOne({ _id: 'groq', ...seal('groq', 'gsk_test_key'), status: 'verified', last4: '_key' });
-  await db.collection('net_policy').insertOne({ _id: 'groq', enabled: true, mode: 'mock' });
+  await db.collection('net_policy').insertOne({ _id: 'groq', enabled: true, mode: 'mock' }); // legacy value, ignored since stage 8
   const f = stubFetch({ 'https://api.groq.com/openai/v1/models': {} });
   try {
     const r = await smokeRun(db);
-    assert.match(check(r, 'key-groq').label, /MOCK mode/);
+    assert.ok(!/MOCK/.test(check(r, 'key-groq').label));
   } finally { f.restore(); }
   const db2 = fakeDb();
   await db2.collection('net_credentials').insertOne({ _id: 'groq', ...seal('groq', 'gsk_test_key'), status: 'verified', last4: '_key' });

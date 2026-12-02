@@ -17,7 +17,7 @@ export async function userSearchKey(db: any, id: string): Promise<string | 'off'
   if (!c) return null;
   const pol: Doc | null = await db.collection('net_policy').findOne({ _id: id });
   const mk = masterKey();
-  if (!pol?.enabled || pol?.mode === 'mock' || !mk) return 'off';
+  if (!pol?.enabled || !mk) return 'off';
   try {
     return openSecret(id, c, mk) || 'off';
   } catch {
@@ -31,7 +31,7 @@ export async function webStatus(db: any): Promise<Doc> {
   const gk = await userSearchKey(db, 'gemini');
   const tk = await userSearchKey(db, 'tavily');
   const keyed = !!(gk && gk !== 'off') || !!(tk && tk !== 'off') || !!(process.env.GEMINI_API_KEY || process.env.TAVILY_API_KEY);
-  return { enabled: c?.enabled !== false, keyed, provider: process.env.GEMINI_API_KEY ? 'Gemini grounding, then Tavily' : 'Tavily', mode: keyed ? 'live' : 'mock', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
+  return { enabled: c?.enabled !== false, keyed, provider: process.env.GEMINI_API_KEY ? 'Gemini grounding, then Tavily' : 'Tavily', mode: keyed ? 'live' : 'off', dailySearchCap: DAILY_SEARCH_CAP, dailyFetchCap: DAILY_FETCH_CAP };
 }
 export async function setWebEnabled(db: any, on: boolean): Promise<void> {
   await db.collection('web_conf').updateOne({ _id: 'main' }, { $set: { enabled: on } }, { upsert: true });
@@ -116,8 +116,8 @@ export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean;
   const tkAny = await userSearchKey(db, 'tavily');
   if (!(gkAny && gkAny !== 'off') && !(tkAny && tkAny !== 'off') && !process.env.GEMINI_API_KEY && !process.env.TAVILY_API_KEY) {
     const offNote = gkAny === 'off' || tkAny === 'off' ? ' A saved search key is switched OFF in KEYS & LIMITS.' : '';
-    await audit(db, 'web_search', q, `MOCK, no usable search key${offNote ? ' (a saved key is off)' : ''}`);
-    return { ok: true, mock: true, engine: 'mock', results: [{ title: 'MOCK result: no usable search key', url: 'https://example.com/mock', snippet: `MOCK. Real web results appear once a search key is added in KEYS & LIMITS or on the server. Nothing was searched.${offNote}` }] };
+    await audit(db, 'web_search_failed', q, `no usable search key${offNote ? ' (a saved key is off)' : ''}`);
+    return { ok: false, error: `No search key yet. Real web results appear once a search key is added in KEYS & LIMITS or on the server. Nothing was searched.${offNote}` };
   }
   await audit(db, 'web_search_failed', q, `every search provider missed: ${notes.join('; ').slice(0, 140)}`);
   return { ok: false, error: `no search provider answered (${notes.join('; ')})` };

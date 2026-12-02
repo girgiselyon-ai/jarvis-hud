@@ -118,7 +118,7 @@ export async function smokeRun(db: any): Promise<Doc> {
     const reg = savedRegs.find((r) => String(r._id) === id) ?? null;
     const name = reg ? String(reg.name) : PROVIDERS_META.find((p) => p.id === id)?.name ?? id;
     const pol = savedPols.find((p) => String(p._id) === id);
-    const tag = pol?.mode === 'mock' ? ' (MOCK mode)' : pol?.enabled ? '' : ' (off)';
+    const tag = pol?.enabled ? '' : ' (off)';
     if (reg?.local === true) { keyChecks.push(Promise.resolve({ id: `key-${id}`, label: `Key: ${name}${tag}`, status: 'skipped' as const, ms: 0, detail: 'local provider: reachable from your browser only, the cloud cannot probe it' })); continue; }
     if (!mk) { keyChecks.push(Promise.resolve({ id: `key-${id}`, label: `Key: ${name}${tag}`, status: 'red' as const, ms: 0, detail: 'master key missing on the server: the saved key cannot be opened' })); continue; }
     let secret = '';

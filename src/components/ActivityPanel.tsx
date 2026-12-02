@@ -73,7 +73,7 @@ export function ActivityPanel() {
           <div key={p.id} className="rounded-lg border border-[rgba(var(--primary-rgb),0.2)] bg-black/30 px-2.5 py-1.5 font-mono-tech text-[11px]">
             <div className="flex justify-between">
               <span className="text-[var(--text-main)]">{p.name}</span>
-              <span className={p.state === 'ready' ? 'text-[var(--primary)]' : p.state.startsWith('mock') ? 'text-[var(--alert)]' : 'text-[var(--text-dim)]'}>{p.state.replace('_', ' ').toUpperCase()}</span>
+              <span className={p.state === 'ready' ? 'text-[var(--primary)]' : 'text-[var(--text-dim)]'}>{p.state.replace('_', ' ').toUpperCase()}</span>
             </div>
             <div className="text-[10px] text-[var(--text-dim)]">
               last seen {short(p.health.lastSeen)} · last ok {short(p.health.lastOk)} · 24h ok {p.health.ok24h} / fail {p.health.fail24h}

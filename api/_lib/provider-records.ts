@@ -25,7 +25,6 @@ export interface ProviderRecord {
   origin: 'builtin' | 'registry';
   key: { saved: boolean; last4: string | null; status: string | null; verifyNote: string };
   enabled: boolean;
-  mode: string;
   monthlyLimitUsd: number;
   dailyAlertUsd: number | null;
   dayUsd: number;
@@ -95,7 +94,6 @@ export async function providerRecords(db: any): Promise<ProviderRecord[]> {
       id, company, name, origin,
       key: { saved: !!c, last4: c?.last4 ?? null, status: c?.status ?? null, verifyNote: c?.verifyNote ?? '' },
       enabled: !!pol?.enabled,
-      mode: pol?.mode === 'mock' ? 'mock' : 'real',
       monthlyLimitUsd: Number(pol?.monthlySpendLimitUsd ?? 0),
       dailyAlertUsd: pol?.dailySpendLimitUsd === null || pol?.dailySpendLimitUsd === undefined ? null : Number(pol.dailySpendLimitUsd),
       dayUsd: dayUsd.get(id) ?? 0,

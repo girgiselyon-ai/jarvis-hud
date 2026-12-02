@@ -22,7 +22,7 @@ let narrSeenId = 0;
 let narrSpokenId = 0;
 let autoStoryPlayed = false;
 const STATE_LABEL: Record<string, string> = {
-  mock_ready: 'MOCK READY', mock_disabled: 'OFF (MOCK)', no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
+  no_credential: 'NO KEY', disabled: 'OFF', credential_failed: 'KEY FAILED', ready: 'LIVE READY',
 };
 export const KIND = { agent: '#b79aff', skill: '#facc15', mcp: '#22d3ee' };
 export const PROV_PALETTE = ['#fb923c', '#f5c542', '#22d3ee', '#5b6bff', '#b79aff', '#fdba74'];
@@ -241,7 +241,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         const provs: Node[] = pl.map((p: any, i: number) => ({
           id: p.id, name: p.name, kind: 'provider' as const,
           raw: { ...p, connect: p.state === 'no_credential' || p.state === 'credential_failed' ? { place: 'settings/providers', label: 'ENTER KEY' } : undefined },
-          tone: !p.policy.enabled ? 'off' : p.state === 'ready' ? 'live' : p.state === 'mock_ready' ? 'mock' : 'off',
+          tone: !p.policy.enabled ? 'off' : p.state === 'ready' ? 'live' : 'off',
           r: bigRef.current ? 0.46 : 0.52, speed: 0.00018, phase: (i / Math.max(1, pl.length)) * Math.PI * 2,
         }));
         const ags: Node[] = al.map((a: any, i: number) => ({
@@ -307,7 +307,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             mk('github', `PRs ${(gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length}`, gh?.mode === 'LIVE' && (gh?.repos ?? []).length ? 'live' : (gh?.repos ?? []).length ? 'mock' : 'off', { approvals: ghPend ? { count: ghPend, place: 'work/pr', label: 'PULL REQUESTS' } : undefined, title: 'GITHUB PULL REQUESTS', rows: [['status', gh?.mode === 'LIVE' ? 'LIVE . token on the server' : 'MOCK, no token yet'], ['allowed repos', (gh?.repos ?? []).length ? (gh.repos as string[]).join(', ') : 'none yet (add in AGENTS > PULL REQUESTS)'], ['waiting for your approval', String((gh?.proposals ?? []).filter((x: any) => x.status === 'pending_approval').length)], ['rule', 'you approve the exact hash . branch and PR only . never merges']] }),
             mk('health', lm?.smoke ? `Health ${String(lm.smoke.overall).toUpperCase()}` : 'Health', lm?.smoke ? (lm.smoke.overall === 'green' ? 'live' : 'mock') : 'off', { title: 'HEALTH . LIMITS . RISK', rows: [['smoke test', lm?.smoke ? `${String(lm.smoke.overall).toUpperCase()} at ${new Date(lm.smoke.at).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo' })}` : 'not run yet (PROVIDERS tab)'], ...(lm?.providers ?? []).map((p: any) => [p.label, `${p.state}, ${p.today} calls today${p.errors429 ? `, ${p.errors429} limit hits` : ''}${p.reqLeft !== null ? `, ${p.reqLeft} left` : ''}`]), ['risk levels', 'READ auto . WRITE, money and deletion need your APPROVE']] }),
             mk('summary', 'Summary', t?.digest?.enabled ? 'live' : 'off', { title: 'MORNING SUMMARY', rows: [['status', t?.digest?.enabled ? `ON . daily at ${t.digest.at}` : 'OFF (switch on in ROUTINES)'], ['last', (t?.digests ?? [])[0] ? `${t.digests[0].day}: ${String(t.digests[0].text).split('\n')[0]}` : 'none yet'], ['rule', 'plain facts from your own records, no model call']] }),
-            mk('web', 'Web', ws?.enabled === false ? 'off' : ws?.mode === 'live' ? 'live' : 'mock', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily' : 'MOCK, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
+            mk('web', 'Web', ws?.enabled === false || ws?.mode !== 'live' ? 'off' : 'live', { title: 'WEB SEARCH AND FETCH', rows: [['status', ws?.enabled === false ? 'OFF in Settings' : ws?.mode === 'live' ? 'LIVE . Tavily' : 'OFF, no key'], ['daily caps', `${ws?.dailySearchCap ?? 30} searches, ${ws?.dailyFetchCap ?? 60} page reads`]] }),
             mk('runner', `Jobs ${runs.filter((x) => x.status === 'running').length}`, runs.some((x) => x.status === 'running') ? 'live' : 'draft', { title: 'RUNNER JOBS', rows: [['running', String(runs.filter((x) => x.status === 'running').length)], ['recent', `${runs.filter((x) => x.status === 'done').length} done, ${runs.filter((x) => x.status === 'failed').length} failed`], ['last', runs[0] ? `${runs[0].goal.slice(0, 60)} (${runs[0].status})` : 'none yet']] }),
             mk('device', 'Device', devs.length ? 'live' : 'off', { approvals: pendDev ? { count: pendDev, place: 'settings/companion', label: 'COMPANION' } : undefined, title: 'DEVICE COMPANION', rows: [['paired', `${devs.length} device(s)`], ['last seen', devs[0]?.lastSeen ? ago(devs[0].lastSeen) : 'never'], ['rule', 'every action needs your APPROVE of the exact payload']] }),
             mk('approvals', `Waiting ${pendDrive + pendDev + pendProj}`, pendDrive + pendDev + pendProj ? 'live' : 'draft', { approvals: pendProj ? { count: pendProj, place: 'work/projects', label: 'PROJECTS' } : undefined, title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['projects (plans, memory)', String(pendProj)], ['note', 'approve or reject them in FILES / COMPANION']] }),
@@ -806,7 +806,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   } else if (node?.kind === 'provider') {
     const p = node.raw;
     title = p.name; tone = node.tone;
-    rows.push(['status', `${STATE_LABEL[p.state] ?? p.state} . ${p.policy.mode === 'mock' ? 'MOCK' : 'LIVE'}`], ['type', p.category], ['key', p.credential ? `...${p.credential.last4} (${p.credential.status})` : 'none'], ['last ok', ago(p.health?.lastOk)], ['24h', `${p.health?.ok24h ?? 0} ok / ${p.health?.fail24h ?? 0} fail`], ['limits', `$${p.policy.dailySpendLimitUsd ?? '?'}/day . $${p.policy.monthlySpendLimitUsd ?? '?'}/mo . max data: ${p.policy.maxSensitivityAllowed}`]);
+    rows.push(['status', STATE_LABEL[p.state] ?? p.state], ['type', p.category], ['key', p.credential ? `...${p.credential.last4} (${p.credential.status})` : 'none'], ['last ok', ago(p.health?.lastOk)], ['24h', `${p.health?.ok24h ?? 0} ok / ${p.health?.fail24h ?? 0} fail`], ['limits', `$${p.policy.dailySpendLimitUsd ?? '?'}/day . $${p.policy.monthlySpendLimitUsd ?? '?'}/mo . max data: ${p.policy.maxSensitivityAllowed}`]);
     if (p.health?.lastError) rows.push(['last error', String(p.health.lastError.detail).slice(0, 90)]);
   } else if (node?.kind === 'agent') {
     const a = node.raw;

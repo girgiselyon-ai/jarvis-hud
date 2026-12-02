@@ -52,14 +52,17 @@ test('policy engine denies in order and audits every denial', async () => {
   assert.deepEqual(new Set(audits(db)), new Set(['dispatch_denied']));
 });
 
-test('mock mode never calls a provider, is labeled MOCK, costs nothing, needs no key', async () => {
-  const db = await setup({}, { mode: 'mock' }, false);
+test('stage 8: mock mode is gone - a keyless provider is denied honestly, never simulated', async () => {
+  const db = await setup({}, {}, false);
   const r = await dispatch(db, req());
-  assert.equal(r.status, 'ok');
-  assert.equal(r.mock, true);
-  assert.match(r.text, /^\[MOCK OpenAI\]/);
-  assert.equal(r.costUsd, 0);
-  assert.ok(audits(db).includes('dispatch_mock'));
+  assert.equal(r.status, 'denied');
+  assert.match(r.reason, /no credential/);
+  // A legacy stored mode: 'mock' is treated as real mode: still denied without a key, never a fake reply.
+  const db2 = await setup({}, { mode: 'mock' }, false);
+  const r2 = await dispatch(db2, req());
+  assert.equal(r2.status, 'denied');
+  assert.match(r2.reason, /no credential/);
+  assert.ok(!db2.collection('net_audit').rows.some((a: any) => a.type === 'dispatch_mock'));
 });
 
 test('approvals are bound to the exact request, single use and expiring', async () => {
@@ -118,7 +121,6 @@ test('real call settles the reservation and returns the provider text', async ()
     const r = await dispatch(db, req());
     assert.equal(r.status, 'ok');
     assert.equal(r.text, 'hi there');
-    assert.equal(r.mock, false);
     assert.equal(db.collection('net_budget').rows[0].status, 'settled');
   } finally {
     globalThis.fetch = origFetch;
@@ -143,14 +145,11 @@ test('kill switch flipped during a call aborts it and releases the reservation',
   }
 });
 
-test('brain selection: stored selection drives the plan; mock, real, and logged fallbacks', async () => {
+test('brain selection: stored selection drives the plan; real plans and logged fallbacks', async () => {
   const db = await setup({}, {}, true);
   assert.equal((await planBrain(db)).kind, 'groq');
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'openai' });
   assert.equal((await planBrain(db)).kind, 'real');
-  db.collection('net_policy').rows.find((r: any) => r._id === 'openai').mode = 'mock';
-  assert.equal((await planBrain(db)).kind, 'mock');
-  db.collection('net_policy').rows.find((r: any) => r._id === 'openai').mode = 'real';
   db.collection('net_policy').rows[0].killSwitch = { active: true };
   let p: any = await planBrain(db);
   assert.equal(p.kind, 'groq');

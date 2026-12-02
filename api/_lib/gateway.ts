@@ -71,8 +71,8 @@ async function spent(db: any, provider: string | null): Promise<{ day: number; m
   };
 }
 
-export const estimateUsd = (mode: string, pricingKnown: boolean, prompt: string): number =>
-  mode === 'mock' ? 0 : pricingKnown ? Math.round((prompt.length / 4 / 1000) * 0.002 * 10000) / 10000 + 0.002 : 0.05;
+export const estimateUsd = (pricingKnown: boolean, prompt: string): number =>
+  pricingKnown ? Math.round((prompt.length / 4 / 1000) * 0.002 * 10000) / 10000 + 0.002 : 0.05;
 
 interface Request {
   provider: string;
@@ -97,23 +97,22 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     db.collection('net_policy').findOne({ _id: r.provider }),
     db.collection('net_credentials').findOne({ _id: r.provider }),
   ]);
-  const mock = pol?.mode === 'mock';
   if (gl?.killSwitch?.active) return deny('kill switch active');
-  if (!mock && gl?.networkEnabled !== true) return deny('network disabled');
+  if (gl?.networkEnabled !== true) return deny('network disabled');
   if (!pol?.enabled) return deny('provider disabled');
-  if (!mock && !cred) return deny('no credential');
-  if (!mock && cred.status === 'failed') return deny('credential failed verification');
-  if (!mock && ad.kind === 'none') return deny('no real adapter for this provider yet; use MOCK');
+  if (!cred) return deny('no credential');
+  if (cred.status === 'failed') return deny('credential failed verification');
+  if (ad.kind === 'none') return deny('no adapter for this provider: it is not a chat model');
   if (SENS.indexOf(r.sensitivity) > SENS.indexOf(pol.maxSensitivityAllowed ?? 'internal')) return deny('sensitivity above provider limit');
-  if (!mock && !pol.privacyPolicyAccepted) return deny('privacy policy not reviewed');
+  if (!pol.privacyPolicyAccepted) return deny('privacy policy not reviewed');
   const model = (r.model || (Array.isArray(pol.allowedModels) && pol.allowedModels[0]) || ad.model).slice(0, 80);
   if (Array.isArray(pol.allowedModels) && pol.allowedModels.length && !pol.allowedModels.includes(model)) return deny('model not allowed');
   const d = dlp(r.prompt);
   if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { findings: d.findings });
 
   const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt);
-  const est = estimateUsd(pol.mode ?? 'real', pol.pricingKnown === true, r.prompt);
-  const needsApproval = !mock && (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || pol.pricingKnown !== true);
+  const est = estimateUsd(pol.pricingKnown === true, r.prompt);
+  const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || pol.pricingKnown !== true);
   const appr = db.collection('net_approvals');
   if (needsApproval) {
     const rec: Doc | null = r.approvalId ? await appr.findOne({ _id: r.approvalId }) : null;
@@ -130,19 +129,15 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   // Budget: reserve before the call, settle after.
   const pSpent = await spent(db, r.provider);
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  if (!mock) {
-    // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
-    if (pSpent.month + est > lim(pol.monthlySpendLimitUsd, 0)) return deny('provider budget exceeded (monthly limit)');
-  }
+  // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
+  if (pSpent.month + est > lim(pol.monthlySpendLimitUsd, 0)) return deny('provider budget exceeded (monthly limit)');
   const resId = crypto.randomUUID();
   await db.collection('net_budget').insertOne({ _id: resId, provider: r.provider, day: dayKey(), month: monthKey(), usd: est, status: 'reserved', at: new Date().toISOString() });
 
   let text = '';
   let reported: ReportedUsage | null = null;
   try {
-    if (mock) {
-      text = `[MOCK ${ad.label}] Simulated reply, no real model was called. Prompt received (${r.prompt.length} chars).`;
-    } else {
+    {
       const key = masterKey();
       if (!key) throw new Error('master key missing');
       const secret = openSecret(r.provider, cred, key);
@@ -177,9 +172,9 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     return { status: aborted ? 'aborted' : 'failed', reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
   await db.collection('net_budget').updateOne({ _id: resId }, { $set: { status: 'settled', settledAt: new Date().toISOString() } });
-  if (!mock && reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
-  await brainAudit(db, mock ? 'dispatch_mock' : 'dispatch_ok', r.provider, `${model} est $${mock ? 0 : est}`);
-  return { status: 'ok', mock, provider: r.provider, model: mock ? `MOCK/${r.provider}` : model, text, costUsd: mock ? 0 : est, fingerprint: fp };
+  if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
+  await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est}`);
+  return { status: 'ok', provider: r.provider, model, text, costUsd: est, fingerprint: fp };
 }
 
 export async function decideApproval(db: any, id: string, fp: string, approve: boolean): Promise<Doc> {

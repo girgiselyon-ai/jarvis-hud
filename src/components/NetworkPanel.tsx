@@ -160,7 +160,7 @@ export function NetworkPanel() {
     setSecret('');
     if (p.category === 'image' || p.category === 'search') {
       const cur = pol(p);
-      await call({ action: 'set_provider', provider: p.id, enabled: true, mode: 'real', allowAutomaticRouting: cur.allowAutomaticRouting, allowedModels: cur.allowedModels, dailySpendLimitUsd: cur.dailySpendLimitUsd, monthlySpendLimitUsd: cur.monthlySpendLimitUsd, maxSensitivityAllowed: cur.maxSensitivityAllowed, privacyPolicyAccepted: cur.privacyPolicyAccepted, pricingKnown: cur.pricingKnown });
+      await call({ action: 'set_provider', provider: p.id, enabled: true, allowAutomaticRouting: cur.allowAutomaticRouting, allowedModels: cur.allowedModels, dailySpendLimitUsd: cur.dailySpendLimitUsd, monthlySpendLimitUsd: cur.monthlySpendLimitUsd, maxSensitivityAllowed: cur.maxSensitivityAllowed, privacyPolicyAccepted: cur.privacyPolicyAccepted, pricingKnown: cur.pricingKnown });
       await call({ action: 'verify_credential', provider: p.id });
     }
   };
@@ -220,7 +220,6 @@ export function NetworkPanel() {
             <button type="button" className="w-full flex items-center justify-between px-2.5 py-1.5 text-left" onClick={() => { setOpen(open === p.id ? null : p.id); setSecret(''); if (open !== p.id && !mList[p.id] && p.category !== 'image' && p.category !== 'search') void loadModels(p.id); }}>
               <span className="text-[var(--text-main)] tracking-wider">{p.name}{(p.category === 'image' || p.category === 'search') && <span className="text-[10px] tracking-widest text-[var(--text-dim)]"> {p.category === 'image' ? '. IMAGES' : '. SEARCH'}</span>}</span>
               <span className="text-[10px] tracking-widest flex gap-3">
-                {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
                 {p.local && <span className="text-[var(--accent)]">LOCAL</span>}
                 <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : p.local ? 'NO KEY NEEDED' : 'NO KEY'}</span>
                 <span className={chip(p.credential?.status === 'verified')} title={p.credential?.verifyNote ?? ''}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
@@ -291,7 +290,6 @@ export function NetworkPanel() {
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).allowAutomaticRouting} onChange={(e) => editProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
                   </>
                   )}
-                  <label className="flex items-center gap-1.5 text-[var(--alert)]"><input type="checkbox" checked={pol(p).mode === 'mock'} onChange={(e) => editProvider(p, { mode: e.target.checked ? 'mock' : 'real' })} />MOCK mode (simulated replies, no key, no spend)</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).enabled} onChange={(e) => editProvider(p, { enabled: e.target.checked })} />enabled</label>
                 </div>
               </div>
@@ -313,7 +311,6 @@ export function NetworkPanel() {
         {tRes && (
           <div className="text-[var(--text-main)] break-words">
             <b className={tRes.status === 'ok' ? 'text-[var(--primary)]' : 'text-[var(--alert)]'}>{String(tRes.status).toUpperCase()}</b>{' '}
-            {tRes.mock && <b className="text-[var(--alert)]">MOCK </b>}
             {tRes.reason ?? ''} {tRes.text ?? ''}
             {tRes.status === 'approval_required' && (
               <span className="flex items-center gap-2 mt-1">

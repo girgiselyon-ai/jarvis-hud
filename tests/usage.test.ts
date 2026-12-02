@@ -79,9 +79,12 @@ test('a provider that reports no usage leaves no metered row', async () => {
   } finally { restore(); }
 });
 
-test('mock dispatches are never metered as real usage', async () => {
-  const db = await setupReal({ mode: 'mock' });
-  const r = await dispatch(db, { provider: 'openai', sensitivity: 'internal', prompt: 'hello' });
-  assert.equal(r.mock, true);
-  assert.equal((await usageQuery(db, 0, Date.now() + 60_000)).length, 0);
+test('stage 8: a legacy mock-mode row dispatches as real and is metered normally', async () => {
+  const db = await setupReal({ mode: 'mock' }); // legacy value, treated as real
+  const restore = stubFetch({ choices: [{ message: { content: 'OK' } }], usage: { prompt_tokens: 2, completion_tokens: 1 } });
+  try {
+    const r = await dispatch(db, { provider: 'openai', sensitivity: 'internal', prompt: 'hello' });
+    assert.equal(r.status, 'ok');
+    assert.equal((await usageQuery(db, 0, Date.now() + 60_000)).length, 1);
+  } finally { restore(); }
 });

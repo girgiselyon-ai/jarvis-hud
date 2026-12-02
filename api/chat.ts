@@ -819,25 +819,6 @@ export default async function handler(req: any, res: any): Promise<void> {
     plan = { kind: 'groq', brain: 'groq', fallback: 'brain store unreachable; used Groq' };
     ev('brain_selected', { brain: 'groq', kind: 'groq', fallback: true });
   }
-  if (plan.kind === 'mock') {
-    const q = String(req.body?.query ?? '').slice(0, 120);
-    const text = `[MOCK ${plan.label}] Simulated reply, no real model was called. You said: "${q}". Real ${plan.label} replies need a real API key.`;
-    const mockRoute = { requested: plan.brain, resolved: 'standard', model: `MOCK/${plan.label.toLowerCase()}`, reason: 'mock brain selected, no real model called, no spend', classified: false, mock: true };
-    if (req.body?.stream === true) {
-      res.status(200);
-      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
-      res.setHeader('Cache-Control', 'no-store, no-transform');
-      res.write(`data: ${JSON.stringify({ d: text })}\n\n`);
-      res.write(`data: ${JSON.stringify({ done: true, text, functionCalls: [], route: mockRoute })}\n\n`);
-      res.end();
-    } else {
-      res.status(200).json({ text, functionCalls: [], route: mockRoute });
-    }
-    ev('reply_sent', { chars: text.length, ms: Date.now() - t0, mock: true });
-    await flush(true);
-    await brainAudit(dbRef, 'mock_reply', plan.brain, 'simulated, no spend');
-    return;
-  }
   const wantStream = req.body?.stream === true;
   const route: Route & { provider?: string } = resolveRoute(req.body?.opMode, String(req.body?.query ?? ''));
   // Stage 3.5: automatic mode routes by task-type strength (explicit brain/mode choices are respected as-is).

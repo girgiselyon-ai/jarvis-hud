@@ -8,7 +8,7 @@ import { overview } from '../api/network.ts';
 
 const sorted = (a: readonly string[]) => [...a].sort();
 
-test('stage 3: the selectable brain set derives from the matrix (brain-live) plus mock-only Manus', () => {
+test('stage 3: the selectable brain set derives from the matrix (brain-live) plus Manus', () => {
   assert.deepEqual(sorted(BRAIN_IDS), sorted([...providersWith('brain'), 'manus']));
   // Same set as the legacy BRAINS list today; a matrix edit is now the reviewed way to change it.
   assert.deepEqual(sorted(BRAIN_IDS), sorted(BRAINS));
@@ -41,11 +41,11 @@ test('stage 3: main brain comes from enabled providers - disabled selection fall
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
   await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: false, mode: 'real' });
-  await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true, mode: 'mock' });
+  await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true });
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openai', 'groq'] });
   const plan = await planBrain(db);
   assert.equal(plan.brain, 'openai');
-  assert.equal(plan.kind, 'mock');
+  assert.equal(plan.kind, 'groq'); // enabled but keyless: honest Groq fallback
   // Audit records the switch honestly
   const rows = await db.collection('net_audit').find({ type: 'brain_fallback', target: 'gemini' }).toArray();
   assert.equal(rows.length, 1);
@@ -55,10 +55,10 @@ test('stage 3: main brain comes from enabled providers - disabled selection fall
 test('stage 3: enabled selection stays the main brain; nothing enabled falls back to Groq as before', async () => {
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
-  await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'mock' });
+  await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true });
   const p1 = await planBrain(db);
   assert.equal(p1.brain, 'gemini');
-  assert.equal(p1.kind, 'mock');
+  assert.equal(p1.kind, 'groq'); // enabled but keyless: honest Groq fallback
 
   const db2 = fakeDb();
   await db2.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true });
@@ -75,8 +75,8 @@ test('stage 3: an enabled custom provider can become the main brain via the ladd
   await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
   await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: false, mode: 'real' });
   await db.collection('net_registry').insertOne({ _id: 'x-box', name: 'Box', baseUrl: 'https://box.example.com/v1', model: 'm1', createdAt: new Date().toISOString() });
-  await db.collection('net_policy').insertOne({ _id: 'x-box', enabled: true, mode: 'mock' });
+  await db.collection('net_policy').insertOne({ _id: 'x-box', enabled: true });
   const plan = await planBrain(db);
   assert.equal(plan.brain, 'x-box');
-  assert.equal(plan.kind, 'mock');
+  assert.equal(plan.kind, 'groq'); // enabled but keyless: honest Groq fallback
 });
