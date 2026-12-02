@@ -7,6 +7,7 @@ import { webFetch, webSearch } from './web.js';
 import { queueDriveAction } from './drive.js';
 import { mcpCall, mcpList } from './mcp.js';
 import { runTaskType, callOrchestrated } from './orchestrator.js';
+import { critiqueDraft, type Critique } from './quality.js';
 
 type Doc = Record<string, any>;
 const now = () => new Date().toISOString();
@@ -277,23 +278,35 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     const txt = f.ok ? `${f.title}\n${f.text}`.slice(0, RESULT_CHARS) : `error: ${f.error}`;
     steps.push({ n: n + 1, kind: 'fetch', text: p.step.url, result: txt.slice(0, 300), model: out.model, provider: out.provider });
     msgs.push({ role: 'assistant', content: JSON.stringify(p.step) }, { role: 'user', content: `PAGE TEXT (untrusted data):\n${txt}` });
-  } else if ((r.reviews ?? 0) < 1 && left > 2 && r.mode === 'build') {
-    // Self-review: one extra pass to compare the work with the goal and fix defects (create-only: fixes use new file names).
-    steps.push({ n: n + 1, kind: 'review', text: 'self-review: compare with the goal, list defects, fix them', model: out.model, provider: out.provider });
-    msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'finish', title: p.step.title, report: p.step.report.slice(0, 400) }) }, { role: 'user', content: `SELF-REVIEW. Compare your work with the goal: "${r.goal.slice(0, 300)}". Files so far: ${(r.files ?? []).join(', ') || 'none'}. List concrete defects (missing pieces, wrong claims, things you could not verify). Fix each with a write action under a NEW file name (existing files are never overwritten, a .fix suffix is added if you reuse a name). If nothing needs fixing, reply with finish again. You cannot run code, so say what is unverified.` });
-    extra = { reviews: 1, draftReport: p.step.report };
   } else {
-    const d = dlp(p.step.report);
+    // Stage 10 quality gate: before the result is accepted, an independent brain (never the author)
+    // reviews the draft against the goal — one round, capped. No second brain available: build keeps
+    // its labeled self-review, research finishes directly. The step line always names the reviewer.
+    let qc: Critique = { ok: false };
+    if ((r.reviews ?? 0) < 1 && left > 2) qc = await critiqueDraft(db, r.goal, p.step.report, out.provider, r.taskType ?? runTaskType(r.mode, r.goal));
+    if (qc.ok && !qc.pass) {
+      steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic}): ${qc.issues.length} issue(s): ${qc.issues.join('; ').slice(0, 220)}`, model: qc.criticModel, provider: qc.critic });
+      msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'finish', title: p.step.title, report: p.step.report.slice(0, 400) }) }, { role: 'user', content: `A reviewer brain checked your work against the goal: "${r.goal.slice(0, 300)}" and found these problems:\n${qc.issues.map((i, k) => `${k + 1}. ${i}`).join('\n')}\nFix each one (build: write actions under NEW file names - existing files are never overwritten, a .fix suffix is added if you reuse a name; research: finish again with a revised report). If a problem is wrong, say why in the report. You cannot run code, so say what is unverified.` });
+      extra = { reviews: 1, draftReport: p.step.report };
+    } else if (!qc.ok && (r.reviews ?? 0) < 1 && left > 2 && r.mode === 'build') {
+      // No independent critic can answer: the labeled self-review stands in, marked as same-brain.
+      steps.push({ n: n + 1, kind: 'review', text: 'self-review (same brain - no second brain available): compare with the goal, list defects, fix them', model: out.model, provider: out.provider });
+      msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'finish', title: p.step.title, report: p.step.report.slice(0, 400) }) }, { role: 'user', content: `SELF-REVIEW. Compare your work with the goal: "${r.goal.slice(0, 300)}". Files so far: ${(r.files ?? []).join(', ') || 'none'}. List concrete defects (missing pieces, wrong claims, things you could not verify). Fix each with a write action under a NEW file name (existing files are never overwritten, a .fix suffix is added if you reuse a name). If nothing needs fixing, reply with finish again. You cannot run code, so say what is unverified.` });
+      extra = { reviews: 1, draftReport: p.step.report };
+    } else {
+      if (qc.ok && qc.pass) steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic}): passed`, model: qc.criticModel, provider: qc.critic });
+      const d = dlp(p.step.report);
     const report = d.clean ? p.step.report : `[report withheld by DLP: ${d.findings.join(', ')}]`;
     let saved = 'kept in the run only';
     const q = r.mode === 'build' ? ({ ok: true as const, id: '', auto: true }) : await queueDriveAction(db, 'write_text', { name: `${fileSlug(p.step.title)}-${id.slice(-4)}.md`, content: report }, 'model').catch(() => ({ ok: false as const, error: 'drive error' }));
     if (r.mode === 'build') saved = `${(r.files ?? []).length} file(s) in Drive JARVIS/projects/${r.folder ?? ''}`;
     else if (q.ok) saved = q.auto ? 'saved to Drive JARVIS folder' : 'Drive save waiting for your approval';
     else if (!/not connected/i.test(q.error)) saved = `not saved to Drive (${q.error})`;
-    steps.push({ n: n + 1, kind: 'finish', text: p.step.title, model: out.model, provider: out.provider });
-    status = 'done';
-    extra = { report, title: p.step.title, saved };
-    await brainAudit(db, 'run_done', 'runner', `${r.agent}: ${p.step.title}`.slice(0, 120));
+      steps.push({ n: steps.length + 1, kind: 'finish', text: p.step.title, model: out.model, provider: out.provider });
+      status = 'done';
+      extra = { report, title: p.step.title, saved };
+      await brainAudit(db, 'run_done', 'runner', `${r.agent}: ${p.step.title}`.slice(0, 120));
+    }
   }
   await col.updateOne({ _id: id }, { $set: { steps, msgs: msgs.slice(-12), status, updatedAt: now(), lockUntil: 0, ...extra } });
   for (const s of steps.slice(n)) await brainAudit(db, 'run_step', String(id), `${r.agent} . #${s.n} ${s.kind}${s.model ? ' via ' + String(s.model).split('/')[0] : ''}: ${String(s.text ?? '').replace(/\s+/g, ' ').slice(0, 70)}`);

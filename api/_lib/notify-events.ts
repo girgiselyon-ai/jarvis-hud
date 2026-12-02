@@ -69,6 +69,8 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'reminder_added', 'reminder_dismissed',
   // orchestrator: the pick is covered by run_started; a skipped paid provider already leaves a pending approval in WAITING FOR YOU
   'orchestrator_pick', 'orchestrator_skip',
+  // quality layer: the review verdict is a visible step on the run itself
+  'quality_review',
   // bulk chatter
   'knowledge_part', 'chat_attach_shared', 'chat_attach_stored', 'chat_attach_withheld',
   // already covered by an inbox approval item (would double-notify)

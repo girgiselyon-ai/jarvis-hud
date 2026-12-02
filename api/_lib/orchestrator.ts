@@ -30,7 +30,7 @@ export function runTaskType(mode: string, goal: string): TaskType {
  * then the rest of ORDER. Manus is never a chat candidate (its adapter is a runner, no chat call);
  * Groq is wherever the user placed it in ORDER and is the implicit last entry.
  */
-export async function orchestratorChain(db: any, type: TaskType): Promise<Array<{ id: string; strong: boolean }>> {
+export async function orchestratorChain(db: any, type: TaskType, exclude?: string): Promise<Array<{ id: string; strong: boolean }>> {
   const sel: Record<string, any> | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const chain = await brainChain(db, String(sel?.brain ?? 'groq'));
   const seen = new Set<string>();
@@ -38,7 +38,7 @@ export async function orchestratorChain(db: any, type: TaskType): Promise<Array<
   const rest: string[] = [];
   for (const raw of chain) {
     const id = String(raw);
-    if (id === 'manus' || seen.has(id)) continue;
+    if (id === 'manus' || id === exclude || seen.has(id)) continue;
     seen.add(id);
     ((TASK_STRENGTHS[id] ?? []).includes(type) ? strong : rest).push(id);
   }
@@ -55,8 +55,9 @@ export async function callOrchestrated(
   type: TaskType,
   msgs: ChatMsg[],
   envFallback: () => Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }>,
+  exclude?: string,
 ): Promise<BrainOut & { notes?: string[] }> {
-  const chain = await orchestratorChain(db, type);
+  const chain = await orchestratorChain(db, type, exclude);
   const notes: string[] = [];
   for (const cand of chain) {
     const cred: Record<string, any> | null = await db.collection('net_credentials').findOne({ _id: cand.id });
@@ -71,7 +72,11 @@ export async function callOrchestrated(
     }
     notes.push(`${cand.id}: ${r.status}${'reason' in r && r.reason ? ` (${String(r.reason).slice(0, 60)})` : ''}`);
   }
-  const base = await envFallback();
-  if (!base.ok) return { ok: false, error: base.error, retryAfter: base.retryAfter, notes };
-  return { ok: true, text: base.text, model: base.model, provider: 'env-chain', notes };
+  // Stage 10: the quality layer excludes the author's brain — 'env-chain' excluded means no independent critic.
+  if (exclude !== 'env-chain') {
+    const base = await envFallback();
+    if (!base.ok) return { ok: false, error: base.error, retryAfter: base.retryAfter, notes };
+    return { ok: true, text: base.text, model: base.model, provider: 'env-chain', notes };
+  }
+  return { ok: false, error: 'no independent critic available', notes };
 }
