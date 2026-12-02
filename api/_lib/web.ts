@@ -1,7 +1,7 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { dlp } from './gateway.js';
-import { geminiSearchModels, masterKey, openSecret, providerModels } from './brain.js';
+import { geminiMapsModels, geminiSearchModels, masterKey, openSecret, providerModels } from './brain.js';
 import { parseCloudflareSecret } from './media-providers.js';
 
 type Doc = Record<string, any>;
@@ -253,7 +253,7 @@ export async function mapsSearch(db: any, query: unknown, lat?: number, lng?: nu
   if (n > MAPS_MONTHLY_CAP) { await audit(db, 'maps_search_blocked', q, `monthly free map allowance used (${MAPS_MONTHLY_CAP}); paid maps needs its own approval`); return { ok: false, error: `Monthly free map allowance used (${MAPS_MONTHLY_CAP} requests). More maps this month is paid ($14 per 1,000) and needs its own approval first.` }; }
   const hasLoc = typeof lat === 'number' && typeof lng === 'number' && Number.isFinite(lat) && Number.isFinite(lng);
   const notes: string[] = [];
-  for (const gm of geminiSearchModels()) {
+  for (const gm of geminiMapsModels()) { // maps grounding needs its own list: only Gemini 3+ models support google_maps with the free monthly allowance
     try {
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${gm}:generateContent`, {
         method: 'POST',

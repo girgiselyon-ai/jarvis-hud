@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
 import { searchLadder } from '../api/_lib/web.ts';
-import { BRAINS, geminiModels, geminiSearchModels, providerModels } from '../api/_lib/brain.ts';
+import { BRAINS, geminiMapsModels, geminiModels, geminiSearchModels, providerModels } from '../api/_lib/brain.ts';
 import { overview } from '../api/network.ts';
 
 test('search ladder keeps the user order and drops unknown ids', async () => {
@@ -20,6 +20,18 @@ test('Gemini model lists: sane defaults, env override wins', () => {
   process.env.GEMINI_MODELS = 'a-1, b-2';
   assert.deepEqual(geminiModels(), ['a-1', 'b-2']);
   if (old === undefined) delete process.env.GEMINI_MODELS; else process.env.GEMINI_MODELS = old;
+});
+
+test('maps grounding models: Gemini 3+ only (free monthly allowance), env override wins', () => {
+  const old = process.env.GEMINI_MAPS_MODELS;
+  delete process.env.GEMINI_MAPS_MODELS;
+  const list = geminiMapsModels();
+  assert.ok(list.length >= 3);
+  // Only Gemini 3+ carries the 5,000 free requests/month for the google_maps tool; a 2.x model here would bill silently (live 2026-12-03: 2.5/2.0 404 on the tool).
+  assert.ok(list.every((m) => /^gemini-[3-9]/.test(m)), `non-Gemini-3+ model in maps list: ${list.join(',')}`);
+  process.env.GEMINI_MAPS_MODELS = 'x-1, y-2';
+  assert.deepEqual(geminiMapsModels(), ['x-1', 'y-2']);
+  if (old === undefined) delete process.env.GEMINI_MAPS_MODELS; else process.env.GEMINI_MAPS_MODELS = old;
 });
 
 test('every chat brain has default models; manus intentionally has none (agent service, falls back)', () => {

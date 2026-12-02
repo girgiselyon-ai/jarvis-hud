@@ -84,6 +84,18 @@ export function geminiSearchModels(): string[] {
   return list.filter((m, i) => list.indexOf(m) === i);
 }
 
+/** Models for Google MAPS grounding, tried in order. Per the official "Grounding with Google Maps" docs (developers.googleblog / ai.google.dev/grounding-with-google-maps):
+ *  only specific models support the google_maps tool, and only Gemini 3+ models carry the 5,000 free requests/month;
+ *  Gemini 2.5 and older bill $25 per 1,000 grounded prompts with NO free tier. So the default list is Gemini 3+ models
+ *  from the official supported list ONLY - an older model here would bill silently, and MAPS_MONTHLY_CAP assumes free.
+ *  Live regression 2026-12-03: gemini-2.5-flash and gemini-2.0-flash 404 on the google_maps tool (not in the supported list). */
+export function geminiMapsModels(): string[] {
+  const env = (process.env.GEMINI_MAPS_MODELS ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  const def = ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview'];
+  const list = env.length ? env : def;
+  return list.filter((m, i) => list.indexOf(m) === i);
+}
+
 /** Default models per provider, tried in order inside that provider's slot. */
 export function providerModels(brain: string): string[] {
   switch (brain) {
