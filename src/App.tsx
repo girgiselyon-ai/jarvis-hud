@@ -228,18 +228,25 @@ function Shell() {
     <>
       <Background />
       <Header />
-      <CommandConsole />
       <BrainNotice />
-      <StatusStrip />
-      <nav className="relative z-10 hud-panel px-2 py-1.5 flex gap-1 overflow-x-auto" aria-label="Main destinations">
+      <nav className="relative z-10 hud-panel px-2 py-1.5 flex flex-wrap items-center gap-1.5" aria-label="Main destinations">
+        <span className="relative group shrink-0">
+          <button type="button" aria-label="Go to any tab or setting (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('jarvis:quicknav'))}
+            style={{ borderRadius: '50%' }} className="hud-btn w-8 h-8 flex items-center justify-center p-0">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" /></svg>
+          </button>
+          <span role="tooltip" className="pointer-events-none absolute left-0 top-full mt-1 z-40 whitespace-nowrap rounded border border-[rgba(var(--primary-rgb),0.4)] bg-[#05070d] px-2 py-1 font-mono-tech text-[10px] tracking-widest text-[var(--text-main)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">GO TO... CTRL+K</span>
+        </span>
         {DESTS.map((d) => (
           <button key={d.id} type="button" onClick={() => go(d.id)} aria-current={loc.dest === d.id ? 'page' : undefined}
-            className={`hud-btn flex-1 min-w-0 px-1 sm:px-3.5 py-2 font-orbitron text-[10px] sm:text-[11px] tracking-normal sm:tracking-widest whitespace-nowrap ${loc.dest === d.id ? 'active' : ''}`}>
+            className={`hud-btn px-3 py-1 font-orbitron text-[10px] font-bold tracking-widest whitespace-nowrap ${loc.dest === d.id ? 'active' : ''}`}>
             {d.label}
           </button>
         ))}
       </nav>
       <QuickBar cur={loc.section ? `${loc.dest}/${loc.section}` : loc.dest} />
+      <CommandConsole />
+      <StatusStrip />
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {hasSections ? (
           <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 items-start w-full">

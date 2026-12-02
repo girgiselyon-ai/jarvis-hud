@@ -17,7 +17,6 @@ export function QuickBar({ cur }: { cur: string }) {
   const here = findTarget(cur);
   return (
     <div className="relative z-10 flex flex-wrap items-center gap-1.5 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]" aria-label="Pinned and recent tabs">
-      <button type="button" className="hud-btn px-2.5 py-1 font-orbitron text-[10px]" title="Go to any tab or setting (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('jarvis:quicknav'))}>GO TO... CTRL+K</button>
       {links.map((l) => (
         <a key={l.key} href={`#${hashOf(l)}`} className={`hud-btn px-2 py-1 ${l.key === cur ? 'active' : ''}`}>{pins.includes(l.key) ? '* ' : ''}{l.label}</a>
       ))}

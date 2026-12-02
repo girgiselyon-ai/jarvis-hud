@@ -130,7 +130,7 @@ export const SECTIONS: GuideSection[] = [
   {
     id: 'navigation', title: 'Getting around fast', tags: 'search ctrl k go to pin recent status waiting approvals first steps mobile',
     lines: [
-      'GO TO (or Ctrl+K) jumps to any tab or setting by name. It only moves you; it never runs anything.',
+      'The round tools button before HOME (or Ctrl+K) opens GO TO and jumps to any tab or setting by name. It only moves you; it never runs anything.',
       'The bar under the main tabs shows your pinned and recent tabs. PIN THIS keeps the current tab there. This is saved in this browser only.',
       'The status line shows approvals waiting for you, providers up and failures in the last 24 hours. A dash means unknown, not zero. Tap WAITING FOR YOU to open the approvals drawer.',
       'Every approval looks the same: where it comes from, what it is, the exact hash, then OPEN, APPROVE and REJECT. Sends and deletes always need your tap; there is no approve-all.',
