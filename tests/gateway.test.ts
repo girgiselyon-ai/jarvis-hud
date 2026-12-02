@@ -79,11 +79,19 @@ test('approvals are bound to the exact request, single use and expiring', async 
   assert.equal((await dispatch(db, req({ approvalId: b.approvalId }))).status, 'approval_required');
 });
 
-test('budget: reserve then release on failure; provider and global limits enforced', async () => {
-  const db = await setup({}, { pricingKnown: true, dailySpendLimitUsd: 0.001 });
-  assert.match((await dispatch(db, req())).reason, /provider budget/);
-  const db2 = await setup({ globalDailyLimitUsd: 0.001 }, { pricingKnown: true });
-  assert.match((await dispatch(db2, req())).reason, /global budget/);
+test('budget: reserve then release on failure; provider monthly is the hard stop, daily never blocks, no global pool', async () => {
+  const db = await setup({}, { pricingKnown: true, monthlySpendLimitUsd: 0.001 });
+  assert.match((await dispatch(db, req())).reason, /provider budget.*monthly/);
+  // a tiny daily number used to block; now it is an alert threshold only, and there is no global pool anymore
+  const db2 = await setup({ globalDailyLimitUsd: 0.000001, globalMonthlyLimitUsd: 0.000001 }, { pricingKnown: true, dailySpendLimitUsd: 0.000001 });
+  const orig0 = globalThis.fetch;
+  globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }), { status: 200 })) as any;
+  try {
+    const r0 = await dispatch(db2, req());
+    assert.equal(r0.status, 'ok');
+  } finally {
+    globalThis.fetch = orig0;
+  }
   const db3 = await setup({ approvalThresholdUsd: 5 }, { pricingKnown: true });
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('{}', { status: 401 })) as any;

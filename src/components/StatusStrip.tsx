@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { useLocalApprovals } from './LocalApprovals';
 
@@ -7,6 +7,11 @@ interface S { waiting: number | null; live: number | null; total: number | null;
 /** One line that is always there: approvals waiting, providers up, failures in the last 24h. A dash means unknown, never a made-up zero. */
 export function StatusStrip() {
   const [s0, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null });
+  const overRef = useRef<Set<string>>(new Set());
+  const flashRed = () => {
+    document.body.classList.add('hud-flash-red');
+    setTimeout(() => document.body.classList.remove('hud-flash-red'), 2600);
+  };
   const local = useLocalApprovals().count;
   const s: S = { ...s0, waiting: s0.waiting === null ? (local ? local : null) : s0.waiting + local };
   useEffect(() => {
@@ -20,10 +25,15 @@ export function StatusStrip() {
         const r = await fetch('/api/network', { headers: authHeaders() });
         if (r.ok) {
           const j = await r.json();
-          const p: Array<{ policy?: { enabled?: boolean }; state?: string; health?: { fail24h?: number } }> = Array.isArray(j.providers) ? j.providers : [];
+          const p: Array<{ id?: string; policy?: { enabled?: boolean; dailySpendLimitUsd?: number | null }; state?: string; health?: { fail24h?: number }; dayUsd?: number }> = Array.isArray(j.providers) ? j.providers : [];
           next.live = p.filter((x) => x.policy?.enabled && x.state === 'ready').length;
           next.total = p.length;
           next.fail24 = p.reduce((a, x) => a + (x.health?.fail24h ?? 0), 0);
+          // Daily numbers are alert thresholds, never blocks: when a provider crosses its daily number the HUD flashes red once per crossing.
+          const overNow = new Set(p.filter((x) => typeof x.id === 'string' && typeof x.dayUsd === 'number' && typeof x.policy?.dailySpendLimitUsd === 'number' && x.dayUsd > (x.policy?.dailySpendLimitUsd ?? Infinity)).map((x) => String(x.id)));
+          const fresh = [...overNow].filter((id) => !overRef.current.has(id));
+          if (fresh.length) flashRed();
+          overRef.current = overNow;
         }
       } catch { /* keep last */ }
       setS((o) => ({ ...o, ...next }));

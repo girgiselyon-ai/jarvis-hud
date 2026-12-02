@@ -55,7 +55,7 @@ const PROVIDER_DEFAULT = {
   enabled: false,
   allowAutomaticRouting: false,
   allowedModels: [] as string[],
-  dailySpendLimitUsd: 0,
+  dailySpendLimitUsd: null as number | null, // null = no daily cap; monthly is the base limit
   monthlySpendLimitUsd: 0,
   maxSensitivityAllowed: 'internal',
   privacyPolicyAccepted: false,
@@ -96,7 +96,7 @@ async function audit(db: any, type: string, target: string, detail = ''): Promis
   if (old.length) await col.deleteMany({ _id: { $in: old.map((d: any) => d._id) } });
 }
 
-async function verifyKey(provider: string, secret: string, reg?: Doc | null): Promise<'verified' | 'failed' | 'unverified'> {
+async function verifyKey(provider: string, secret: string, reg?: Doc | null): Promise<{ status: 'verified' | 'failed' | 'unverified'; note?: string }> {
   const get = async (url: string, headers: Record<string, string>): Promise<'verified' | 'failed'> => {
     try {
       const r = await fetch(url, { headers, signal: AbortSignal.timeout(8000) });
@@ -106,15 +106,23 @@ async function verifyKey(provider: string, secret: string, reg?: Doc | null): Pr
     }
   };
   switch (provider) {
-    case 'openai': return get('https://api.openai.com/v1/models', { Authorization: `Bearer ${secret}` });
-    case 'groq': return get('https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${secret}` });
-    case 'openrouter': return get('https://openrouter.ai/api/v1/auth/key', { Authorization: `Bearer ${secret}` });
-    case 'anthropic': return get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' });
-    case 'huggingface': return get('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${secret}` });
-    case 'cloudflare': { const m = /^([a-f0-9]{32}):(.+)$/.exec(secret); return m ? get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/tokens/verify`, { Authorization: `Bearer ${m[2]}` }) : 'failed'; }
-    case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return r.ok ? 'verified' : 'failed'; } catch { return 'failed'; } }
-    case 'gemini': return get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret });
-    default: return reg ? get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) : 'unverified';
+    case 'openai': return { status: await get('https://api.openai.com/v1/models', { Authorization: `Bearer ${secret}` }) };
+    case 'groq': return { status: await get('https://api.groq.com/openai/v1/models', { Authorization: `Bearer ${secret}` }) };
+    case 'openrouter': return { status: await get('https://openrouter.ai/api/v1/auth/key', { Authorization: `Bearer ${secret}` }) };
+    case 'anthropic': return { status: await get('https://api.anthropic.com/v1/models', { 'x-api-key': secret, 'anthropic-version': '2023-06-01' }) };
+    case 'huggingface': return { status: await get('https://huggingface.co/api/whoami-v2', { Authorization: `Bearer ${secret}` }) };
+    case 'cloudflare': {
+      const m = /^([a-f0-9]{32}):(.+)$/.exec(secret);
+      if (!m) return { status: 'failed', note: 'saved value is not ACCOUNT_ID:API_TOKEN' };
+      // Diagnose which half failed: the token alone, or the token against this account id.
+      const tok = await get('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${m[2]}` });
+      if (tok !== 'verified') return { status: 'failed', note: 'the API token itself was rejected (revoked, mistyped, or it is a Global API Key - verify needs an API Token)' };
+      const acct = await get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/tokens/verify`, { Authorization: `Bearer ${m[2]}` });
+      return acct === 'verified' ? { status: 'verified', note: 'token valid for this account' } : { status: 'failed', note: 'token is valid but this account id rejected it: re-check the account id, and that the token was created for this account with Workers AI access' };
+    }
+    case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return { status: r.ok ? 'verified' : 'failed' }; } catch { return { status: 'failed' }; } }
+    case 'gemini': return { status: await get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret }) };
+    default: return reg ? { status: await get(String(reg.baseUrl).replace(/\/+$/, '') + '/models', { Authorization: `Bearer ${secret}` }) } : { status: 'unverified' };
   }
 }
 
@@ -146,21 +154,26 @@ export async function overview(db: any): Promise<Doc> {
   const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
   const ladderIds = [...IDS, ...regs.map((r) => String(r._id))];
   const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...KEY_ROWS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
+  const day = new Date().toISOString().slice(0, 10);
+  const budgetRows: Doc[] = await db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month: day.slice(0, 7) }).toArray();
+  const mediaRows: Doc[] = await db.collection('media_jobs').find({ createdAt: { $gte: day + 'T00:00:00.000Z' } }).toArray();
+  const dayUsd = new Map<string, number>();
+  for (const r of budgetRows.filter((x) => x.day === day)) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + (r.usd ?? 0)).toFixed(4)));
+  for (const r of mediaRows) if (r.provider && Number(r.spentUsd) > 0) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + Number(r.spentUsd)).toFixed(4)));
+  const spend = { day: budgetRows.filter((r) => r.day === day).reduce((a, r) => a + (r.usd ?? 0), 0), month: budgetRows.reduce((a, r) => a + (r.usd ?? 0), 0) };
   const providers = all.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
     delete (pol as Doc)._id;
     return {
       id: p.id, name: p.name, category: p.category, docs: p.docs, keyLink: (p as Doc).keyLink ?? '', keyHow: (p as Doc).keyHow ?? '', registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
-      credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null } : null,
+      credential: c ? { last4: c.last4, status: c.status, updatedAt: c.updatedAt, verifiedAt: c.verifiedAt ?? null, verifyNote: c.verifyNote ?? '' } : null,
       policy: pol,
       health: healthOf(p.id),
+      dayUsd: dayUsd.get(p.id) ?? 0,
       state: pol.mode === 'mock' ? (pol.enabled ? 'mock_ready' : 'mock_disabled') : regLocal.has(p.id) ? (pol.enabled ? 'ready' : 'disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
     };
   });
-  const day = new Date().toISOString().slice(0, 10);
-  const budgetRows: Doc[] = await db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month: day.slice(0, 7) }).toArray();
-  const spend = { day: budgetRows.filter((r) => r.day === day).reduce((a, r) => a + (r.usd ?? 0), 0), month: budgetRows.reduce((a, r) => a + (r.usd ?? 0), 0) };
   const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
   delete (global as Doc)._id;
@@ -292,7 +305,7 @@ export default async function handler(req: any, res: any): Promise<void> {
           enabled: b.enabled === true,
           allowAutomaticRouting: b.allowAutomaticRouting === true,
           allowedModels: (Array.isArray(b.allowedModels) ? b.allowedModels : []).map((m: unknown) => String(m).trim().slice(0, 80)).filter(Boolean).slice(0, 20),
-          dailySpendLimitUsd: num(b.dailySpendLimitUsd, 0, 1000, 0),
+          dailySpendLimitUsd: b.dailySpendLimitUsd === null || b.dailySpendLimitUsd === '' ? null : num(b.dailySpendLimitUsd, 0, 1000, 0),
           monthlySpendLimitUsd: num(b.monthlySpendLimitUsd, 0, 10000, 0),
           maxSensitivityAllowed: SENS.includes(String(b.maxSensitivityAllowed)) ? String(b.maxSensitivityAllowed) : 'internal',
           privacyPolicyAccepted: b.privacyPolicyAccepted === true,
@@ -391,13 +404,16 @@ export default async function handler(req: any, res: any): Promise<void> {
           return;
         }
         let status: 'verified' | 'failed' | 'unverified' = 'failed';
+        let note = '';
         try {
-          status = await verifyKey(provider, open(provider, rec, key), await db.collection('net_registry').findOne({ _id: provider }));
+          const v = await verifyKey(provider, open(provider, rec, key), await db.collection('net_registry').findOne({ _id: provider }));
+          status = v.status;
+          note = v.note ?? '';
         } catch {
           status = 'failed';
         }
-        await creds.updateOne({ _id: provider }, { $set: { status, verifiedAt: new Date().toISOString() } });
-        await audit(db, status === 'verified' ? 'credential_verified' : 'credential_verification_failed', provider, status);
+        await creds.updateOne({ _id: provider }, { $set: { status, verifiedAt: new Date().toISOString(), verifyNote: note } });
+        await audit(db, status === 'verified' ? 'credential_verified' : 'credential_verification_failed', provider, note || status);
       } else {
         res.status(400).json({ error: 'unknown action' });
         return;

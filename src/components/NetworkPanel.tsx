@@ -5,7 +5,7 @@ interface Policy {
   enabled: boolean;
   allowAutomaticRouting: boolean;
   allowedModels: string[];
-  dailySpendLimitUsd: number;
+  dailySpendLimitUsd: number | null;
   monthlySpendLimitUsd: number;
   maxSensitivityAllowed: string;
   privacyPolicyAccepted: boolean;
@@ -20,7 +20,8 @@ interface Provider {
   docs: string;
   keyLink: string;
   keyHow: string;
-  credential: { last4: string; status: string; updatedAt: string; verifiedAt: string | null } | null;
+  credential: { last4: string; status: string; updatedAt: string; verifiedAt: string | null; verifyNote?: string } | null;
+  dayUsd?: number;
   policy: Policy;
   state: string;
   local?: boolean;
@@ -188,20 +189,15 @@ export function NetworkPanel() {
       {!ov.masterKey.configured && <div className="font-mono-tech text-[11px] text-[var(--alert)]">Master key missing on the server: credentials cannot be stored.</div>}
       {err && <div className="font-mono-tech text-[11px] text-[var(--alert)]">{err}</div>}
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
+      <div className="grid grid-cols-2 gap-2 font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">
         <label className="flex flex-col gap-1">NETWORK
           <button type="button" className={`${btn} ${gv('networkEnabled') ? '' : 'opacity-60'}`} onClick={() => editGlobal({ networkEnabled: !gv('networkEnabled') })}>{gv('networkEnabled') ? 'ENABLED' : 'DISABLED'}</button>
         </label>
-        <label className="flex flex-col gap-1">DAILY LIMIT USD
-          <input className={input} type="number" min={0} value={String(gv('globalDailyLimitUsd'))} onChange={(e) => editGlobal({ globalDailyLimitUsd: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1">MONTHLY LIMIT USD
-          <input className={input} type="number" min={0} value={String(gv('globalMonthlyLimitUsd'))} onChange={(e) => editGlobal({ globalMonthlyLimitUsd: e.target.value })} />
-        </label>
-        <label className="flex flex-col gap-1">ASK ABOVE USD
+        <label className="flex flex-col gap-1">ASK ABOVE USD (a call estimated above this asks first)
           <input className={input} type="number" min={0} step="0.1" value={String(gv('approvalThresholdUsd'))} onChange={(e) => editGlobal({ approvalThresholdUsd: e.target.value })} />
         </label>
       </div>
+      <div className="text-[10px] tracking-widest text-[var(--text-dim)]">Limits are per provider now: MONTHLY is the hard stop on each row below, DAILY only flashes the HUD red when crossed (it never blocks). There is no shared pool.</div>
 
       <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
         {ov.providers.map((p) => (
@@ -212,8 +208,9 @@ export function NetworkPanel() {
                 {pol(p).mode === 'mock' && <span className="text-[var(--alert)]">MOCK</span>}
                 {p.local && <span className="text-[var(--accent)]">LOCAL</span>}
                 <span className={chip(!!p.credential)}>{p.credential ? `KEY ...${p.credential.last4}` : p.local ? 'NO KEY NEEDED' : 'NO KEY'}</span>
-                <span className={chip(p.credential?.status === 'verified')}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
+                <span className={chip(p.credential?.status === 'verified')} title={p.credential?.verifyNote ?? ''}>{p.credential ? p.credential.status.toUpperCase() : ''}</span>
                 <span className={chip(pol(p).enabled)}>{pol(p).enabled ? 'ON' : 'OFF'}</span>
+                {typeof p.dayUsd === 'number' && typeof pol(p).dailySpendLimitUsd === 'number' && p.dayUsd > (pol(p).dailySpendLimitUsd ?? Infinity) && <span className="text-[var(--alert)]">DAILY CROSSED (alert only)</span>}
               </span>
             </button>
             {open === p.id && (
@@ -245,11 +242,12 @@ export function NetworkPanel() {
                     <button type="button" className="text-[var(--primary)]" onClick={() => call({ action: 'verify_credential', provider: p.id })}>VERIFY</button>
                     <button type="button" className="text-[var(--text-dim)] hover:text-[var(--alert)]" onClick={() => { if (window.confirm(`Remove the ${p.name} key?`)) void call({ action: 'remove_credential', provider: p.id }); }}>REMOVE KEY</button>
                     <a className="text-[var(--text-dim)]" href={p.docs} target="_blank" rel="noreferrer">PRICING</a>
+                    {p.credential.status === 'failed' && p.credential.verifyNote && <span className="normal-case tracking-normal text-[var(--alert)]">{p.credential.verifyNote}</span>}
                   </div>
                 )}
                 <div className="grid grid-cols-2 gap-2 text-[10px] tracking-widest text-[var(--text-dim)]">
-                  <label className="flex flex-col gap-1">DAILY USD<input className={input} type="number" min={0} value={pol(p).dailySpendLimitUsd} onChange={(e) => editProvider(p, { dailySpendLimitUsd: Number(e.target.value) })} /></label>
-                  <label className="flex flex-col gap-1">MONTHLY USD<input className={input} type="number" min={0} value={pol(p).monthlySpendLimitUsd} onChange={(e) => editProvider(p, { monthlySpendLimitUsd: Number(e.target.value) })} /></label>
+                  <label className="flex flex-col gap-1">MONTHLY USD (the hard stop; 0 blocks paid)<input className={input} type="number" min={0} value={pol(p).monthlySpendLimitUsd} onChange={(e) => editProvider(p, { monthlySpendLimitUsd: Number(e.target.value) })} /></label>
+                  <label className="flex flex-col gap-1">DAILY USD (alert only: the HUD flashes red when crossed, never blocks; blank = off)<input className={input} type="number" min={0} placeholder="no alert" value={pol(p).dailySpendLimitUsd ?? ''} onChange={(e) => editProvider(p, { dailySpendLimitUsd: e.target.value === '' ? null : Number(e.target.value) })} /></label>
                   {(p.category !== 'image' && p.category !== 'search') && (
                   <label className="flex flex-col gap-1">MAX SENSITIVITY
                     <select className={input} value={pol(p).maxSensitivityAllowed} onChange={(e) => editProvider(p, { maxSensitivityAllowed: e.target.value })}>{SENS.map((s) => <option key={s} value={s}>{s}</option>)}</select>

@@ -436,3 +436,16 @@
 /* Arabic chat text: direction follows each line's own first strong letter, Latin words inside stay in place, no letter-spacing (it breaks Arabic joining). */
 .bidi-line, [dir="auto"] { unicode-bidi: plaintext; text-align: start; }
 .bidi-line, .bidi-line * { letter-spacing: normal; }
+
+/* Daily alert: brief full-HUD red flash when a provider crosses its daily number (alert only, never a block). */
+@keyframes hudFlashRed { from { opacity: 0.12; } to { opacity: 0.85; } }
+body.hud-flash-red::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  box-shadow: inset 0 0 140px rgba(255, 61, 61, 0.8);
+  background: rgba(255, 40, 40, 0.08);
+  animation: hudFlashRed 0.45s ease-in-out 5 alternate;
+}

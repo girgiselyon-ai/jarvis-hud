@@ -51,7 +51,7 @@ async function audit(db: any, type: string, target: string, detail = ''): Promis
   try { await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) }); } catch { /* the audit never blocks a job */ }
 }
 
-export interface ProviderState { id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; optional: boolean; noKey: boolean; optedIn: boolean; connected: boolean; enabled: boolean; last4: string | null; state: 'ready' | 'needs_connection' | 'disabled' | 'kill_switch' | 'opt_in_off'; dailyLimitUsd: number }
+export interface ProviderState { id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; optional: boolean; noKey: boolean; optedIn: boolean; connected: boolean; enabled: boolean; last4: string | null; state: 'ready' | 'needs_connection' | 'disabled' | 'kill_switch' | 'opt_in_off'; dailyLimitUsd: number | null; monthlyLimitUsd: number }
 export async function providerStates(db: any): Promise<ProviderState[]> {
   const gl: Doc | null = await db.collection('net_policy').findOne({ _id: 'global' });
   const opts: Doc = (await db.collection('net_policy').findOne({ _id: 'media_opts' })) ?? {};
@@ -62,7 +62,8 @@ export async function providerStates(db: any): Promise<ProviderState[]> {
     const enabled = noKey ? true : !!pol?.enabled && pol?.mode !== 'mock';
     const connected = noKey ? true : !!cred && cred.status !== 'failed';
     const state = gl?.killSwitch?.active ? 'kill_switch' : !noKey && !cred ? 'needs_connection' : !enabled || !connected ? 'disabled' : optional && !optedIn ? 'opt_in_off' : 'ready';
-    out.push({ ...p, optional, noKey, optedIn, connected, enabled, last4: cred?.last4 ?? null, dailyLimitUsd: Number(pol?.dailySpendLimitUsd ?? 0), state });
+    // Daily cap: null means no daily cap (user left it blank); 0 still means $0 a day. Monthly is the base limit (0 or unset blocks paid steps).
+    out.push({ ...p, optional, noKey, optedIn, connected, enabled, last4: cred?.last4 ?? null, dailyLimitUsd: pol?.dailySpendLimitUsd === null ? null : Number(pol?.dailySpendLimitUsd ?? 0), monthlyLimitUsd: Number(pol?.monthlySpendLimitUsd ?? 0), state });
   }
   return out;
 }
@@ -106,9 +107,15 @@ export type MediaJob = ReturnType<typeof toJob>;
 type Out = { ok: true; job: MediaJob } | { ok: false; error: string };
 
 const todayStart = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d.toISOString(); };
-async function spentToday(db: any, provider: string): Promise<number> {
-  const rows: Doc[] = await db.collection('media_jobs').find({ provider, createdAt: { $gte: todayStart() } }).toArray();
+const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
+async function spentMonth(db: any, provider: string): Promise<number> {
+  const rows: Doc[] = await db.collection('media_jobs').find({ provider, createdAt: { $gte: monthStart() } }).toArray();
   return +rows.reduce((a, r) => a + (Number(r.spentUsd) || 0), 0).toFixed(4);
+}
+/** Monthly is the hard stop (always checked). The daily number is an alert threshold only (the HUD flashes when it is crossed) and never blocks. */
+async function overLimit(db: any, st: ProviderState, price: number): Promise<string | null> {
+  if ((await spentMonth(db, st.id)) + price > st.monthlyLimitUsd) return `over its monthly limit ($${st.monthlyLimitUsd})`;
+  return null;
 }
 
 /** Step 1: the user (never the model, never outside content) asks for an image. Nothing is sent to any provider yet. */
@@ -169,9 +176,11 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   if (paid) {
     const single = (await chainOf(db, c))[0];
     const st = (await providerStates(db)).find((p) => p.id === single);
-    const spent = await spentToday(db, single);
-    // Token-billed providers (no fixed price) run on the user's approval; the real tokens and cost are recorded after. A known price must fit the daily limit.
-    if (d.estimateUsd !== null && (!st || st.dailyLimitUsd < spent + d.estimateUsd)) return { ok: false, error: `The daily limit for ${NAME[single]} ($${st?.dailyLimitUsd ?? 0}) would be passed. Raise it in the provider limits first. Nothing was sent.` };
+    // Token-billed providers (no fixed price) run on the user's approval; the real tokens and cost are recorded after. A known price must fit the monthly base limit and the daily cap when one is set.
+    if (d.estimateUsd !== null) {
+      const over = st ? await overLimit(db, st, d.estimateUsd) : 'provider not ready';
+      if (over) return { ok: false, error: `The limit for ${NAME[single]} would be passed (${over}). Raise it in KEYS & LIMITS first. Nothing was sent.` };
+    }
   }
   const won = await col.updateOne({ _id: jobId, state: 'WAITING_APPROVAL' }, { $set: { state: 'RUNNING', approvedAt: new Date().toISOString() } });
   if ((won?.modifiedCount ?? 0) !== 1) { const now: Doc | null = await col.findOne({ _id: jobId }); return { ok: true, job: toJob(now ?? d) }; }
@@ -190,9 +199,8 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
       if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: st?.state === 'disabled' ? 'off in KEYS & LIMITS, skipped' : st?.state === 'kill_switch' ? 'kill switch on, skipped' : 'not connected, skipped' }); continue; }
       const stepPaid = id in CHAIN_PAID;
       if (stepPaid && CHAIN_PAID[id].unitUsd !== null) {
-        const limit = st.dailyLimitUsd;
-        const would = (await spentToday(db, id)) + (CHAIN_PAID[id].unitUsd ?? 0);
-        if (limit < would) { attempts.push({ provider: id, result: `over its daily limit ($${limit}), skipped` }); continue; }
+        const over = await overLimit(db, st, CHAIN_PAID[id].unitUsd ?? 0);
+        if (over) { attempts.push({ provider: id, result: `${over}, skipped` }); continue; }
       }
       try { gen = await callProvider(db, id, c, prompt); usedId = id; attempts.push({ provider: id, result: 'ok' }); break; }
       catch (e) {

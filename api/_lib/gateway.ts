@@ -127,11 +127,11 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   }
 
   // Budget: reserve before the call, settle after.
-  const [pSpent, gSpent] = await Promise.all([spent(db, r.provider), spent(db, null)]);
+  const pSpent = await spent(db, r.provider);
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
   if (!mock) {
-    if (pSpent.day + est > lim(pol.dailySpendLimitUsd, 0) || pSpent.month + est > lim(pol.monthlySpendLimitUsd, 0)) return deny('provider budget exceeded');
-    if (gSpent.day + est > lim(gl?.globalDailyLimitUsd, 1) || gSpent.month + est > lim(gl?.globalMonthlyLimitUsd, 10)) return deny('global budget exceeded');
+    // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
+    if (pSpent.month + est > lim(pol.monthlySpendLimitUsd, 0)) return deny('provider budget exceeded (monthly limit)');
   }
   const resId = crypto.randomUUID();
   await db.collection('net_budget').insertOne({ _id: resId, provider: r.provider, day: dayKey(), month: monthKey(), usd: est, status: 'reserved', at: new Date().toISOString() });

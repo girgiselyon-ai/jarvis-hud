@@ -135,17 +135,17 @@ test('reject cancels and sends nothing; the approval card is in the inbox until 
 });
 
 test('paid: a known price must fit the provider daily limit and never runs unapproved; OpenAI (tokens, no fixed price) runs on approval and records real tokens', async () => {
-  const db = fakeDb(); await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 0 });
+  const db = fakeDb(); await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { monthlySpendLimitUsd: 0 });
   const gem = () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { data: PNG.toString('base64') } }] } }] });
   setMediaFetch(router({ 'generativelanguage.googleapis.com': gem })); calls.length = 0;
   const p: any = await mediaPropose(db, 'gemini-nano-banana-2.1', { prompt: 'x' });
   assert.ok(p.ok); assert.equal(p.job.estimateUsd, 0.0336);
   const noLimit: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
-  assert.equal(noLimit.ok, false); assert.match(noLimit.error, /daily limit/); assert.equal(calls.length, 0);
-  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { dailySpendLimitUsd: 1 } });
+  assert.equal(noLimit.ok, false); assert.match(noLimit.error, /monthly limit/); assert.equal(calls.length, 0);
+  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { monthlySpendLimitUsd: 1 } });
   const ok: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
   assert.equal(ok.job.state, 'SUCCEEDED'); assert.equal(ok.job.spentUsd, 0.0336); assert.equal(calls.length, 1);
-  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { dailySpendLimitUsd: 5 });
+  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { monthlySpendLimitUsd: 5 });
   const o: any = await mediaPropose(db, 'openai-gpt-image-2.6-flare', { prompt: 'x' });
   assert.ok(o.ok); assert.equal(o.job.estimateUsd, null);
   setMediaFetch(router({ 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }], usage: { input_tokens: 100, output_tokens: 1000 } }) })); calls.length = 0;
@@ -255,7 +255,7 @@ test('image chain: the user arranges the order, free and paid mix, and the appro
 
   // gemini first, switched on, inside its daily limit: the free request is made by gemini and charged its listed price
   await connect(db, 'cloudflare', CF);
-  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 1 });
+  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { monthlySpendLimitUsd: 1 });
   await mediaOption(db, 'gemini', true);
   const gem = () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { data: PNG.toString('base64') } }] } }] });
   setMediaFetch(router({ 'api.cloudflare.com': cfOk, 'generativelanguage.googleapis.com': gem })); calls.length = 0;
@@ -270,20 +270,20 @@ test('image chain: the user arranges the order, free and paid mix, and the appro
   assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.provider, 'gemini'); assert.equal(d.job.spentUsd, 0.0336);
   assert.equal(calls.filter((u) => u.includes('cloudflare')).length, 0); // the first chain provider answered, nothing else ran
 
-  // a paid step over its daily limit is skipped and told, the chain continues to the free one
-  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { dailySpendLimitUsd: 0 } });
+  // a paid step over its monthly limit is skipped and told, the chain continues to the free one
+  await db.collection('net_policy').updateOne({ _id: 'gemini' }, { $set: { monthlySpendLimitUsd: 0 } });
   const p2: any = await mediaPropose(db, 'free-image', { prompt: 'y' });
   const d2: any = await mediaDecide(db, p2.job.id, true, p2.job.payloadHash);
   assert.equal(d2.job.state, 'SUCCEEDED'); assert.equal(d2.job.provider, 'cloudflare'); assert.equal(d2.job.spentUsd, 0);
-  assert.match(d2.job.attempts[0].result, /over its daily limit/);
+  assert.match(d2.job.attempts[0].result, /over its monthly limit/);
   setMediaFetch(undefined);
 });
 
 test('image chain: a paid step that does not answer stops the chain (it may already be charged), other failures fall through', async () => {
   const db = fakeDb();
   await connect(db, 'cloudflare', CF);
-  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 1 });
-  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { dailySpendLimitUsd: 5 });
+  await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { monthlySpendLimitUsd: 1 });
+  await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { monthlySpendLimitUsd: 5 });
   await mediaOption(db, 'gemini', true); await mediaOption(db, 'openai', true);
   await mediaChainSave(db, ['gemini', 'openai', 'cloudflare', 'pollinations', 'huggingface']);
   setMediaFetch(router({ 'generativelanguage.googleapis.com': () => { throw new Error('socket hangup'); }, 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }] }) })); calls.length = 0;

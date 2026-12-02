@@ -58,7 +58,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   providers: {
     title: 'PROVIDERS',
     what: 'The model companies behind JARVIS, their keys, limits and the order they are tried.',
-    steps: ['HEALTH: which provider answered last and which are failing.', 'KEYS & LIMITS: add or test a key (it stays on the server, never shown) and set limits. This is where every key lives: brains, image providers and search providers. Each row says how to get its key and links straight to the page that creates it.', 'ORDER: move providers up and down, then SAVE. The next request follows it.', 'CUSTOM PROVIDERS: add your own OpenAI-compatible services here, then their keys live in KEYS & LIMITS and their place in the fallback order in ORDER.'],
+    steps: ['HEALTH: which provider answered last and which are failing.', 'KEYS & LIMITS: add or test a key (it stays on the server, never shown) and set limits. This is where every key lives: brains, image providers and search providers. Each row says how to get its key and links straight to the page that creates it. Limits are per provider: MONTHLY is the hard stop, DAILY only flashes the HUD red when crossed (never blocks).', 'ORDER: move providers up and down, then SAVE. The next request follows it.', 'CUSTOM PROVIDERS: add your own OpenAI-compatible services here, then their keys live in KEYS & LIMITS and their place in the fallback order in ORDER.'],
     note: 'Gemini is the base. Every switch to another provider is logged and shown on the ROUTE line.',
   },
   access: {

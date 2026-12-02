@@ -84,3 +84,15 @@ test('a saved image key without enabling stays off; enabling makes the chain ste
   st = (await providerStates(db)).find((p) => p.id === 'cloudflare');
   assert.equal(st.state, 'ready');
 });
+
+test('overview carries per-provider day spend for the daily alert; daily is null (no cap) by default', async () => {
+  const db = fakeDb();
+  const day = new Date().toISOString().slice(0, 10);
+  await db.collection('net_budget').insertOne({ _id: 'b1', provider: 'gemini', day, month: day.slice(0, 7), usd: 0.5, status: 'settled', at: new Date().toISOString() });
+  await db.collection('media_jobs').insertOne({ provider: 'cloudflare', spentUsd: 0.03, createdAt: day + 'T10:00:00.000Z', state: 'SUCCEEDED' });
+  const ov = await overview(db);
+  assert.equal(ov.providers.find((p: any) => p.id === 'gemini').dayUsd, 0.5);
+  assert.equal(ov.providers.find((p: any) => p.id === 'cloudflare').dayUsd, 0.03);
+  assert.equal(ov.providers.find((p: any) => p.id === 'openai').dayUsd, 0);
+  assert.equal(ov.providers.find((p: any) => p.id === 'gemini').policy.dailySpendLimitUsd, null);
+});
