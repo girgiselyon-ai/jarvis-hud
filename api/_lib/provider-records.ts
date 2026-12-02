@@ -49,6 +49,11 @@ const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
   tavily: { brain: 'not_offered', images: 'not_offered', search: 'live', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
   pollinations: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
 };
+/** Ids of builtin companies whose matrix cell for `cap` is live today. Stage 2+: capability consumers derive their provider sets from here instead of keeping their own hardcoded lists. */
+export function providersWith(cap: CapabilityId): string[] {
+  return PROVIDERS_META.filter((p) => (CAPS[p.id] ?? NO_CAPS)[cap] === 'live').map((p) => p.id);
+}
+
 const NO_CAPS: Record<CapabilityId, CapabilityStatus> = { brain: 'not_offered', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' };
 /** Custom (OpenAI-compatible) providers are chat brains only. */
 const REGISTRY_CAPS: Record<CapabilityId, CapabilityStatus> = { ...NO_CAPS, brain: 'live' };

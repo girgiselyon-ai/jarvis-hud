@@ -47,3 +47,4 @@ Added in `tests/stage0-inventory.test.ts`:
 - per-provider default models exist for every brain in `BRAINS`
 - overview carries registry (custom) providers with `registry: true` and the local flag
 - **Stage 1 finding:** `overview().providers` serves 9 companies; keyless pollinations exists only in the media layer. The unified Provider Record covers all 10, so it is a superset of the old overview list.
+- **Stage 2 update:** `MEDIA_PROVIDER_IDS` in media-service.ts is no longer a hardcoded list; it is derived from the capability matrix via `providersWith('images')`. `DEFAULT_CHAIN` (default order), `MEDIA_PROVIDERS` (metadata), and the UI `DEFAULT_ORDER` fallback in ImageChainPanel.tsx remain, pinned by tests to the derived set; final removal lands in stage 8.

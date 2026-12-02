@@ -4,10 +4,13 @@ import { randomUUID, createHash } from 'node:crypto';
 import { masterKey, openSecret } from './brain.js';
 import { CAPABILITIES, newStore, propose, validateBytes, payloadHash, type Capability, type Params } from './media-jobs.js';
 import { MediaError, runCloudflare, runGemini, runHuggingFace, runOpenAI, runPollinations, parseCloudflareSecret, type Gen } from './media-providers.js';
+import { providersWith } from './provider-records.js';
 
 type Doc = Record<string, any>;
-export const MEDIA_PROVIDER_IDS = ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai'] as const;
+/** The image-capable provider set, derived from the capability matrix (stage 2): a company joins or leaves the image chain by its matrix cell, not by a second hardcoded list. Used for membership validation only, never for display order. */
+export const MEDIA_PROVIDER_IDS: readonly string[] = providersWith('images');
 export const OPTIONAL_IDS = ['pollinations', 'huggingface'];
+/** The default image chain order (user-facing). Must cover exactly MEDIA_PROVIDER_IDS; a test pins that. */
 export const DEFAULT_CHAIN = ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai'];
 /** Models and prices a paid provider uses when it runs as a step inside the user's image chain (the direct NEW IMAGE cards keep their own models). */
 export const CHAIN_PAID: Record<string, { model: string; unitUsd: number | null; priceText: string }> = {
@@ -271,7 +274,7 @@ export async function mediaSaveToDevice(db: any, jobId: string, deviceId: string
 
 /** The user's own switch: a provider is in the image chain only while it is on. */
 export async function mediaOption(db: any, id: string, on: boolean): Promise<{ ok: true; options: Record<string, boolean> } | { ok: false; error: string }> {
-  if (!MEDIA_PROVIDER_IDS.includes(id as any)) return { ok: false, error: 'Unknown image provider.' };
+  if (!MEDIA_PROVIDER_IDS.includes(id)) return { ok: false, error: 'Unknown image provider.' };
   await db.collection('net_policy').updateOne({ _id: 'media_opts' }, { $set: { [id]: on === true } }, { upsert: true });
   await audit(db, 'media_option_changed', id, on ? 'on' : 'off');
   const o: Doc = (await db.collection('net_policy').findOne({ _id: 'media_opts' })) ?? {};
