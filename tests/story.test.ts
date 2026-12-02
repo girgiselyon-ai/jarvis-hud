@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { SCENARIOS, mockFrames, pickRun, replayFrames, storyFromRun } from '../src/lib/story.ts';
+import { pickRun, replayFrames, storyFromRun } from '../src/lib/story.ts';
 
 const t0 = '2026-11-30T10:00:00Z';
 test('live story follows the real run steps', () => {
@@ -28,17 +28,12 @@ test('a pending pull request makes the approval stage wait, an opened one finish
   assert.equal(none.done, true);
   assert.equal(none.stages[4].status, 'skipped');
 });
-test('pickRun ignores old runs and prefers a running one; mock frames hold at approval then finish', () => {
+test('pickRun ignores old runs and prefers a running one; there are no scripted scenarios', async () => {
   const now = new Date('2026-11-30T12:00:00Z').getTime();
   assert.equal(pickRun([{ createdAt: '2026-11-20T00:00:00Z' }], now), null);
   assert.equal(pickRun([{ createdAt: '2026-11-30T11:00:00Z', status: 'done', id: 'a' }, { createdAt: '2026-11-30T09:00:00Z', status: 'running', id: 'b' }], now)?.id, 'b');
-  for (const sc of SCENARIOS) {
-    const f = mockFrames(sc);
-    assert.ok(f.every((x) => x.source === 'mock'));
-    assert.ok(f.filter((x) => x.waiting).length >= 3);
-    assert.equal(f[f.length - 1].done, true);
-    assert.equal(f[f.length - 1].step, sc.maxSteps);
-  }
+  const mod: any = await import('../src/lib/story.ts');
+  assert.equal(mod.SCENARIOS, undefined); assert.equal(mod.mockFrames, undefined); // no mock stories exist to play
 });
 test('replay builds one frame per recorded step from a real run, all marked replay', () => {
   const run = { goal: 'g', status: 'done', maxSteps: 10, createdAt: t0, steps: [{ kind: 'search', text: 'q' }, { kind: 'write', text: 'a.ts' }, { kind: 'write', text: 'b.ts' }, { kind: 'finish' }] };
@@ -63,8 +58,7 @@ test('chat prompt story follows the real trace and is never mock', () => {
   assert.equal(d.halted, true);
 });
 test('narration only states what a step records', () => {
-  const mockOk = /mock brain|simulated/; // any of the honest mock-brain phrases
-  for (let i = 0; i < 20; i++) assert.match(narrateStep('Mock brain (no real model called)', ''), mockOk);
+  assert.equal(narrateStep('Mock brain (no real model called)', ''), ''); // a mock brain cannot happen anymore, so there is nothing to narrate
   // variety pools: any of the honest tool-failure phrases is acceptable, across many draws
   const failOk = /did not complete|did not go through|failed to finish/;
   for (let i = 0; i < 20; i++) assert.match(narrateStep('Tool: drive_list', 'failed'), failOk);

@@ -7,7 +7,7 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { toggleCosmosExpand } from '../lib/fullscreen';
-import { SCENARIOS, STAGES, explainStage, initialFrameIndex, isAutoStory, mockFrames, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
+import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
 
 type Tone = 'live' | 'mock' | 'off' | 'draft' | 'wait';
@@ -162,8 +162,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   }, [act.steps]);
   const framesFor = (): Story[] => {
     if (scn.startsWith('r:')) { const r = runsRef.current.find((x) => x.id === scn.slice(2)); if (r) return replayFrames(r, prsRef.current); }
-    if (scn.startsWith('m')) return mockFrames(SCENARIOS[Number(scn.slice(1)) || 0]);
-    return mockFrames(SCENARIOS[0]);
+    return []; // no scripted scenarios: only a real run or a replay of one
   };
 
   const select = (id: string | null) => {
@@ -206,6 +205,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     if (!storyOn) return;
     if (scn === 'live' && liveNow()) { setStory(liveNow()); return; }
     const frames = framesFor();
+    if (!frames.length) { setStory(null); return; } // nothing ran yet: the panel says so instead of pretending
     if (isAutoStory(scn)) {
       if (!autoInit.current) {
         autoInit.current = true;
@@ -219,6 +219,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   useEffect(() => {
     if (!storyOn || paused || (scn === 'live' && liveNow())) return;
     const len = framesFor().length;
+    if (!len) return;
     const iv = ((window as any).__storyMs ?? 2200) / speed;
     const holdAtEnd = scn.startsWith('r:') || isAutoStory(scn);
     const t = setInterval(() => setTick((x) => (x + 1 >= len + (holdAtEnd ? 0 : 3) ? (holdAtEnd ? len - 1 : 0) : x + 1)), iv);
@@ -561,7 +562,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.setLineDash([]); g.lineWidth = 1;
         const at = (id: string) => sp.find((q) => q.id === id);
         const nowU = sty.stages[sty.active]?.uses;
-        const agN = nodes.current.find((n) => n.kind === 'agent' && n.name === sty.agent) ?? (sty.source === 'mock' ? nodes.current.find((n) => n.kind === 'agent') : undefined);
+        const agN = nodes.current.find((n) => n.kind === 'agent' && n.name === sty.agent);
         const pv = (nowU?.provider || sty.provider || '').toLowerCase();
         const pvN = pv ? nodes.current.find((n) => n.kind === 'provider' && (String(n.raw.id).toLowerCase() === pv || n.name.toLowerCase().includes(pv))) : undefined;
         const working = !waitNow && !doneNow && !sty.halted;
@@ -830,8 +831,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   } else if (node?.kind === 'stage') {
     const sg = story?.stages[node.raw.idx];
     title = `STORY . ${sg?.label ?? ''}`; tone = sg?.status === 'waiting' ? 'wait' : sg?.status === 'done' ? 'live' : sg?.status === 'active' ? 'mock' : 'off';
-    rows.push(['status', `${String(sg?.status ?? '').toUpperCase()}${story?.source === 'mock' ? ' . MOCK' : story?.replay ? ' . REPLAY' : ' . LIVE'}`], ['what', sg?.detail ?? ''], ['step', story ? `${story.step}/${story.maxSteps}` : ''], ['run', story ? `${story.scenario}: ${story.goal.slice(0, 80)}` : '']);
-    if (sg?.status === 'waiting') rows.push(['gate', story?.source === 'live' ? 'open AGENTS > PULL REQUESTS and APPROVE the hash. Nothing moves until you do.' : 'MOCK: a real run would stop here until you APPROVE.']);
+    rows.push(['status', `${String(sg?.status ?? '').toUpperCase()}${story?.replay ? ' . REPLAY' : ' . LIVE'}`], ['what', sg?.detail ?? ''], ['step', story ? `${story.step}/${story.maxSteps}` : ''], ['run', story ? `${story.scenario}: ${story.goal.slice(0, 80)}` : '']);
+    if (sg?.status === 'waiting') rows.push(['gate', 'open AGENTS > PULL REQUESTS and APPROVE the hash. Nothing moves until you do.']);
   } else if (node?.kind === 'trace') {
     const x = node.raw;
     const evs = (x.trace?.events ?? []) as Array<Record<string, unknown>>;
@@ -875,8 +876,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
       {full && <span className="flex items-center gap-1">
       </span>}
-      {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup><optgroup label="MOCK scenarios">{SCENARIOS.map((x, i) => <option key={x.name} value={'m' + i}>MOCK: {x.name}</option>)}</optgroup></select>}
-      {storyOn && !(scn === 'live' && liveNow()) && (() => { const n = framesFor().length; return <>
+      {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup></select>}
+      {storyOn && !(scn === 'live' && liveNow()) && (() => { const n = framesFor().length; return !n ? null : <>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="previous step" onClick={() => { setPaused(true); setTick((x) => Math.max(0, x - 1)); }}>◀</button>
         <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setPaused((v) => !v)}>{paused ? 'PLAY' : 'PAUSE'}</button>
         <button type="button" className="hud-btn px-1.5 py-0.5" title="next step" onClick={() => { setPaused(true); setTick((x) => Math.min(n - 1, x + 1)); }}>▶</button>
@@ -900,13 +901,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             <span className="flex flex-wrap items-center gap-2 min-w-0">
               <span className="text-[var(--text-main)]">STAGE {Math.min(story.active + 1, 6)}/6 {story.stages[story.active]?.label}</span>
               <span className="text-[var(--text-main)]">STEP {story.step}/{story.maxSteps}</span>
-              <span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY . real run' : story.source === 'live' ? 'LIVE' : 'MOCK . no real run'}</span>
+              <span style={{ color: COLORS.live }}>{story.replay ? 'REPLAY . real run' : 'LIVE'}</span>
               {story.waiting && <span style={{ color: COLORS.wait }} className="font-bold">WAITING FOR YOUR APPROVAL</span>}
               {story.done && <span style={{ color: COLORS.live }}>DONE</span>}
               {story.halted && <span className="text-[var(--alert)]">RUN STOPPED</span>}
               <span className="flex gap-1">{story.stages.map((x, i) => <span key={x.id} title={x.label} style={{ background: COLORS[x.status === 'done' ? 'live' : x.status === 'active' ? 'mock' : x.status === 'waiting' ? 'wait' : 'off'], opacity: x.status === 'skipped' ? 0.4 : 1 }} className="inline-block w-4 h-1.5 rounded">{i < 0 ? '' : ''}</span>)}</span>
             </span>
           </>}
+        </div>
+      ) : storyOn && !narrLine ? (
+        <div className="flex flex-nowrap items-center gap-x-3 gap-y-1 min-w-0">
+          <span className="text-[var(--text-dim)]">NO RUN YET . the stages play here live once JARVIS runs something real, and a finished run can be replayed</span>
         </div>
       ) : null}
     </div>
@@ -924,17 +929,17 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <span style={{ color: KIND.skill }}>▢ SKILLS</span>
       <span style={{ color: KIND.mcp }}>▢ PLUGINS/MCP</span>
       <span style={{ color: COLORS.live }}>● stage done</span><span style={{ color: COLORS.mock }}>● stage active</span><span style={{ color: COLORS.wait }}>● waiting approval</span>
-      <span className="text-[var(--text-dim)]">solid ring = LIVE . dashed ring = MOCK</span>
+      <span className="text-[var(--text-dim)]">solid ring = live . dashed ring = pending</span>
     </div>
   ) : null;
   const nowPanel = bigRef.current && storyOn && story ? (
     <div className={`${full ? 'glass-card ' : ''}bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg p-2.5 font-mono-tech text-[11px] flex flex-col gap-1.5`}>
-      <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: story.source === 'live' ? COLORS.live : COLORS.mock }}>{story.replay ? 'REPLAY' : story.source === 'live' ? 'LIVE' : 'MOCK'}</span></div>
+      <div className="flex items-center justify-between"><span className="font-orbitron text-[11px] tracking-widest text-[var(--primary)]">NOW . STAGE {story.active + 1} {story.stages[story.active]?.label}</span><span style={{ color: COLORS.live }}>{story.replay ? 'REPLAY' : 'LIVE'}</span></div>
       {!!story.goal && <div className="flex gap-2 items-start"><span className="text-[var(--text-dim)] w-16 shrink-0">goal</span><span className="text-[var(--text-main)] break-words">{story.goal.slice(0, 90)}</span></div>}
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">agent</span>{story.agent ? chip(story.agent, KIND.agent) : <span className="text-[var(--text-dim)]">none (default JARVIS)</span>}<span style={{ color: working ? COLORS.live : COLORS.wait }}>{working ? '● WORKING' : story.waiting ? '● WAITING FOR YOU' : story.done ? '● DONE' : '● IDLE'}</span></div>
-      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">runner</span>{story.source === 'mock' ? <span className="text-[var(--text-dim)]">mock scenario . no real runner</span> : story.scenario === 'chat prompt' ? <span className="text-[var(--text-dim)]">not a runner job . live chat reply</span> : chip(story.replay ? 'runner job . replay' : 'runner job', KIND.agent)}</div>
+      <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">runner</span>{story.scenario === 'chat prompt' ? <span className="text-[var(--text-dim)]">not a runner job . live chat reply</span> : chip(story.replay ? 'runner job . replay' : 'runner job', KIND.agent)}</div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">provider</span>{(nowU?.provider || (working && story.active < 4 ? story.provider : '')) ? chip(nowU?.provider || story.provider, provColor(nowU?.provider || (working && story.active < 4 ? story.provider : ''))) : <span className="text-[var(--text-dim)]">none at this stage</span>}</div>
-      <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">skills</span>{nowU?.skills.length ? nowU.skills.map((x) => chip(x, KIND.skill)) : <span className="text-[var(--text-dim)]">{story.source === 'live' ? 'none referenced by this agent' : 'none'}</span>}</div>
+      <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">skills</span>{nowU?.skills.length ? nowU.skills.map((x) => chip(x, KIND.skill)) : <span className="text-[var(--text-dim)]">none referenced by this agent</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">tools</span>{nowU?.tools.length ? nowU.tools.map((x) => chip(x, '#e7e2ff')) : <span className="text-[var(--text-dim)]">none</span>}</div>
       <div className="flex gap-2 items-center"><span className="text-[var(--text-dim)] w-16 shrink-0">memory</span>{memUsed ? chip('core memory', '#38bdf8') : <span className="text-[var(--text-dim)]">none recalled</span>}</div>
       <div className="flex gap-2 items-start flex-wrap"><span className="text-[var(--text-dim)] w-16 shrink-0">plugins</span>{nowU?.plugins.length ? nowU.plugins.map((x) => chip(x, KIND.mcp)) : <span className="text-[var(--text-dim)]">none</span>}</div>

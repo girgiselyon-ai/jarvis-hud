@@ -1,9 +1,9 @@
 /** Story Mode: the stages of a build (prompt, context, plan, build, approval, PR) as one sequence.
- *  LIVE stories come from the real runner run and the real pull-request proposals. MOCK stories are labelled scripts used only when there is no run. */
+ *  Stories come only from the real runner run, a replay of a real run, or the live chat trace. When nothing has run yet, the panel says so instead of playing a scripted scenario. */
 export type StageStatus = 'done' | 'active' | 'waiting' | 'todo' | 'skipped';
 export interface Uses { provider: string; skills: string[]; tools: string[]; plugins: string[] }
 export interface StageState { id: string; label: string; status: StageStatus; detail: string; uses: Uses }
-export interface Story { source: 'live' | 'mock'; scenario: string; goal: string; agent: string; provider: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean; replay?: boolean }
+export interface Story { source: 'live'; scenario: string; goal: string; agent: string; provider: string; stages: StageState[]; active: number; step: number; maxSteps: number; waiting: boolean; done: boolean; halted: boolean; replay?: boolean }
 
 export const STAGES = ['PROMPT', 'CONTEXT', 'PLAN', 'BUILD', 'APPROVAL', 'PR'] as const;
 const noUse = (): Uses => ({ provider: '', skills: [], tools: [], plugins: [] });
@@ -25,7 +25,7 @@ export function storyFromRun(run: RunLite, prs: PrLite[] = []): Story {
   const since = run.createdAt ? new Date(run.createdAt).getTime() : 0;
   const mine = prs.filter((p) => p.createdAt && new Date(p.createdAt).getTime() >= since);
   const pend = mine.filter((p) => p.status === 'pending_approval');
-  const made = mine.filter((p) => p.status === 'done' || p.status === 'mock_done');
+  const made = mine.filter((p) => p.status === 'done');
   const st = blank();
   st[0] = { ...st[0], status: 'done', detail: String(run.goal ?? '').slice(0, 90) };
   let active = 0;
@@ -65,36 +65,6 @@ export function pickRun(runs: RunLite[], now = Date.now()): RunLite | null {
   return [...fresh].sort((a, b) => (b.status === 'running' ? 1 : 0) - (a.status === 'running' ? 1 : 0) || String(b.createdAt).localeCompare(String(a.createdAt)))[0];
 }
 
-export interface Scenario { name: string; goal: string; maxSteps: number; agent: string; detail: [string, string, string, string, string, string]; uses: [Uses, Uses, Uses, Uses, Uses, Uses] }
-const U = (provider: string, skills: string[], tools: string[], plugins: string[] = []): Uses => ({ provider, skills, tools, plugins });
-export const SCENARIOS: Scenario[] = [
-  { name: 'Invoicing SaaS', goal: 'Build a small invoicing SaaS: login, client list, invoice editor, PDF export', maxSteps: 14, agent: 'Builder',
-    detail: ['prompt received and scoped', 'read the brief, looked up invoice numbering rules and a PDF library', 'PLAN.md: 5 pages, 9 files, data model for clients and invoices', 'writing auth, clients, invoice editor, PDF export, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
-    uses: [U('', [], []), U('gemini', ['research-brief'], ['web search', 'web fetch'], ['docs-mcp']), U('groq', ['planning', 'data-model'], ['write file']), U('openrouter', ['react-ui', 'pdf-export'], ['write file', 'self-review']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
-  { name: 'Dental clinic booking SaaS', goal: 'Build a booking SaaS for a dental clinic: calendar slots, SMS reminders, deposits', maxSteps: 16, agent: 'Builder',
-    detail: ['prompt received and scoped', 'looked up slot-conflict handling, reminder timing and deposit rules', 'PLAN.md: calendar, patients, reminders, deposits, admin view', 'writing slot engine, booking form, reminder queue, deposit page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
-    uses: [U('', [], []), U('groq', ['research-brief'], ['web search', 'web fetch']), U('gemini', ['planning', 'scheduling'], ['write file']), U('openrouter', ['react-ui', 'sms-reminders'], ['write file', 'self-review'], ['calendar-mcp']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
-  { name: 'Support triage SaaS', goal: 'Build a support-ticket triage SaaS: inbox, auto-labels, SLA timers, weekly report', maxSteps: 12, agent: 'Builder',
-    detail: ['prompt received and scoped', 'read sample tickets and SLA conventions', 'PLAN.md: inbox, labels, SLA timers, report', 'writing inbox, labeler, timers, report page, then a self-review', 'WAITING: you must APPROVE the exact pull request hash', 'pull request opened on the sandbox repo'],
-    uses: [U('', [], []), U('gemini', ['ticket-triage'], ['web search', 'mcp call'], ['helpdesk-mcp']), U('groq', ['planning', 'sla-rules'], ['write file']), U('openrouter', ['react-ui', 'report-charts'], ['write file', 'self-review']), U('', [], ['gh_propose']), U('', [], ['GitHub pull request'])] },
-];
-
-/** The timeline of one MOCK scenario, one frame per step. The approval gate holds for a few frames, then the story completes. */
-export function mockFrames(sc: Scenario): Story[] {
-  const n = sc.maxSteps;
-  const cut = [1, 1 + Math.ceil(n * 0.2), 1 + Math.ceil(n * 0.35), n - 3];
-  const frames: Story[] = [];
-  const mk = (step: number, active: number, waiting: boolean, done: boolean): Story => {
-    const stages = blank().map((s, i) => ({ ...s, detail: sc.detail[i], uses: sc.uses[i], status: (done ? 'done' : i < active ? 'done' : i === active ? (waiting ? 'waiting' : 'active') : 'todo') as StageStatus }));
-    return { source: 'mock', scenario: sc.name, goal: sc.goal, agent: sc.agent, provider: sc.uses[Math.min(active, 5)].provider || sc.uses[3].provider, stages, active: done ? 5 : active, step, maxSteps: n, waiting, done, halted: false };
-  };
-  for (let s = 1; s <= n - 2; s++) frames.push(mk(s, s <= cut[0] ? 0 : s <= cut[1] ? 1 : s <= cut[2] ? 2 : 3, false, false));
-  for (let i = 0; i < 4; i++) frames.push(mk(n - 2, 4, true, false));
-  frames.push(mk(n - 1, 5, false, false));
-  frames.push(mk(n, 5, false, true));
-  return frames;
-}
-
 /** Replay of a real, finished (or running) run: one frame per recorded step, then the final state with the real pull-request outcome. */
 export function replayFrames(run: RunLite, prs: PrLite[] = []): Story[] {
   const steps = run.steps ?? [];
@@ -131,7 +101,7 @@ export function storyFromActivity(query: string, steps: StepLite[], thinking: bo
   const has = (re: RegExp) => steps.some((s) => re.test(s.label));
   const replied = has(/^Reply composed/);
   const errored = has(/^Error/);
-  const routed = has(/^(Route|Mock brain|Local brain)/);
+  const routed = has(/^(Route|Local brain)/);
   const memo = has(/^Memory recalled/) || has(/^Tool:/);
   const tools = steps.filter((s) => /^Tool:/.test(s.label));
   const st = blank();
@@ -143,7 +113,7 @@ export function storyFromActivity(query: string, steps: StepLite[], thinking: bo
   st[0] = { ...st[0], status: 'done', detail: query.slice(0, 90) };
   st[1].detail = steps.find((s) => /^Memory recalled/.test(s.label))?.detail ?? 'no lookups yet';
   if (tools.length) st[1].detail += `; ${tools.length} tool call(s): ${tools.map((t) => t.label.replace('Tool: ', '')).join(', ')}`;
-  const route = steps.find((s) => /^(Route|Mock brain|Local brain)/.test(s.label));
+  const route = steps.find((s) => /^(Route|Local brain)/.test(s.label));
   st[2].detail = route ? `${route.label}${route.detail ? ' . ' + route.detail : ''}` : 'choosing the brain';
   st[3].detail = replied ? (steps.find((s) => /^Reply composed/.test(s.label))?.detail ?? 'reply composed') : errored ? 'stopped by an error' : 'composing the reply';
   st[4].detail = 'chat replies need no approval; actions ask separately'; st[5].detail = 'not used for chat';
@@ -183,11 +153,6 @@ const NARR = {
     'Your local brain is taking this one.',
     'Staying local for this, sir.',
   ],
-  mock: [
-    'No real model answered. This reply comes from the mock brain.',
-    'Heads up, sir: no live brain responded, so the mock brain is answering.',
-    'The brain chain is unreachable. This answer is simulated, not real.',
-  ],
   fallback: [
     'The first brain failed, so I switched to a fallback.',
     'Primary brain dropped out. A backup took over.',
@@ -221,7 +186,6 @@ export function narrateStep(label: string, detail: string): string {
   if (/^Memory recalled/.test(label)) return pick('memory', NARR.memory);
   if (/^Local brain unreachable/.test(label)) return pick('localDown', NARR.localDown);
   if (/^Local brain/.test(label)) return pick('local', NARR.local);
-  if (/^Mock brain/.test(label)) return pick('mock', NARR.mock);
   if (/^Route/.test(label)) {
     if (/DEEP/.test(label)) return pick('routeDeep', ['I chose the deep brain for this.', 'This one gets the deep brain, sir.', 'Deep thinking engaged for this.']);
     return pick('routeStd', ['I chose the standard brain for this.', 'The standard brain handles this.', 'Standard brain is enough here.']);
@@ -237,8 +201,8 @@ export function narrateStep(label: string, detail: string): string {
   return '';
 }
 
-/** The automatic opening story (LIVE: latest run, or the mock fallback when no run exists).
- *  Only an automatic story is guarded against replaying on remount; a user-picked REPLAY or MOCK always plays. */
+/** The automatic opening story (LIVE: latest run).
+ *  Only an automatic story is guarded against replaying on remount; a user-picked REPLAY always plays. */
 export const isAutoStory = (scn: string): boolean => scn === 'live';
 
 /** Frame to show when a story mounts: an automatic story that already played once jumps to its completed

@@ -16,7 +16,7 @@ test('narration varies and never repeats the same line twice in a row', () => {
 
 test('every pool stays honest to the step', () => {
   for (let i = 0; i < 20; i++) {
-    assert.match(narrateStep('Mock brain (no real model called)', ''), /mock brain|simulated|no live brain/i);
+    assert.equal(narrateStep('Mock brain (no real model called)', ''), ''); // the mock brain is gone: an old trace label gets no narration
     assert.match(narrateStep('Tool: drive_list', 'failed'), /did not (complete|go through)|failed to finish/);
   }
   assert.equal(narrateStep('Something else', ''), '');

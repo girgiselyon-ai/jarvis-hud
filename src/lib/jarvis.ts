@@ -175,7 +175,6 @@ export interface RouteTrace {
   reason: string;
   classified: boolean;
   fallback?: string;
-  mock?: boolean;
 }
 interface ChatReply {
   route?: RouteTrace;
@@ -278,7 +277,7 @@ async function selectedLocalBrain(): Promise<LocalBrain | null> {
       const j = await r.json();
       const p = (j.providers ?? []).find((x: { id: string; local?: boolean }) => x.id === j.brain && x.local === true);
       const netOff = j.global?.networkEnabled === false || j.global?.killSwitch?.active === true;
-      if (p && !netOff && p.policy?.enabled && p.policy?.mode !== 'mock') {
+      if (p && !netOff && p.policy?.enabled) {
         brain = { id: p.id, name: p.name, baseUrl: String(p.baseUrl).replace(/\/+$/, ''), model: String(p.policy?.allowedModels?.[0] ?? p.model) };
       }
     }
@@ -390,7 +389,7 @@ async function runTextCommand(raw: string): Promise<void> {
     let text = first.text;
     let route = first.route;
     if (route) {
-      addStep(route.mock ? 'Mock brain (no real model called)' : `Route: ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'}`, `${route.model.split('/').pop()}: ${route.reason}`, route.mock ? 'warn' : 'done');
+      addStep(`Route: ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'}`, `${route.model.split('/').pop()}: ${route.reason}`, 'done');
       if (route.fallback) addStep('Fallback', route.fallback, 'warn');
       tintAccentForRoute(getOpMode() === 'automatic', String(route.resolved ?? ''));
     }
@@ -422,11 +421,11 @@ async function runTextCommand(raw: string): Promise<void> {
     }
 
     if (text) {
-      const routeLabel = route?.mock ? `MOCK > ${route.model}: ${route.reason}` : route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
+      const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
       appendMessage('jarvis', text, routeLabel);
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
       if (route?.fallback) setBrainNotice(`BRAIN SWITCHED: ${route.fallback}`);
-      else if (route && !route.mock) setBrainNotice('');
+      else if (route) setBrainNotice('');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       addStep('Reply composed', `${text.length} chars`, 'done');
