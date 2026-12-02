@@ -4,14 +4,14 @@ import { reportResult } from '../lib/toast';
 import { ApprovalCard } from './ApprovalCard';
 
 interface Cap { id: string; kind: string; label: string; availability: string; mock: boolean; unitUsd: number | null; unit: string; note?: string; paid: boolean; chain: string[] }
-interface Prov { id: string; name: string; tier: 'free' | 'paid'; keyHelp: string; docs: string; connected: boolean; enabled: boolean; last4: string | null; state: string; dailyLimitUsd: number }
-interface Job { id: string; capabilityId: string; state: string; prompt: string; payloadHash: string; estimateUsd: number | null; spentUsd: number; provider: string | null; attempts: Array<{ provider: string; result: string }>; error: string | null; createdAt: string; mock: boolean; size: number | null; mime: string | null }
+interface Prov { id: string; name: string; tier: 'free' | 'paid'; keyHelp: string; docs: string; optional: boolean; noKey: boolean; optedIn: boolean; connected: boolean; enabled: boolean; last4: string | null; state: string; dailyLimitUsd: number }
+interface Job { id: string; capabilityId: string; state: string; prompt: string; payloadHash: string; estimateUsd: number | null; spentUsd: number; provider: string | null; attempts: Array<{ provider: string; result: string }>; error: string | null; createdAt: string; mock: boolean; size: number | null; mime: string | null; tokensIn: number | null; tokensOut: number | null; saved: { where: 'drive'; id: string; path: string } | { where: 'jarvis'; note: string } | null }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
 const call = async (url: string, body: Record<string, unknown>) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }); return { ok: r.ok, j: (await r.json().catch(() => ({}))) as any }; };
 const STATE_TONE: Record<string, string> = { ready: 'var(--ok)', needs_connection: 'var(--warn)', disabled: 'var(--warn)', kill_switch: 'var(--danger)' };
-const STATE_TEXT: Record<string, string> = { ready: 'READY', needs_connection: 'NEEDS CONNECTION', disabled: 'OFF OR KEY REFUSED', kill_switch: 'KILL SWITCH ON' };
-const money = (n: number | null) => (n === null ? 'no fixed price' : n === 0 ? '$0' : `$${n}`);
+const STATE_TEXT: Record<string, string> = { ready: 'READY', needs_connection: 'NEEDS CONNECTION', disabled: 'OFF OR KEY REFUSED', kill_switch: 'KILL SWITCH ON', opt_in_off: 'OPTION IS OFF' };
+const money = (n: number | null) => (n === null ? 'billed by tokens, no fixed price' : n === 0 ? '$0' : `$${n}`);
 
 /** Real image generation. Free chain first (Cloudflare, then Hugging Face), paid providers only with the user's own key, a fixed price and an approval of the exact request. Video is planned. */
 export function MediaPanel() {
@@ -57,6 +57,11 @@ export function MediaPanel() {
     else reportResult(`NOT done: image request (${String(r.j.job?.error ?? r.j.job?.state ?? 'failed').slice(0, 110)})`, false);
     window.dispatchEvent(new Event('jarvis:inbox-refresh')); await load();
   };
+  const toggle = async (p: Prov) => {
+    setBusy(p.id); setErr('');
+    const r = await call('/api/companion', { action: 'media_option', id: p.id, on: !p.optedIn });
+    setBusy(''); if (!r.ok) setErr(String(r.j.error ?? 'Could not change this option.')); await load();
+  };
   const connect = async (p: Prov) => {
     const secret = (keys[p.id] ?? '').trim(); if (!secret) return;
     setBusy(p.id); setErr('');
@@ -74,7 +79,7 @@ export function MediaPanel() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
       <div className="panel-header pb-2 flex flex-wrap justify-between gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">MEDIA . IMAGES</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">made today: {freeToday}</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">made today: {freeToday} . pollinations {today.pollinations ?? 0}</span>
       </div>
 
       <div className="flex flex-col gap-2" aria-label="Providers">
@@ -83,10 +88,11 @@ export function MediaPanel() {
           <div key={p.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2 font-mono-tech text-[11px] flex flex-col gap-1.5">
             <div className="flex flex-wrap justify-between gap-2"><b className="text-[var(--text-main)]">{p.name} . {p.tier.toUpperCase()}</b><span style={{ color: STATE_TONE[p.state] }}>{STATE_TEXT[p.state] ?? p.state}{p.last4 ? ` . key ...${p.last4}` : ''}</span></div>
             <div className="text-[10px] text-[var(--text-dim)]">{p.keyHelp}</div>
-            {p.tier === 'free'
+            {p.optional && <div className="flex flex-wrap items-center gap-2"><button type="button" role="switch" aria-checked={p.optedIn} className={`${btn} ${p.optedIn ? 'active' : ''}`} disabled={busy === p.id} onClick={() => void toggle(p)}>{p.optedIn ? 'USE AS FALLBACK: ON' : 'USE AS FALLBACK: OFF'}</button><span className="text-[10px] text-[var(--text-dim)]">{p.optedIn ? 'Tried only when the providers before it say their free quota is used.' : 'Never used until you switch it on.'}</span></div>}
+            {p.noKey ? null : p.tier === 'free'
               ? <div className="flex flex-wrap gap-2"><input type="password" autoComplete="off" aria-label={`${p.name} key`} className={`${field} flex-1 min-w-[180px]`} placeholder={p.connected ? 'replace key' : 'paste key (stays on the server, never shown again)'} value={keys[p.id] ?? ''} onChange={(e) => setKeys((k) => ({ ...k, [p.id]: e.target.value }))} />
                   <button type="button" className={btn} disabled={busy === p.id || !(keys[p.id] ?? '').trim()} onClick={() => void connect(p)}>{busy === p.id ? 'CHECKING...' : p.connected ? 'REPLACE KEY' : 'CONNECT'}</button></div>
-              : <div className="text-[10px] text-[var(--text-dim)]">Key and daily limit live in SETTINGS &gt; PROVIDERS ({p.id}). Daily limit now ${p.dailyLimitUsd}: a paid image is refused until it covers the price.</div>}
+              : <div className="text-[10px] text-[var(--text-dim)]">Key and daily limit live in SETTINGS &gt; PROVIDERS ({p.id}). Daily limit now ${p.dailyLimitUsd}: an image with a fixed price must fit it. Token-billed images (OpenAI) run on your approval and show their real tokens and cost after.</div>}
           </div>
         ))}
         <div className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2 font-mono-tech text-[11px] flex justify-between gap-2"><b className="text-[var(--text-main)]">Video</b><span style={{ color: '#8aa' }}>PLANNED . not available yet</span></div>
@@ -118,7 +124,7 @@ export function MediaPanel() {
         <div className="flex flex-col gap-2" aria-label="Waiting requests">
           <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">WAITING FOR YOUR APPROVAL ({waiting.length})</div>
           {waiting.map((j) => (
-            <ApprovalCard key={j.id} kind="MEDIA" title={`"${j.prompt.slice(0, 60)}"`} detail={`${j.capabilityId}${j.mock ? ' (mock)' : ''} . cost ${money(j.estimateUsd)}${j.estimateUsd === null ? ', cannot be approved' : ''}. Exactly this prompt and nothing else.`} hash={j.payloadHash} busy={busy === j.id} onApprove={() => void decide(j, true)} onReject={() => void decide(j, false)} />
+            <ApprovalCard key={j.id} kind="MEDIA" title={`"${j.prompt.slice(0, 60)}"`} detail={`${j.capabilityId}${j.mock ? ' (mock)' : ''} . cost ${money(j.estimateUsd)}. Exactly this prompt and nothing else. After it runs the image is saved to Drive (folder MEDIA) automatically.`} hash={j.payloadHash} busy={busy === j.id} onApprove={() => void decide(j, true)} onReject={() => void decide(j, false)} />
           ))}
         </div>
       )}
@@ -132,6 +138,8 @@ export function MediaPanel() {
             <div key={j.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2 font-mono-tech text-[11px] flex flex-col gap-1.5">
               <div className="flex flex-wrap justify-between gap-2"><span>{j.prompt.slice(0, 70)}</span><b style={{ color: j.state === 'SUCCEEDED' ? 'var(--ok)' : j.state === 'CANCELLED' ? '#8aa' : 'var(--danger)' }}>{j.state}</b></div>
               <div className="text-[10px] text-[var(--text-dim)]">{j.provider ?? 'no provider used'} . charged {money(j.spentUsd)}{j.mock ? ' . MOCK pattern, not AI output' : ''}{j.size ? ` . ${j.size.toLocaleString('en-US')} bytes` : ''}</div>
+              {j.tokensIn != null && <div className="text-[10px] text-[var(--text-dim)]">tokens in {j.tokensIn.toLocaleString('en-US')} . out {(j.tokensOut ?? 0).toLocaleString('en-US')} (as the provider reported)</div>}
+              {j.saved && <div className="text-[10px]" style={{ color: j.saved.where === 'drive' ? 'var(--ok)' : 'var(--warn)' }}>{j.saved.where === 'drive' ? `SAVED to Drive: ${j.saved.path}` : j.saved.note}</div>}
               {j.attempts.length > 1 && <div className="text-[10px] text-[var(--text-dim)]">{j.attempts.map((a) => `${a.provider}: ${a.result.slice(0, 60)}`).join('  >  ')}</div>}
               {j.error && <div className="text-[var(--alert)]">{j.error}</div>}
               {pic && <img alt={`Generated: ${j.prompt.slice(0, 60)}`} src={`data:${pic.mime};base64,${pic.base64}`} className="rounded border border-[rgba(var(--primary-rgb),0.2)] max-w-[320px] w-full" />}

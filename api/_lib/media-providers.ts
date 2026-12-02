@@ -4,7 +4,7 @@ export type MediaErrKind = 'quota' | 'auth' | 'refused' | 'unavailable';
 export class MediaError extends Error {
   constructor(public kind: MediaErrKind, message: string, public status = 0) { super(message); }
 }
-export interface Gen { mime: string; bytes: Uint8Array; costUsd: number; model: string }
+export interface Gen { mime: string; bytes: Uint8Array; costUsd: number; model: string; tokensIn?: number; tokensOut?: number }
 type F = typeof fetch;
 const TIMEOUT_MS = 55000;
 
@@ -92,5 +92,17 @@ export async function runOpenAI(secret: string, model: string, prompt: string, f
   if (typeof d !== 'string') throw new MediaError('refused', 'OpenAI returned no image.');
   const u = j?.usage ?? {};
   const cost = +(((Number(u.input_tokens) || 0) * 5 + (Number(u.output_tokens) || 0) * 30) / 1e6).toFixed(4);
-  return { mime: 'image/png', bytes: b64(d), costUsd: cost, model };
+  return { mime: 'image/png', bytes: b64(d), costUsd: cost, model, tokensIn: Number(u.input_tokens) || 0, tokensOut: Number(u.output_tokens) || 0 };
+}
+
+/** Pollinations Classic API: free, no key, no account. Limits: per IP address (shared by this server), one request per 45 seconds, 768 px at most, a small logo on every image, and results are cached publicly by URL, so the prompt is part of a public link. */
+export async function runPollinations(prompt: string, f: F = fetch): Promise<Gen> {
+  const text = prompt.trim().slice(0, 600);
+  let r: Response;
+  try { r = await f(`https://image.pollinations.ai/prompt/${encodeURIComponent(text)}?width=768&height=768&seed=${Math.floor(Math.random() * 1e6)}`, { signal: AbortSignal.timeout(TIMEOUT_MS) }); }
+  catch { throw new MediaError('unavailable', 'Pollinations did not answer in time.'); }
+  if (r.status === 402 || r.status === 429) throw new MediaError('quota', 'Pollinations asks for a pause (one free image every 45 seconds per IP).', r.status);
+  if (!r.ok) throw new MediaError('refused', `Pollinations answered ${r.status}.`, r.status);
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  return { mime: sniffMime(bytes), bytes, costUsd: 0, model: 'pollinations' };
 }

@@ -3,20 +3,40 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { masterKey, openSecret } from './brain.js';
 import { CAPABILITIES, newStore, propose, validateBytes, payloadHash, type Capability, type Params } from './media-jobs.js';
-import { MediaError, runCloudflare, runGemini, runHuggingFace, runOpenAI, parseCloudflareSecret, type Gen } from './media-providers.js';
+import { MediaError, runCloudflare, runGemini, runHuggingFace, runOpenAI, runPollinations, parseCloudflareSecret, type Gen } from './media-providers.js';
 
 type Doc = Record<string, any>;
-export const MEDIA_PROVIDER_IDS = ['cloudflare', 'huggingface', 'gemini', 'openai'] as const;
-export const MEDIA_PROVIDERS: Array<{ id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string }> = [
+export const MEDIA_PROVIDER_IDS = ['cloudflare', 'pollinations', 'huggingface', 'gemini', 'openai'] as const;
+export const OPTIONAL_IDS = ['pollinations', 'huggingface'];
+export const MEDIA_PROVIDERS: Array<{ id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; optional?: boolean; noKey?: boolean }> = [
   { id: 'cloudflare', name: 'Cloudflare Workers AI', tier: 'free', docs: 'https://developers.cloudflare.com/workers-ai/platform/pricing/', keyHelp: 'Paste ACCOUNT_ID:API_TOKEN (a Workers AI token). Free: 10,000 neurons a day.' },
-  { id: 'huggingface', name: 'Hugging Face', tier: 'free', docs: 'https://huggingface.co/docs/inference-providers/pricing', keyHelp: 'Paste your HF access token. The official page lists no free credits for free accounts: an account with credits can be billed.' },
+  { id: 'pollinations', name: 'Pollinations (option)', tier: 'free', optional: true, noKey: true, docs: 'https://github.com/pollinations/pollinations/blob/master/APIDOCS.md', keyHelp: 'No key, no account. Free but limited: one image per 45 seconds per IP address (shared by this server), 768 px, a small logo on every image, and the prompt becomes part of a publicly cached link, so do not use it for private prompts. Used only after Cloudflare says its daily quota is used, and only when you switch it on.' },
+  { id: 'huggingface', name: 'Hugging Face (option)', tier: 'free', optional: true, docs: 'https://huggingface.co/docs/inference-providers/pricing', keyHelp: 'Paste your HF access token. The official page lists no free credits for free accounts: an account with credits can be billed. Used only after the providers above, and only when you switch it on.' },
   { id: 'gemini', name: 'Google Gemini (paid images)', tier: 'paid', docs: 'https://ai.google.dev/gemini-api/docs/pricing', keyHelp: 'Your own Gemini API key. Image models have no free tier: the key needs billing.' },
   { id: 'openai', name: 'OpenAI (paid images)', tier: 'paid', docs: 'https://platform.openai.com/docs/pricing', keyHelp: 'Your own OpenAI API key. Billed by tokens.' },
 ];
 const NAME: Record<string, string> = Object.fromEntries(MEDIA_PROVIDERS.map((p) => [p.id, p.name]));
-const FREE_CHAIN = ['cloudflare', 'huggingface'] as const;
+const FREE_CHAIN = ['cloudflare', 'pollinations', 'huggingface'] as const;
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const cut = (s: unknown, n = 80) => String(s ?? '').replace(/\s+/g, ' ').slice(0, n);
+
+export type Saved = { where: 'drive'; id: string; path: string } | { where: 'jarvis'; note: string };
+type Saver = (db: any, jobId: string, gen: Gen) => Promise<Saved>;
+let saver: Saver | undefined;
+/** Tests only. */
+export function setMediaSaver(f: Saver | undefined): void { saver = f; }
+/** Drive when connected (folder MEDIA inside the JARVIS folder). Otherwise the image stays in JARVIS storage and the result says so. Device saving is not offered: a device file write is a high-risk command that needs its own approval and carries text only. */
+const defaultSaver: Saver = async (db, jobId, gen) => {
+  try {
+    const { driveEnsureFolder, driveCreateBinary } = await import('./drive.js');
+    const folder = await driveEnsureFolder(db, 'MEDIA');
+    if (!folder.ok) return { where: 'jarvis', note: `Not saved to Drive (${folder.error}). It is kept in JARVIS storage.` };
+    const ext = gen.mime === 'image/png' ? 'png' : gen.mime === 'image/webp' ? 'webp' : 'jpg';
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    const r = await driveCreateBinary(db, folder.id, `jarvis-image-${stamp}-${jobId.slice(0, 8)}.${ext}`, gen.mime, gen.bytes);
+    return r.ok ? { where: 'drive', id: r.id, path: `MEDIA/${r.name}` } : { where: 'jarvis', note: `Not saved to Drive (${r.error}). It is kept in JARVIS storage.` };
+  } catch { return { where: 'jarvis', note: 'Not saved to Drive (Drive did not answer). It is kept in JARVIS storage.' }; }
+};
 
 let fetchImpl: typeof fetch | undefined;
 /** Tests only. */
@@ -26,15 +46,18 @@ async function audit(db: any, type: string, target: string, detail = ''): Promis
   try { await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) }); } catch { /* the audit never blocks a job */ }
 }
 
-export interface ProviderState { id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; connected: boolean; enabled: boolean; last4: string | null; state: 'ready' | 'needs_connection' | 'disabled' | 'kill_switch'; dailyLimitUsd: number }
+export interface ProviderState { id: string; name: string; tier: 'free' | 'paid'; docs: string; keyHelp: string; optional: boolean; noKey: boolean; optedIn: boolean; connected: boolean; enabled: boolean; last4: string | null; state: 'ready' | 'needs_connection' | 'disabled' | 'kill_switch' | 'opt_in_off'; dailyLimitUsd: number }
 export async function providerStates(db: any): Promise<ProviderState[]> {
   const gl: Doc | null = await db.collection('net_policy').findOne({ _id: 'global' });
+  const opts: Doc = (await db.collection('net_policy').findOne({ _id: 'media_opts' })) ?? {};
   const out: ProviderState[] = [];
   for (const p of MEDIA_PROVIDERS) {
-    const [cred, pol]: [Doc | null, Doc | null] = await Promise.all([db.collection('net_credentials').findOne({ _id: p.id }), db.collection('net_policy').findOne({ _id: p.id })]);
-    const enabled = !!pol?.enabled && pol?.mode !== 'mock';
-    const connected = !!cred && cred.status !== 'failed';
-    out.push({ ...p, connected, enabled, last4: cred?.last4 ?? null, dailyLimitUsd: Number(pol?.dailySpendLimitUsd ?? 0), state: gl?.killSwitch?.active ? 'kill_switch' : !cred ? 'needs_connection' : !enabled || !connected ? 'disabled' : 'ready' });
+    const [cred, pol]: [Doc | null, Doc | null] = p.noKey ? [null, null] : await Promise.all([db.collection('net_credentials').findOne({ _id: p.id }), db.collection('net_policy').findOne({ _id: p.id })]);
+    const optional = !!p.optional; const noKey = !!p.noKey; const optedIn = !optional || opts[p.id] === true;
+    const enabled = noKey ? true : !!pol?.enabled && pol?.mode !== 'mock';
+    const connected = noKey ? true : !!cred && cred.status !== 'failed';
+    const state = gl?.killSwitch?.active ? 'kill_switch' : !noKey && !cred ? 'needs_connection' : !enabled || !connected ? 'disabled' : !optedIn ? 'opt_in_off' : 'ready';
+    out.push({ ...p, optional, noKey, optedIn, connected, enabled, last4: cred?.last4 ?? null, dailyLimitUsd: Number(pol?.dailySpendLimitUsd ?? 0), state });
   }
   return out;
 }
@@ -60,7 +83,7 @@ export async function mediaCatalogLive(db: any) {
 }
 
 function toJob(d: Doc) {
-  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, mock: !!d.mock, size: d.resultSize ?? null, mime: d.resultMime ?? null };
+  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, mock: !!d.mock, size: d.resultSize ?? null, mime: d.resultMime ?? null, tokensIn: d.tokensIn ?? null, tokensOut: d.tokensOut ?? null, saved: d.saved ?? null };
 }
 export type MediaJob = ReturnType<typeof toJob>;
 type Out = { ok: true; job: MediaJob } | { ok: false; error: string };
@@ -99,9 +122,10 @@ export async function mediaPropose(db: any, capabilityId: string, p: Params): Pr
 }
 
 async function callProvider(db: any, id: string, c: Capability, prompt: string): Promise<Gen> {
+  const f = fetchImpl ?? fetch;
+  if (id === 'pollinations') { if ((await providerStates(db)).find((p) => p.id === id)?.state !== 'ready') throw new MediaError('auth', 'Pollinations is switched off.'); return runPollinations(prompt, f); }
   const secret = await secretFor(db, id);
   if (!secret) throw new MediaError('auth', `${NAME[id]} is not connected or is switched off.`);
-  const f = fetchImpl ?? fetch;
   if (id === 'cloudflare') return runCloudflare(secret, prompt, f);
   if (id === 'huggingface') return runHuggingFace(secret, prompt, f);
   if (id === 'gemini') return runGemini(secret, c.model, prompt, c.unitUsd ?? 0, f);
@@ -126,10 +150,10 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   if (hash !== d.payloadHash || hash !== payloadHash(d.capabilityId, d.params)) return { ok: false, error: 'Approval does not match this exact request.' };
   const paid = !c.mock && c.provider !== 'free';
   if (paid) {
-    if (d.estimateUsd === null) return { ok: false, error: 'No fixed price is known for this request, so it cannot be approved.' };
     const st = (await providerStates(db)).find((p) => p.id === chainOf(c)[0]);
     const spent = await spentToday(db, chainOf(c)[0]);
-    if (!st || st.dailyLimitUsd < spent + d.estimateUsd) return { ok: false, error: `The daily limit for ${NAME[chainOf(c)[0]]} ($${st?.dailyLimitUsd ?? 0}) would be passed. Raise it in the provider limits first. Nothing was sent.` };
+    // Token-billed providers (no fixed price) run on the user's approval; the real tokens and cost are recorded after. A known price must fit the daily limit.
+    if (d.estimateUsd !== null && (!st || st.dailyLimitUsd < spent + d.estimateUsd)) return { ok: false, error: `The daily limit for ${NAME[chainOf(c)[0]]} ($${st?.dailyLimitUsd ?? 0}) would be passed. Raise it in the provider limits first. Nothing was sent.` };
   }
   const won = await col.updateOne({ _id: jobId, state: 'WAITING_APPROVAL' }, { $set: { state: 'RUNNING', approvedAt: new Date().toISOString() } });
   if ((won?.modifiedCount ?? 0) !== 1) { const now: Doc | null = await col.findOne({ _id: jobId }); return { ok: true, job: toJob(now ?? d) }; }
@@ -144,6 +168,7 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
     for (let i = 0; i < chain.length; i++) {
       const id = chain[i];
       const st = (await providerStates(db)).find((p) => p.id === id);
+      if (st?.state === 'opt_in_off') continue; // an option the user has not switched on is never tried or listed
       if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: 'not connected, skipped' }); continue; }
       try { gen = await callProvider(db, id, c, prompt); usedId = id; attempts.push({ provider: id, result: 'ok' }); break; }
       catch (e) {
@@ -163,7 +188,13 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
     if (bad) patch = { state: 'FAILED', error: bad, attempts, provider: usedId, spentUsd: gen.costUsd, doneAt: new Date().toISOString() };
     else {
       await db.collection('media_results').insertOne({ _id: jobId, mime: gen.mime, size: gen.bytes.length, sha256: sha(gen.bytes), base64: Buffer.from(gen.bytes).toString('base64') });
-      patch = { state: 'SUCCEEDED', provider: usedId, model: gen.model, attempts, spentUsd: gen.costUsd, resultMime: gen.mime, resultSize: gen.bytes.length, doneAt: new Date().toISOString() };
+      patch = { state: 'SUCCEEDED', provider: usedId, model: gen.model, attempts, spentUsd: gen.costUsd, resultMime: gen.mime, resultSize: gen.bytes.length, doneAt: new Date().toISOString(), ...(gen.tokensIn !== undefined ? { tokensIn: gen.tokensIn, tokensOut: gen.tokensOut ?? 0 } : {}) };
+      if (!c.mock) {
+        // Saving what JARVIS made needs no approval. It is announced, and deleting stays an approval.
+        const sv = await (saver ?? defaultSaver)(db, jobId, gen);
+        patch.saved = sv;
+        await audit(db, sv.where === 'drive' ? 'media_saved' : 'media_save_failed', d.capabilityId, sv.where === 'drive' ? cut(`Drive ${sv.path}`, 100) : cut(sv.note, 100));
+      }
     }
   } else patch = { state: unknown ? 'UNKNOWN' : 'FAILED', error, attempts, doneAt: new Date().toISOString() };
   await col.updateOne({ _id: jobId }, { $set: patch });
@@ -184,3 +215,12 @@ export async function mediaResult(db: any, jobId: string): Promise<{ ok: true; m
   return r ? { ok: true, mime: r.mime, size: r.size, sha256: r.sha256, base64: r.base64 } : { ok: false, error: 'No stored result for this job.' };
 }
 export { parseCloudflareSecret };
+
+/** The user's own switch for an optional provider. Nothing is used unless it is on. */
+export async function mediaOption(db: any, id: string, on: boolean): Promise<{ ok: true; options: Record<string, boolean> } | { ok: false; error: string }> {
+  if (!OPTIONAL_IDS.includes(id)) return { ok: false, error: 'That provider is not an option.' };
+  await db.collection('net_policy').updateOne({ _id: 'media_opts' }, { $set: { [id]: on === true } }, { upsert: true });
+  await audit(db, 'media_option_changed', id, on ? 'on' : 'off');
+  const o: Doc = (await db.collection('net_policy').findOne({ _id: 'media_opts' })) ?? {};
+  return { ok: true, options: { pollinations: o.pollinations === true, huggingface: o.huggingface === true } };
+}

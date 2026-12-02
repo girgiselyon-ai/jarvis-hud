@@ -532,6 +532,22 @@ export async function driveCreateText(db: any, parentId: string, name: string, c
   return { ok: true, id: j.id };
 }
 
+/** Saves bytes (an image JARVIS made) as a new file inside the JARVIS folder. Create only: it never overwrites, moves or deletes. */
+export async function driveCreateBinary(db: any, parentId: string, name: string, mime: string, bytes: Uint8Array): Promise<{ ok: true; id: string; name: string } | { ok: false; error: string }> {
+  const a = await autoOk(db);
+  if (!a.ok) return a;
+  if (!(await inTree(a.c.token, a.c.root, parentId))) return { ok: false, error: 'folder is outside the JARVIS folder' };
+  const nm = cleanName(name);
+  const b = '----jv' + crypto.randomBytes(8).toString('hex');
+  const head = Buffer.from(`--${b}\r\ncontent-type: application/json\r\n\r\n${JSON.stringify({ name: nm, parents: [parentId], mimeType: mime })}\r\n--${b}\r\ncontent-type: ${mime}\r\n\r\n`);
+  const body = Buffer.concat([head, Buffer.from(bytes), Buffer.from(`\r\n--${b}--`)]);
+  const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', { method: 'POST', headers: { ...hdr(a.c.token), 'content-type': `multipart/related; boundary=${b}` }, body });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.id) return { ok: false, error: `Drive said ${r.status}` };
+  await audit(db, 'drive_auto_create', nm, `${bytes.length} bytes (image)`);
+  return { ok: true, id: j.id, name: nm };
+}
+
 export async function driveReadText(db: any, fileId: string, max = 60_000): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
   const c = await ctx(db);
   if (!c) return { ok: false, error: 'Drive is not connected' };

@@ -14,7 +14,7 @@ import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
 import { mediaCatalog, mediaQuote, mediaRun } from './_lib/media-jobs.js';
-import { mediaCatalogLive, mediaDecide, mediaList, mediaPropose, mediaResult, providerStates } from './_lib/media-service.js';
+import { mediaCatalogLive, mediaDecide, mediaList, mediaOption, mediaPropose, mediaResult, providerStates } from './_lib/media-service.js';
 import { saveDestinations, savePlanAction, saveRunAction } from './_lib/save-plan.js';
 import { inbox } from './_lib/inbox.js';
 import { CLOUD_ID, CLOUD_NAME, runCloudCommand } from './_lib/cloudbrowser.js';
@@ -86,7 +86,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       if (a === 'media_state') { res.status(200).json({ ok: true, items: await mediaCatalogLive(db), providers: await providerStates(db), ...(await mediaList(db)) }); return; }
       if (a === 'media_propose') { const r = await mediaPropose(db, String(b.capabilityId ?? ''), { prompt: String(b.prompt ?? '') }); res.status(r.ok ? 200 : 400).json(r); return; }
-      if (a === 'media_decide') { const r = await mediaDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? `${r.job.provider} image, ${r.job.size} bytes` : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r); return; }
+      if (a === 'media_decide') { const r = await mediaDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? `${r.job.provider} image, ${r.job.size} bytes${r.job.saved ? `, ${r.job.saved.where === 'drive' ? `saved to Drive ${r.job.saved.path}` : r.job.saved.note}` : ''}` : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r); return; }
+      if (a === 'media_option') { const r = await mediaOption(db, String(b.id ?? ''), b.on === true); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'media_result') { const r = await mediaResult(db, String(b.id ?? '')); res.status(r.ok ? 200 : 404).json(r); return; }
       if (a === 'media_catalog') { res.status(200).json({ ok: true, items: mediaCatalog() }); return; }
       if (a === 'media_quote') { const r = mediaQuote(String(b.capabilityId ?? ''), b.params ?? {}); res.status(r.ok ? 200 : 400).json(r); return; }

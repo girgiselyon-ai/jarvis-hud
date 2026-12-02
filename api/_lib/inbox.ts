@@ -121,7 +121,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     });
   }
   for (const m of media as Doc[]) {
-    const cost = m.estimateUsd === null || m.estimateUsd === undefined ? 'no fixed price, cannot be approved' : m.estimateUsd === 0 ? 'cost $0' : `cost about $${m.estimateUsd}`;
+    const cost = m.estimateUsd === null || m.estimateUsd === undefined ? 'OpenAI-style token billing: no fixed price per image, the real cost shows after it runs' : m.estimateUsd === 0 ? 'cost $0' : `cost about $${m.estimateUsd}`;
     items.push({
       id: String(m._id), type: 'media', at: String(m.createdAt ?? ''),
       title: `Image: "${cut(m.params?.prompt, 60)}"`,

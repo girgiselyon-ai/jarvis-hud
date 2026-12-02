@@ -233,7 +233,7 @@ function Shell() {
         <span className="relative group shrink-0">
           <button type="button" aria-label="Go to any tab or setting (Ctrl+K)" onClick={() => window.dispatchEvent(new Event('jarvis:quicknav'))}
             style={{ borderRadius: '50%' }} className="hud-btn w-8 h-8 flex items-center justify-center p-0">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.2L3 17.8V21h3.2l6.3-6.3a4 4 0 0 0 5.2-5.4l-2.6 2.6-2.4-.6-.6-2.4z" /></svg>
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.8-3.8" /></svg>
           </button>
           <span role="tooltip" className="pointer-events-none absolute left-0 top-full mt-1 z-40 whitespace-nowrap rounded border border-[rgba(var(--primary-rgb),0.4)] bg-[#05070d] px-2 py-1 font-mono-tech text-[10px] tracking-widest text-[var(--text-main)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">GO TO... CTRL+K</span>
         </span>

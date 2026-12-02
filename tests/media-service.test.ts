@@ -2,8 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import { fakeDb } from './fakedb.ts';
-import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch } from '../api/_lib/media-service.ts';
-import { runCloudflare, runHuggingFace, runGemini, runOpenAI, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
+import { mediaPropose, mediaDecide, mediaList, mediaResult, mediaCatalogLive, providerStates, setMediaFetch, setMediaSaver, mediaOption } from '../api/_lib/media-service.ts';
+import { runCloudflare, runHuggingFace, runGemini, runOpenAI, runPollinations, MediaError, parseCloudflareSecret } from '../api/_lib/media-providers.ts';
 import { classifyAudit } from '../api/_lib/notify-events.ts';
 import { inbox } from '../api/_lib/inbox.ts';
 
@@ -78,8 +78,14 @@ test('free chain: Cloudflare first, result stored, cost 0, one run only', async 
   setMediaFetch(undefined);
 });
 
-test('free chain: quota on Cloudflare switches to Hugging Face and says so', async () => {
+test('free chain: quota on Cloudflare switches to Hugging Face and says so, only when the user switched it on', async () => {
   const db = fakeDb(); await connect(db, 'cloudflare', CF); await connect(db, 'huggingface', 'hf_' + 'k'.repeat(20));
+  assert.equal((await providerStates(db)).find((p) => p.id === 'huggingface')!.state, 'opt_in_off');
+  setMediaFetch(router({ 'api.cloudflare.com': cfQuota, 'router.huggingface.co': hfOk })); calls.length = 0;
+  const q: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  const off: any = await mediaDecide(db, q.job.id, true, q.job.payloadHash);
+  assert.equal(off.job.state, 'FAILED'); assert.equal(calls.filter((u) => u.includes('huggingface')).length, 0, 'an option that is off is never called');
+  assert.equal((await mediaOption(db, 'huggingface', true) as any).options.huggingface, true);
   setMediaFetch(router({ 'api.cloudflare.com': cfQuota, 'router.huggingface.co': hfOk })); calls.length = 0;
   const p: any = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
   const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
@@ -97,7 +103,7 @@ test('free chain: quota with no second provider fails honestly, bad key does not
   const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
   assert.equal(d.job.state, 'FAILED'); assert.match(d.job.error, /daily free allocation/); assert.equal(d.job.spentUsd, 0);
   assert.equal((await mediaResult(db, p.job.id)).ok, false);
-  const db2 = fakeDb(); await connect(db2, 'cloudflare', CF); await connect(db2, 'huggingface', 'hf_' + 'k'.repeat(20));
+  const db2 = fakeDb(); await connect(db2, 'cloudflare', CF); await connect(db2, 'huggingface', 'hf_' + 'k'.repeat(20)); await mediaOption(db2, 'huggingface', true);
   setMediaFetch(router({ 'api.cloudflare.com': () => resp(401, {}), 'router.huggingface.co': hfOk })); calls.length = 0;
   const p2: any = await mediaPropose(db2, 'free-image', { prompt: 'x' });
   const d2: any = await mediaDecide(db2, p2.job.id, true, p2.job.payloadHash);
@@ -106,7 +112,7 @@ test('free chain: quota with no second provider fails honestly, bad key does not
 });
 
 test('bytes are checked: a provider that returns junk is not accepted', async () => {
-  const db = fakeDb(); await connect(db, 'huggingface', 'hf_' + 'k'.repeat(20));
+  const db = fakeDb(); await connect(db, 'huggingface', 'hf_' + 'k'.repeat(20)); await mediaOption(db, 'huggingface', true);
   setMediaFetch(router({ 'router.huggingface.co': () => resp(200, Buffer.from('<html>not an image</html>'), true) }));
   const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
   const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
@@ -126,7 +132,7 @@ test('reject cancels and sends nothing; the approval card is in the inbox until 
   setMediaFetch(undefined);
 });
 
-test('paid: needs the provider daily limit, a fixed price, and never runs unapproved; OpenAI has no fixed price', async () => {
+test('paid: a known price must fit the provider daily limit and never runs unapproved; OpenAI (tokens, no fixed price) runs on approval and records real tokens', async () => {
   const db = fakeDb(); await connect(db, 'gemini', 'AIza' + 'k'.repeat(30), { dailySpendLimitUsd: 0 });
   const gem = () => resp(200, { candidates: [{ content: { parts: [{ inlineData: { data: PNG.toString('base64') } }] } }] });
   setMediaFetch(router({ 'generativelanguage.googleapis.com': gem })); calls.length = 0;
@@ -139,8 +145,11 @@ test('paid: needs the provider daily limit, a fixed price, and never runs unappr
   assert.equal(ok.job.state, 'SUCCEEDED'); assert.equal(ok.job.spentUsd, 0.0336); assert.equal(calls.length, 1);
   await connect(db, 'openai', 'sk-' + 'k'.repeat(30), { dailySpendLimitUsd: 5 });
   const o: any = await mediaPropose(db, 'openai-gpt-image-2.6-flare', { prompt: 'x' });
-  assert.ok(o.ok); const od: any = await mediaDecide(db, o.job.id, true, o.job.payloadHash);
-  assert.equal(od.ok, false); assert.match(od.error, /No fixed price/);
+  assert.ok(o.ok); assert.equal(o.job.estimateUsd, null);
+  setMediaFetch(router({ 'api.openai.com': () => resp(200, { data: [{ b64_json: PNG.toString('base64') }], usage: { input_tokens: 100, output_tokens: 1000 } }) })); calls.length = 0;
+  const od: any = await mediaDecide(db, o.job.id, true, o.job.payloadHash);
+  assert.equal(od.ok, true); assert.equal(od.job.state, 'SUCCEEDED'); assert.equal(calls.length, 1);
+  assert.equal(od.job.tokensIn, 100); assert.equal(od.job.tokensOut, 1000); assert.equal(od.job.spentUsd, 0.0305);
   setMediaFetch(undefined);
 });
 
@@ -160,4 +169,43 @@ test('mock job runs through the same approval and never charges', async () => {
   const p: any = await mediaPropose(db, 'mock-image', { prompt: 'x' });
   assert.ok(p.ok); const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
   assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.mock, true); assert.equal(d.job.spentUsd, 0);
+});
+
+test('pollinations: keyless, only after switched on, pacing answer falls through to the next option', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfQuota, 'image.pollinations.ai': () => resp(200, JPG, true) })); calls.length = 0;
+  const a: any = await mediaPropose(db, 'free-image', { prompt: 'a lake' });
+  const off: any = await mediaDecide(db, a.job.id, true, a.job.payloadHash);
+  assert.equal(off.job.state, 'FAILED'); assert.equal(calls.filter((u) => u.includes('pollinations')).length, 0);
+  await mediaOption(db, 'pollinations', true);
+  const b: any = await mediaPropose(db, 'free-image', { prompt: 'a lake' });
+  const ok: any = await mediaDecide(db, b.job.id, true, b.job.payloadHash);
+  assert.equal(ok.job.state, 'SUCCEEDED'); assert.equal(ok.job.provider, 'pollinations');
+  assert.ok(calls.some((u) => u.includes('image.pollinations.ai/prompt/a%20lake')));
+  const g = await runPollinations('x', router({ 'image.pollinations.ai': () => resp(402, {}) }).bind(null) as any).catch((e: any) => e);
+  assert.equal(g.kind, 'quota');
+  assert.equal(((await mediaOption(db, 'cloudflare', true)) as any).ok, false, 'only optional providers have a switch');
+  setMediaFetch(undefined);
+});
+
+test('a finished image is saved automatically and announced; a failed save is told, never hidden; mock is not saved', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk }));
+  setMediaSaver(async () => ({ where: 'drive', id: 'drv1', path: 'MEDIA/jarvis-image-1.jpg' }));
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'x' });
+  const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(d.job.saved.where, 'drive'); assert.equal(d.job.saved.path, 'MEDIA/jarvis-image-1.jpg');
+  let types = (await db.collection('net_audit').find({}).toArray()).map((a: any) => a.type);
+  assert.ok(types.includes('media_saved'));
+  assert.equal(classifyAudit('media_saved'), 'notice');
+  setMediaSaver(undefined); // default saver: Drive not connected
+  const p2: any = await mediaPropose(db, 'free-image', { prompt: 'y' });
+  const d2: any = await mediaDecide(db, p2.job.id, true, p2.job.payloadHash);
+  assert.equal(d2.job.state, 'SUCCEEDED'); assert.equal(d2.job.saved.where, 'jarvis'); assert.match(d2.job.saved.note, /Not saved to Drive/);
+  types = (await db.collection('net_audit').find({}).toArray()).map((a: any) => a.type);
+  assert.ok(types.includes('media_save_failed'));
+  const m: any = await mediaPropose(db, 'mock-image', { prompt: 'z' });
+  const md: any = await mediaDecide(db, m.job.id, true, m.job.payloadHash);
+  assert.equal(md.job.saved, null);
+  setMediaFetch(undefined);
 });
