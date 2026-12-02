@@ -38,7 +38,7 @@ export interface ProviderRecord {
 /** Static capability matrix per company. Only 'live' where JARVIS wires it today. */
 const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
   gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'live', maps: 'live', sources: 'not_offered' },
-  openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'planned', maps: 'not_offered', sources: 'not_offered' }, // browser = computer-use-preview: PLANNED, needs a stateful execution host (Elyon's call 2026-12-02), no mock
+  openai: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'live', browser: 'planned', maps: 'not_offered', sources: 'not_offered' }, // search/voice live via priced approval cards (paid-tools.ts), NEVER in the automatic free ladder/chain; browser = computer-use-preview: PLANNED, needs a stateful execution host (Elyon's call 2026-12-02), no mock
   anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'live', maps: 'not_offered', sources: 'not_offered' },
   openrouter: { brain: 'live', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' }, // voice: free :free TTS models in the server chain + paid models via priced approval cards
   groq: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'live', browser: 'not_offered', maps: 'not_offered', sources: 'not_offered' },
@@ -60,6 +60,10 @@ export const TASK_STRENGTHS: Record<string, TaskType[]> = {
   openrouter: ['analysis'],
   groq: ['quick'],
 };
+
+/** Live but PAID, approval-gated capabilities that must never join an automatic free chain. Declared product data:
+ *  OpenAI search and voice run only through priced approval cards (paid-tools.ts). */
+export const PAID_ONLY: Array<{ id: string; cap: CapabilityId }> = [{ id: 'openai', cap: 'search' }, { id: 'openai', cap: 'voice' }];
 
 /** Ids of builtin companies whose matrix cell for `cap` is live today. Stage 2+: capability consumers derive their provider sets from here instead of keeping their own hardcoded lists. */
 export function providersWith(cap: CapabilityId): string[] {

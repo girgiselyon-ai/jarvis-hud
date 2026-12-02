@@ -51,9 +51,10 @@ async function gate(db: any, kind: 'search' | 'fetch'): Promise<string | null> {
 
 /** Search providers, in the order they are tried. Editable in Settings (net_policy _id "search_ladder").
  *  The provider set derives from the capability matrix (stage 3): a company joins search by its matrix cell. */
-import { providersWith } from './provider-records.js';
+import { providersWith, PAID_ONLY } from './provider-records.js';
 export async function searchLadder(db: any): Promise<string[]> {
-  const providers = providersWith('search');
+  // PAID_ONLY providers (OpenAI search) are live but approval-gated per call: never in the automatic free ladder.
+  const providers = providersWith('search').filter((p) => !PAID_ONLY.some((x) => x.id === p && x.cap === 'search'));
   const d: Doc | null = await db.collection('net_policy').findOne({ _id: 'search_ladder' });
   const order = (Array.isArray(d?.order) ? d!.order : []).map((x: unknown) => String(x)).filter((x: string) => providers.includes(x));
   const uniq = order.filter((x: string, i: number) => order.indexOf(x) === i);

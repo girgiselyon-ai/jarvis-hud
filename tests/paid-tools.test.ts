@@ -131,3 +131,41 @@ test('openrouter paid voice: no key, no card', () => withEnv(async () => {
   assert.equal(r.ok, false);
   assert.match(r.error ?? '', /no OpenRouter key/);
 }));
+
+test('openai paid voice (gpt-4o-mini-tts): priced card, approval runs once, audio stored with the estimate labeled as the cost', () => withEnv(async () => {
+  process.env.OPENAI_API_KEY = 'oa-test';
+  let called = 0;
+  globalThis.fetch = (async (url: any, init: any) => {
+    called++;
+    assert.equal(String(url), 'https://api.openai.com/v1/audio/speech');
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    assert.equal(body.model, 'gpt-4o-mini-tts');
+    assert.equal(body.voice, 'alloy');
+    return okAudio();
+  }) as any;
+  const db = fakeDb();
+  const text = 'a short line to speak';
+  const r = await proposePaidTool(db, 'openai_tts', text);
+  assert.equal(r.ok, true);
+  const inTok = Math.ceil(text.length / 4);
+  const outTok = Math.ceil(text.length / 2);
+  const expected = +Math.max(0.0001, (inTok * 0.6 + outTok * 12) / 1_000_000).toFixed(6);
+  assert.equal(r.job.estimateUsd, expected);
+  assert.equal(called, 0); // nothing runs before approval
+  const done = await decidePaidTool(db, r.job._id, true, expected, r.job.hash);
+  assert.equal(done.ok, true);
+  assert.equal(called, 1);
+  assert.equal(done.job.state, 'SUCCEEDED');
+  assert.equal(done.job.result.mime, 'audio/mpeg');
+  assert.equal(done.job.spentUsd, expected);
+  assert.match(done.job.spentNote, /no usage/);
+  const stored = await db.collection('media_results').findOne({ _id: r.job._id });
+  assert.equal(stored?.size, 2048);
+}));
+
+test('openai paid voice: no OpenAI key, honest error, no card', () => withEnv(async () => {
+  const db = fakeDb();
+  const r = await proposePaidTool(db, 'openai_tts', 'say this');
+  assert.equal(r.ok, false);
+  assert.match(r.error ?? '', /no OpenAI key/);
+}));

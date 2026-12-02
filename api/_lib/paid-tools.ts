@@ -17,7 +17,7 @@ const audit = async (db: any, type: string, target: string, detail = ''): Promis
   await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target: target.slice(0, 120), detail: detail.slice(0, 160) });
 };
 
-export type PaidToolKind = 'openai_web_search' | 'openrouter_tts';
+export type PaidToolKind = 'openai_web_search' | 'openrouter_tts' | 'openai_tts';
 export interface PaidToolDef {
   kind: PaidToolKind; provider: 'openai' | 'openrouter'; label: string; source: string; note: string;
   estimate: (text: string) => { estUsd: number; parts: string };
@@ -25,6 +25,14 @@ export interface PaidToolDef {
 
 const OA_SEARCH = { searchCallUsd: 0.01, modelInUsd: 8, modelOutUsd: 40, model: 'gpt-6.2-astra' };
 const OR_TTS = { model: 'qwen/qwen-audio-3.1-tts-flash', inUsd: 0.23, outUsd: 1.87 };
+const OA_TTS = { model: 'gpt-4o-mini-tts', inUsd: 0.6, outUsd: 12, voice: 'alloy' };
+
+const ttsEstimate = (text: string, inUsd: number, outUsd: number, model: string): { estUsd: number; parts: string } => {
+  const inTok = Math.max(1, Math.ceil(text.length / 4));
+  const outTok = Math.max(1, Math.ceil(text.length / 2));
+  const usd = +Math.max(0.0001, (inTok * inUsd + outTok * outUsd) / 1_000_000).toFixed(6);
+  return { estUsd: usd, parts: `est. ${inTok} in / ${outTok} out tokens at $${inUsd}/$${outUsd} per 1M (${model}); speech returns no usage, so this estimate is the recorded cost` };
+};
 
 export const PAID_TOOLS: Record<PaidToolKind, PaidToolDef> = {
   openai_web_search: {
@@ -40,12 +48,13 @@ export const PAID_TOOLS: Record<PaidToolKind, PaidToolDef> = {
     kind: 'openrouter_tts', provider: 'openrouter', label: `OpenRouter paid voice (${OR_TTS.model})`,
     source: 'https://openrouter.ai/qwen/qwen-audio-3.1-tts-flash',
     note: 'Bills per token ($0.23 in / $1.87 out per 1M, live catalog 2026-12-02). Output audio tokens are estimated at half the character count; the speech API returns no usage, so the estimate is the recorded cost. The free OpenRouter voices in the server chain are tried first; this card is only for the paid model.',
-    estimate: (text) => {
-      const inTok = Math.max(1, Math.ceil(text.length / 4));
-      const outTok = Math.max(1, Math.ceil(text.length / 2));
-      const usd = +Math.max(0.0001, (inTok * OR_TTS.inUsd + outTok * OR_TTS.outUsd) / 1_000_000).toFixed(6);
-      return { estUsd: usd, parts: `est. ${inTok} in / ${outTok} out tokens at $${OR_TTS.inUsd}/$${OR_TTS.outUsd} per 1M (${OR_TTS.model}); speech returns no usage, so this estimate is the recorded cost` };
-    },
+    estimate: (text) => ttsEstimate(text, OR_TTS.inUsd, OR_TTS.outUsd, OR_TTS.model),
+  },
+  openai_tts: {
+    kind: 'openai_tts', provider: 'openai', label: `OpenAI voice (${OA_TTS.model})`,
+    source: 'https://developers.openai.com/api/docs/pricing',
+    note: 'gpt-4o-mini-tts: $0.60 per 1M text tokens in, $12 per 1M audio tokens out. Output tokens are estimated at half the character count; the speech API returns no usage, so the estimate is the recorded cost.',
+    estimate: (text) => ttsEstimate(text, OA_TTS.inUsd, OA_TTS.outUsd, OA_TTS.model),
   },
 };
 
@@ -140,22 +149,22 @@ async function executeOpenAiWebSearch(db: any, job: Doc, key: string): Promise<{
   }
 }
 
-async function executeOpenRouterTts(db: any, job: Doc, key: string): Promise<{ ok: boolean; job?: Doc; error?: string }> {
+async function executeTts(db: any, job: Doc, key: string, cfg: { url: string; model: string; voice?: string; name: string }): Promise<{ ok: boolean; job?: Doc; error?: string }> {
   try {
-    const r = await fetch('https://openrouter.ai/api/v1/audio/speech', {
+    const r = await fetch(cfg.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json', Authorization: `Bearer ${key}` },
-      body: JSON.stringify({ model: OR_TTS.model, input: job.query.slice(0, 1000), response_format: 'mp3' }),
+      body: JSON.stringify({ model: cfg.model, input: job.query.slice(0, 1000), response_format: 'mp3', ...(cfg.voice ? { voice: cfg.voice } : {}) }),
       signal: AbortSignal.timeout(45_000),
     });
     if (!r.ok) {
-      await audit(db, 'paid_tool_failed', job.query, `OpenRouter speech said ${r.status}`);
-      return settle(db, job, { state: 'FAILED', error: `OpenRouter speech said ${r.status}` });
+      await audit(db, 'paid_tool_failed', job.query, `${cfg.name} speech said ${r.status}`);
+      return settle(db, job, { state: 'FAILED', error: `${cfg.name} speech said ${r.status}` });
     }
     const bytes = new Uint8Array(await r.arrayBuffer());
     if (bytes.length < 100) {
-      await audit(db, 'paid_tool_failed', job.query, 'OpenRouter speech returned no audio');
-      return settle(db, job, { state: 'FAILED', error: 'OpenRouter speech returned no audio' });
+      await audit(db, 'paid_tool_failed', job.query, `${cfg.name} speech returned no audio`);
+      return settle(db, job, { state: 'FAILED', error: `${cfg.name} speech returned no audio` });
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     await db.collection('media_results').insertOne({ _id: job._id, mime: 'audio/mpeg', size: bytes.length, sha256, base64: Buffer.from(bytes).toString('base64') });
@@ -171,11 +180,11 @@ async function executeOpenRouterTts(db: any, job: Doc, key: string): Promise<{ o
         if (up.ok) saved = { where: 'drive', id: up.id, path: `MEDIA/${up.name}` };
       }
     } catch { /* save failure never hides the result */ }
-    await audit(db, 'paid_tool_done', job.query, `voice ${bytes.length} bytes on ${OR_TTS.model}, recorded cost $${job.estimateUsd} (estimate - speech returns no usage)${saved.where === 'drive' ? `, saved to Drive ${saved.path}` : ''}`);
+    await audit(db, 'paid_tool_done', job.query, `voice ${bytes.length} bytes on ${cfg.model}, recorded cost $${job.estimateUsd} (estimate - speech returns no usage)${saved.where === 'drive' ? `, saved to Drive ${saved.path}` : ''}`);
     return settle(db, job, { state: 'SUCCEEDED', spentUsd: job.estimateUsd, spentNote: 'estimate - the speech API returns no usage', result: { kind: 'audio', mime: 'audio/mpeg', size: bytes.length, sha256, saved } });
   } catch {
-    await audit(db, 'paid_tool_failed', job.query, 'OpenRouter speech unreachable');
-    return settle(db, job, { state: 'FAILED', error: 'OpenRouter speech unreachable' });
+    await audit(db, 'paid_tool_failed', job.query, `${cfg.name} speech unreachable`);
+    return settle(db, job, { state: 'FAILED', error: `${cfg.name} speech unreachable` });
   }
 }
 
@@ -185,7 +194,8 @@ async function executePaidTool(db: any, job: Doc): Promise<{ ok: boolean; job?: 
   const key = saved && saved !== 'off' ? saved : process.env[def.provider === 'openai' ? 'OPENAI_API_KEY' : 'OPENROUTER_API_KEY'] ?? null;
   if (!key) return settle(db, job, { state: 'FAILED', error: `no ${def.provider} key at execution time` });
   if (job.kind === 'openai_web_search') return executeOpenAiWebSearch(db, job, key);
-  return executeOpenRouterTts(db, job, key);
+  if (job.kind === 'openai_tts') return executeTts(db, job, key, { url: 'https://api.openai.com/v1/audio/speech', model: OA_TTS.model, voice: OA_TTS.voice, name: 'OpenAI' });
+  return executeTts(db, job, key, { url: 'https://openrouter.ai/api/v1/audio/speech', model: OR_TTS.model, name: 'OpenRouter' });
 }
 
 /** Finished jobs not yet reported to the chat; the next turn surfaces them (same pattern as Manus tasks). */

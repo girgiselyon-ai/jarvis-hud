@@ -17,8 +17,16 @@ test('stage 3: the selectable brain set derives from the matrix (brain-live) plu
 
 test('stage 3: search ladder derives from the matrix and keeps the saved order first', async () => {
   const db = fakeDb();
-  assert.deepEqual(await searchLadder(db), providersWith('search'));
+  assert.deepEqual(await searchLadder(db), providersWith('search').filter((p) => p !== 'openai')); // OpenAI search is live but PAID_ONLY: approval-gated per call, never in the free ladder
   await db.collection('net_policy').insertOne({ _id: 'search_ladder', order: ['tavily', 'gemini'] });
+  assert.deepEqual(await searchLadder(db), ['tavily', 'gemini']);
+});
+
+test('openai search is matrix-live but never joins the automatic search ladder, even via a saved order', async () => {
+  assert.ok(providersWith('search').includes('openai'));
+  const db = fakeDb();
+  assert.ok(!(await searchLadder(db)).includes('openai'));
+  await db.collection('net_policy').insertOne({ _id: 'search_ladder', order: ['openai', 'tavily'] });
   assert.deepEqual(await searchLadder(db), ['tavily', 'gemini']);
 });
 

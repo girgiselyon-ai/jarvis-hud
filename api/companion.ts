@@ -329,7 +329,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(r.ok ? 200 : 400).json(r);
       return;
     } else if (req.method === 'GET' && req.query?.paidtts !== undefined) {
-      const r = await proposePaidTool(db, 'openrouter_tts', String(req.query.paidtts));
+      const kind = String(req.query.kind ?? 'openrouter_tts');
+      if (kind !== 'openrouter_tts' && kind !== 'openai_tts') { res.status(400).json({ ok: false, error: 'unknown paid voice kind' }); return; }
+      const r = await proposePaidTool(db, kind, String(req.query.paidtts));
       res.status(r.ok ? 200 : 400).json(r);
       return;
     } else if (req.method === 'GET' && req.query?.paidsearch !== undefined) {

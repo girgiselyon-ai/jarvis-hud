@@ -12,7 +12,7 @@ test('stage 2: the image provider set is derived from the capability matrix', ()
   // Pin today's expected set so a matrix edit is a deliberate, reviewed act.
   assert.deepEqual(sorted(providersWith('images')), ['cloudflare', 'gemini', 'huggingface', 'openai', 'openrouter', 'pollinations']);
   // Search and brains derive from the same matrix.
-  assert.deepEqual(providersWith('search'), ['gemini', 'tavily']);
+  assert.deepEqual(providersWith('search'), ['gemini', 'openai', 'tavily']); // openai is live but PAID_ONLY: searchLadder excludes it (brain-matrix.test pins that)
   assert.ok(providersWith('brain').includes('gemini') && providersWith('brain').includes('manus')); // manus brain wired in stage C (task-based)
 });
 
