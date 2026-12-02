@@ -119,11 +119,28 @@ export async function verifyKey(provider: string, secret: string, reg?: Doc | nu
       if (!m) return { status: 'failed', note: 'saved value is not ACCOUNT_ID:API_TOKEN' };
       // Diagnose which half failed: the token alone, or Workers AI on this account. We probe the
       // surface the app actually uses (Workers AI models list), not the broader account-token read
-      // that a Workers-AI-scoped token is rightly denied.
-      const tok = await get('https://api.cloudflare.com/client/v4/user/tokens/verify', { Authorization: `Bearer ${m[2]}` });
-      if (tok !== 'verified') return { status: 'failed', note: 'the API token itself was rejected (revoked, mistyped, or it is a Global API Key - verify needs an API Token)' };
-      const ai = await get(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/ai/models`, { Authorization: `Bearer ${m[2]}` });
-      return ai === 'verified' ? { status: 'verified', note: 'token valid, Workers AI reachable on this account' } : { status: 'failed', note: 'token is valid but Workers AI on this account rejected it: re-check the account id, and that the token has Workers AI access on this account' };
+      // that a Workers-AI-scoped token is rightly denied. The documented list endpoint is
+      // GET /client/v4/accounts/{id}/ai/models/search (plain /ai/models does not exist and 404s - that
+      // bug made every good token report "rejected", live regression 2026-12-03).
+      // On failure we surface Cloudflare's own error code/message so TEST names the real reason.
+      const cfGet = async (url: string): Promise<{ ok: boolean; detail: string }> => {
+        try {
+          const r = await fetch(url, { headers: { Authorization: `Bearer ${m[2]}` }, signal: AbortSignal.timeout(8000) });
+          if (r.ok) return { ok: true, detail: '' };
+          const j: any = await r.json().catch(() => null);
+          const e = Array.isArray(j?.errors) && j.errors.length ? j.errors[0] : null;
+          const msg = e ? `${e.code ?? '?'}: ${String(e.message ?? '').slice(0, 120)}` : `HTTP ${r.status}`;
+          return { ok: false, detail: msg };
+        } catch {
+          return { ok: false, detail: 'unreachable' };
+        }
+      };
+      const tok = await cfGet('https://api.cloudflare.com/client/v4/user/tokens/verify');
+      if (!tok.ok) return { status: 'failed', note: `the API token itself was rejected (revoked, mistyped, or it is a Global API Key - verify needs an API Token). Cloudflare: ${tok.detail}` };
+      const ai = await cfGet(`https://api.cloudflare.com/client/v4/accounts/${m[1]}/ai/models/search?per_page=1`);
+      return ai.ok
+        ? { status: 'verified', note: 'token valid, Workers AI reachable on this account' }
+        : { status: 'failed', note: `token is valid but Workers AI on this account rejected it. Cloudflare: ${ai.detail}. Fix: the token needs Account > Workers AI > Read+Edit permission on THIS account (docs require both), and the account id must be this account's.` };
     }
     case 'tavily': { try { const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${secret}` }, body: JSON.stringify({ query: 'ping', max_results: 1, search_depth: 'basic' }), signal: AbortSignal.timeout(8000) }); return { status: r.ok ? 'verified' : 'failed' }; } catch { return { status: 'failed' }; } }
     case 'gemini': return { status: await get('https://generativelanguage.googleapis.com/v1beta/models', { 'x-goog-api-key': secret }) };
