@@ -89,6 +89,10 @@ export function ConversationsPanel() {
               <div key={`${m.at}-${i}`} className={`max-w-[92%] rounded-lg border px-2.5 py-1.5 ${m.role === 'user' ? 'self-end border-[rgba(var(--primary-rgb),0.2)] bg-black/30 text-[var(--text-main)]' : 'self-start border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.07)] text-[var(--primary)]'}`}>
                 <span className="block text-[9px] tracking-widest text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {when(m.at)}</span>
                 <Markdown text={m.text} />
+                {m.honesty?.source && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">SOURCE // {m.honesty.source}</span>}
+                {(m.honesty?.flags ?? []).map((f) => (
+                  <span key={f} className="block text-[9px] tracking-wider text-amber-400">HONESTY CHECK // {f} - no tool confirmed it in this chat</span>
+                ))}
                 {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
               </div>
             ))}

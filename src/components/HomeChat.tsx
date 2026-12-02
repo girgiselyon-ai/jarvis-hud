@@ -95,6 +95,10 @@ export function HomeChat() {
                 : 'max-w-[92%] rounded-lg px-2.5 py-1.5 bg-black/60 border border-[rgba(255,255,255,0.14)] text-[var(--text-main)]'}>
                 <span className="block text-[8px] tracking-widest text-[var(--text-dim)] mb-0.5">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {(m.at ?? '').slice(11, 16)}</span>
                 <Markdown text={m.text} />
+                {m.honesty?.source && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">SOURCE // {m.honesty.source}</span>}
+                {(m.honesty?.flags ?? []).map((f) => (
+                  <span key={f} className="block text-[8px] tracking-wider text-amber-400 mt-0.5">HONESTY CHECK // {f} - no tool confirmed it in this chat</span>
+                ))}
                 {m.route && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">ROUTE // {m.route}</span>}
               </div>
             </div>

@@ -176,10 +176,16 @@ export interface RouteTrace {
   classified: boolean;
   fallback?: string;
 }
+/** Stage 13: the server's honesty pass - declared source + unconfirmed action claims. */
+export interface HonestyMeta {
+  source: string | null;
+  flags: string[];
+}
 interface ChatReply {
   route?: RouteTrace;
   text: string;
   functionCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
+  honesty?: HonestyMeta;
 }
 
 function lastUserText(contents: unknown[]): string {
@@ -230,9 +236,9 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, 
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
-    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string; route?: RouteTrace } = await response.json();
+    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string; route?: RouteTrace; honesty?: HonestyMeta } = await response.json();
     if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
-    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [], route: data.route };
+    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [], route: data.route, ...(data.honesty ? { honesty: data.honesty } : {}) };
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -249,12 +255,12 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, 
       buf = buf.slice(idx + 2);
       if (!block.startsWith('data:')) continue;
       try {
-        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls']; route?: RouteTrace };
+        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls']; route?: RouteTrace; honesty?: HonestyMeta };
         if (j.d) {
           soFar += j.d;
           onDelta?.(soFar);
         } else if (j.done) {
-          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [], route: j.route };
+          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [], route: j.route, ...(j.honesty ? { honesty: j.honesty } : {}) };
         }
       } catch {
         /* ignore partial */
@@ -388,6 +394,7 @@ async function runTextCommand(raw: string): Promise<void> {
     const first = await postChat([...past, { role: 'user', parts: [{ text: raw }] }], live, turnId, 0);
     let text = first.text;
     let route = first.route;
+    let honesty = first.honesty;
     if (route) {
       addStep(`Route: ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'}`, `${route.model.split('/').pop()}: ${route.reason}`, 'done');
       if (route.fallback) addStep('Fallback', route.fallback, 'warn');
@@ -417,12 +424,15 @@ async function runTextCommand(raw: string): Promise<void> {
       const next = await postChat(convo2 as any, live, turnId, round + 1);
       text = next.text || text;
       route = next.route ?? route;
+      if (next.honesty) honesty = next.honesty;
       calls = next.functionCalls;
     }
 
     if (text) {
       const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
-      appendMessage('jarvis', text, routeLabel);
+      appendMessage('jarvis', text, routeLabel, honesty);
+      if (honesty?.source) logTerminal(`SOURCE // ${honesty.source}`, 'info');
+      for (const f of honesty?.flags ?? []) logTerminal(`HONESTY CHECK // ${f} has no confirming tool result in this conversation`, 'warn');
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
       if (route?.fallback) setBrainNotice(`BRAIN SWITCHED: ${route.fallback}`);
       else if (route) setBrainNotice('');

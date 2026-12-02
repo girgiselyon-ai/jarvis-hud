@@ -1,0 +1,104 @@
+/**
+ * Stage 13: honesty about uncertainty as behavior, not only as a rule.
+ * Two mechanisms:
+ *  1. UNCERTAINTY_RULE joins the system prompt: say "not sure" plainly, and
+ *     close every factual answer with one SOURCE line naming where the facts
+ *     came from (a tool result, a web page, the user's words, or general
+ *     knowledge, which must be labeled unverified).
+ *  2. honestyPass() post-processes every reply on the server: it strips the
+ *     SOURCE line into structured data for the HUD to display, and it audits
+ *     action claims (saved/sent/deleted/...) against the tool results that
+ *     actually appear in this conversation. A claim with no confirming tool
+ *     result is flagged, never hidden: the HUD shows the flag next to the reply.
+ */
+
+export const UNCERTAINTY_RULE =
+  'UNCERTAINTY AND SOURCES. When you do not know or are not sure, say "not sure" plainly (in Arabic: "مش متأكد") instead of filling the gap with something plausible. Never invent a fact, a number, a date, a quote, a link or a capability. For every answer that states facts about the world, end the reply with exactly one final line in this form: SOURCE: <where the facts came from>. Name the real origin: the tool that returned it (by name), the web page you read (by name), the user\'s own words in this chat ("your words"), or your own general knowledge, which you must label "general knowledge, not verified". If part of the answer has no source you can name, say that part is not verified instead of guessing. The SOURCE line is metadata for the HUD: keep it short, one line, always in English, and never put anything after it.';
+
+export interface HonestyResult {
+  /** The reply text with the SOURCE line removed. */
+  text: string;
+  /** The declared source, when the model wrote one. */
+  source: string | null;
+  /** Action claims that no tool result in this conversation confirms. */
+  flags: string[];
+}
+
+const SOURCE_RE = /(?:^|\n)\s*SOURCE:\s*([^\n]{1,160})\s*$/i;
+
+/** Pulls the trailing SOURCE line out of a reply. */
+export function parseSourceLine(text: string): { text: string; source: string | null } {
+  const t = String(text ?? '');
+  const m = t.match(SOURCE_RE);
+  if (!m) return { text: t.trim(), source: null };
+  return { text: t.slice(0, m.index).trim(), source: m[1].trim() };
+}
+
+/** Names of every tool whose result appears in the conversation (functionResponse parts). */
+export function toolNamesIn(contents: unknown[]): string[] {
+  const names: string[] = [];
+  for (const c of Array.isArray(contents) ? contents : []) {
+    const parts = (c as { parts?: unknown[] })?.parts;
+    for (const p of Array.isArray(parts) ? parts : []) {
+      const n = (p as { functionResponse?: { name?: unknown } })?.functionResponse?.name;
+      if (typeof n === 'string' && n) names.push(n.toLowerCase());
+    }
+  }
+  return names;
+}
+
+/**
+ * Action-claim phrases and the tool-name keywords that could back them.
+ * A claim is flagged only when NONE of the backing keywords appears in any
+ * tool that ran in this conversation. Matching is deliberately generous:
+ * a false flag is a visible note, a false pass is an invented success.
+ */
+const CLAIMS: Array<{ re: RegExp; backedBy: string[]; label: string }> = [
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote)\b|حفظت|اتحفظ|سجلت|اتسجل/i,
+    backedBy: ['save', 'write', 'store', 'drive', 'file_write', 'mcp_call'],
+    label: 'a save/store claim',
+  },
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(sent|emailed|mailed|forwarded)\b|بعت|اتبعت|أرسلت|ابعت/i,
+    backedBy: ['send', 'mail', 'gmail', 'smtp', 'mcp_call'],
+    label: 'a send/email claim',
+  },
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(deleted|removed|trashed|erased)\b|مسحت|اتمسح|حذفت|اتحذف/i,
+    backedBy: ['delete', 'trash', 'remove', 'file_delete', 'mcp_call'],
+    label: 'a delete/remove claim',
+  },
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page)\b|أنشأت|اتعمل|اتضاف|عملت/i,
+    backedBy: ['create', 'add', 'new', 'file_write', 'promise_add', 'mcp_call'],
+    label: 'a create/add claim',
+  },
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(booked|scheduled|reserved)\b|حجزت|اتحجز|جدولت/i,
+    backedBy: ['book', 'calendar', 'schedule', 'reminder', 'mcp_call'],
+    label: 'a booking/schedule claim',
+  },
+  {
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(uploaded|published|posted)\b|رفعت|اترفع|نشرت|اتنشر/i,
+    backedBy: ['upload', 'publish', 'post', 'drive', 'mcp_call'],
+    label: 'an upload/publish claim',
+  },
+];
+
+/** Finds action claims in a reply that no tool result in the conversation backs. */
+export function auditClaims(text: string, toolNames: string[]): string[] {
+  const flags: string[] = [];
+  const joined = toolNames.join(' ');
+  for (const c of CLAIMS) {
+    if (c.re.test(text) && !c.backedBy.some((k) => joined.includes(k))) flags.push(c.label);
+  }
+  return flags;
+}
+
+/** Server-side post-processing for one reply: source extraction + claim audit. */
+export function honestyPass(text: string, contents: unknown[]): HonestyResult {
+  const { text: clean, source } = parseSourceLine(text);
+  const flags = auditClaims(clean, toolNamesIn(contents));
+  return { text: clean, source, flags };
+}

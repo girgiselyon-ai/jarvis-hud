@@ -1,4 +1,5 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
+import { UNCERTAINTY_RULE, honestyPass } from './_lib/honesty.js';
 import { PERSONA_EN } from '../src/lib/persona.js';
 import { coreContext } from './_lib/core.js';
 import { profileContext } from './_lib/profile.js';
@@ -37,7 +38,7 @@ export const VARIETY_RULE =
   'VARIETY RULE. Before you answer, look at your own earlier replies in this conversation. Do not reuse their opening words, their closing line, their sentence shape or any stock phrase (no repeated greetings, no repeated sign-offs, no "I am here if you need anything" endings, no same emoji or same bullet layout every time). Answer the actual question first, in the shortest natural form, and phrase it freshly each time; a plain one-line reply is often best. Do not restate what the user just said.';
 
 export const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + VARIETY_RULE + ' ' + LANGUAGE_RULE;
+  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + UNCERTAINTY_RULE + ' ' + VARIETY_RULE + ' ' + LANGUAGE_RULE;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 
@@ -1018,7 +1019,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       });
       ev('reply_sent', { chars: streamChars, ms: Date.now() - t0, mock: false });
       await flush(true);
-      res.write(`data: ${JSON.stringify({ done: true, text: text.trim(), functionCalls, route, traceId: turnId || undefined })}\n\n`);
+      const hon = honestyPass(text.trim(), contents);
+      res.write(`data: ${JSON.stringify({ done: true, text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags } })}\n\n`);
       res.end();
       return;
     }
@@ -1045,7 +1047,8 @@ export default async function handler(req: any, res: any): Promise<void> {
 
     ev('reply_sent', { chars: String(message.content ?? '').trim().length, ms: Date.now() - t0, mock: false });
     await flush(true);
-    res.status(200).json({ text: String(message.content ?? '').trim(), functionCalls, route, traceId: turnId || undefined });
+    const hon = honestyPass(String(message.content ?? '').trim(), contents);
+    res.status(200).json({ text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags } });
   } catch (error) {
     ev('error', { where: 'handler', ms: Date.now() - t0 });
     await flush(true);

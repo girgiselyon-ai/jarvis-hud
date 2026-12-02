@@ -146,6 +146,8 @@ export interface ConvoMessage {
   at: string;
   /** How the brain was routed for this reply. */
   route?: string;
+  /** Stage 13: where the facts came from, plus action claims no tool confirmed. */
+  honesty?: { source: string | null; flags: string[] };
 }
 export interface Conversation {
   id: string;
@@ -1197,7 +1199,7 @@ export function deleteConversation(id: string): void {
   emit();
 }
 
-export function appendMessage(role: ConvoMessage['role'], text: string, route?: string): void {
+export function appendMessage(role: ConvoMessage['role'], text: string, route?: string, honesty?: ConvoMessage['honesty']): void {
   const clean = text.trim().slice(0, text.includes('<<<PAGE TEXT') ? 7500 : 2000);
   if (!clean) return;
   let convo = activeConversation();
@@ -1210,7 +1212,7 @@ export function appendMessage(role: ConvoMessage['role'], text: string, route?: 
           ...c,
           title: c.messages.length === 0 && role === 'user' ? clean.slice(0, 40) : c.title,
           updatedAt: at,
-          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}) }].slice(-100),
+          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}), ...(honesty && (honesty.source || honesty.flags.length) ? { honesty } : {}) }].slice(-100),
         }
       : c,
   );
