@@ -96,15 +96,15 @@ export async function mediaCatalogLive(db: any) {
   const st = await providerStates(db);
   return Promise.all(CAPABILITIES.map(async (c) => {
     const chain = await chainOf(db, c);
-    const ready = c.mock || chain.some((id) => { const p = st.find((x) => x.id === id); return p?.state === 'ready' && (c.provider !== 'free' || p?.optedIn); });
-    const availability = c.mock ? c.availability : c.availability === 'PLANNED' ? 'PLANNED' : ready ? 'AVAILABLE' : 'NEEDS_CONNECTION';
+    const ready = chain.some((id) => { const p = st.find((x) => x.id === id); return p?.state === 'ready' && (c.provider !== 'free' || p?.optedIn); });
+    const availability = c.availability === 'PLANNED' ? 'PLANNED' : ready ? 'AVAILABLE' : 'NEEDS_CONNECTION';
     const shown = c.provider === 'free' ? chain.filter((id) => st.find((p) => p.id === id)?.optedIn) : chain;
-    return { id: c.id, kind: c.kind, label: c.label, availability, mock: c.mock, unitUsd: c.unitUsd, unit: c.unit, note: c.note, source: c.source, chain: shown.map((id) => NAME[id] ?? id), paid: !c.mock && c.provider !== 'free' };
+    return { id: c.id, kind: c.kind, label: c.label, availability, unitUsd: c.unitUsd, unit: c.unit, note: c.note, source: c.source, chain: shown.map((id) => NAME[id] ?? id), paid: c.provider !== 'free' };
   }));
 }
 
 function toJob(d: Doc) {
-  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, chainSnapshot: d.chainSnapshot ?? null, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, mock: !!d.mock, size: d.resultSize ?? null, mime: d.resultMime ?? null, tokensIn: d.tokensIn ?? null, tokensOut: d.tokensOut ?? null, saved: d.saved ?? null };
+  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, chainSnapshot: d.chainSnapshot ?? null, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, size: d.resultSize ?? null, mime: d.resultMime ?? null, tokensIn: d.tokensIn ?? null, tokensOut: d.tokensOut ?? null, saved: d.saved ?? null };
 }
 export type MediaJob = ReturnType<typeof toJob>;
 type Out = { ok: true; job: MediaJob } | { ok: false; error: string };
@@ -126,23 +126,21 @@ export async function mediaPropose(db: any, capabilityId: string, p: Params): Pr
   const c = capById(capabilityId);
   if (!c) return { ok: false, error: 'Unknown capability.' };
   if (c.kind !== 'image') return { ok: false, error: c.kind === 'video' ? 'Video is planned and not available yet.' : 'Only image generation is available here.' };
-  const clean: Params = { prompt: String(p?.prompt ?? ''), count: 1, ...(c.mock ? {} : { width: 1024, height: 1024 }) };
+  const clean: Params = { prompt: String(p?.prompt ?? ''), count: 1, width: 1024, height: 1024 };
   const v = propose(newStore(), 'owner', capabilityId, clean);
   if (!v.ok) return v;
   const st = await providerStates(db);
-  if (!c.mock) {
-    const chain = await chainOf(db, c);
-    const ready = chain.filter((id) => { const p = st.find((x) => x.id === id); return p?.state === 'ready' && (c.provider !== 'free' || p?.optedIn); });
-    if (!ready.length) {
-      const k = st.find((x) => chain.includes(x.id) && x.state === 'kill_switch');
-      return { ok: false, error: k ? 'The kill switch is active. Nothing was created.' : `${c.label}: no provider in your image chain is ready. Connect one or switch it on in SETTINGS > PROVIDERS > ORDER (IMAGES).` };
-    }
+  const chain = await chainOf(db, c);
+  const ready = chain.filter((id) => { const p = st.find((x) => x.id === id); return p?.state === 'ready' && (c.provider !== 'free' || p?.optedIn); });
+  if (!ready.length) {
+    const k = st.find((x) => chain.includes(x.id) && x.state === 'kill_switch');
+    return { ok: false, error: k ? 'The kill switch is active. Nothing was created.' : `${c.label}: no provider in your image chain is ready. Connect one or switch it on in SETTINGS > PROVIDERS > ORDER (IMAGES).` };
   }
   const waiting = await db.collection('media_jobs').countDocuments({ state: 'WAITING_APPROVAL' });
   if (waiting >= 10) return { ok: false, error: 'Ten requests are already waiting. Approve or reject some first.' };
   const est = Number.isNaN(v.job.estimateUsd) ? null : v.job.estimateUsd;
   const id = randomUUID();
-  const doc: Doc = { _id: id, capabilityId, kind: 'image', state: 'WAITING_APPROVAL', params: v.job.params, payloadHash: v.job.payloadHash, estimateUsd: est, spentUsd: 0, provider: null, model: null, attempts: [], error: null, mock: c.mock, createdAt: new Date().toISOString(), ...(c.provider === 'free' ? { chainSnapshot: await chainSnapshot(db) } : {}) };
+  const doc: Doc = { _id: id, capabilityId, kind: 'image', state: 'WAITING_APPROVAL', params: v.job.params, payloadHash: v.job.payloadHash, estimateUsd: est, spentUsd: 0, provider: null, model: null, attempts: [], error: null, createdAt: new Date().toISOString(), ...(c.provider === 'free' ? { chainSnapshot: await chainSnapshot(db) } : {}) };
   await db.collection('media_jobs').insertOne(doc);
   await audit(db, 'media_job_proposed', capabilityId, cut(clean.prompt, 60));
   return { ok: true, job: toJob(doc) };
@@ -175,7 +173,7 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   const c = capById(d.capabilityId);
   if (!c) return { ok: false, error: 'Unknown capability.' };
   if (hash !== d.payloadHash || hash !== payloadHash(d.capabilityId, d.params)) return { ok: false, error: 'Approval does not match this exact request.' };
-  const paid = !c.mock && c.provider !== 'free';
+  const paid = c.provider !== 'free';
   if (paid) {
     const single = (await chainOf(db, c))[0];
     const st = (await providerStates(db)).find((p) => p.id === single);
@@ -190,38 +188,34 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   const attempts: Array<{ provider: string; result: string }> = [];
   let gen: Gen | null = null; let usedId = ''; let error: string | null = null; let unknown = false;
   const prompt = String(d.params?.prompt ?? '');
-  if (c.mock) {
-    const { mockPng } = await import('./media-jobs.js');
-    gen = { mime: 'image/png', bytes: mockPng(128, 128, d.payloadHash), costUsd: 0, model: 'mock-1' }; usedId = 'local';
-  } else {
-    const chain = await chainOf(db, c);
-    for (let i = 0; i < chain.length; i++) {
-      const id = chain[i];
-      const st = (await providerStates(db)).find((p) => p.id === id);
-      if (c.provider === 'free' && st && !st.optedIn) continue; // switched off in the IMAGES chain: never tried or listed (a direct paid card pins its provider)
-      if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: st?.state === 'disabled' ? 'off in KEYS & LIMITS, skipped' : st?.state === 'kill_switch' ? 'kill switch on, skipped' : 'not connected, skipped' }); continue; }
-      const stepPaid = id in CHAIN_PAID;
-      if (stepPaid && CHAIN_PAID[id].unitUsd !== null) {
-        const over = await overLimit(db, st, CHAIN_PAID[id].unitUsd ?? 0);
-        if (over) { attempts.push({ provider: id, result: `${over}, skipped` }); continue; }
-      }
-      try { gen = await callProvider(db, id, c, prompt); usedId = id; attempts.push({ provider: id, result: 'ok' }); break; }
-      catch (e) {
-        const me = e instanceof MediaError ? e : new MediaError('unavailable', 'Unexpected provider failure.');
-        attempts.push({ provider: id, result: `${me.kind}: ${me.message}` });
-        // Money safety beats fall-through: a paid step that did not answer may already be charged, so the chain stops there for the user to check.
-        if (me.kind === 'unavailable' && (paid || stepPaid)) {
-          error = 'The provider did not answer. Check the job before trying again so it is not charged twice.';
-          unknown = true;
-          break;
-        }
-        if (i < chain.length - 1) { if (me.kind === 'quota') await audit(db, 'media_provider_fallback', id, cut(me.message, 100)); continue; }
-        error = me.message;
+  const chain = await chainOf(db, c);
+  for (let i = 0; i < chain.length; i++) {
+    const id = chain[i];
+    const st = (await providerStates(db)).find((p) => p.id === id);
+    if (c.provider === 'free' && st && !st.optedIn) continue; // switched off in the IMAGES chain: never tried or listed (a direct paid card pins its provider)
+    if (!st || st.state !== 'ready') { attempts.push({ provider: id, result: st?.state === 'disabled' ? 'off in KEYS & LIMITS, skipped' : st?.state === 'kill_switch' ? 'kill switch on, skipped' : 'not connected, skipped' }); continue; }
+    const stepPaid = id in CHAIN_PAID;
+    if (stepPaid && CHAIN_PAID[id].unitUsd !== null) {
+      const over = await overLimit(db, st, CHAIN_PAID[id].unitUsd ?? 0);
+      if (over) { attempts.push({ provider: id, result: `${over}, skipped` }); continue; }
+    }
+    try { gen = await callProvider(db, id, c, prompt); usedId = id; attempts.push({ provider: id, result: 'ok' }); break; }
+    catch (e) {
+      const me = e instanceof MediaError ? e : new MediaError('unavailable', 'Unexpected provider failure.');
+      attempts.push({ provider: id, result: `${me.kind}: ${me.message}` });
+      // Money safety beats fall-through: a paid step that did not answer may already be charged, so the chain stops there for the user to check.
+      if (me.kind === 'unavailable' && (paid || stepPaid)) {
+        error = 'The provider did not answer. Check the job before trying again so it is not charged twice.';
+        unknown = true;
         break;
       }
+      if (i < chain.length - 1) { if (me.kind === 'quota') await audit(db, 'media_provider_fallback', id, cut(me.message, 100)); continue; }
+      error = me.message;
+      break;
     }
-    if (!gen && !error) error = attempts.length ? `${attempts.map((a) => `${NAME[a.provider] ?? a.provider}: ${a.result.replace(/^quota: /, '')}`).join(' ')} Nothing was charged.` : 'No provider in the chain could run this. Nothing was charged.';
   }
+  if (!gen && !error) error = attempts.length ? `${attempts.map((a) => `${NAME[a.provider] ?? a.provider}: ${a.result.replace(/^quota: /, '')}`).join(' ')} Nothing was charged.` : 'No provider in the chain could run this. Nothing was charged.';
+
   let patch: Doc;
   if (gen) {
     const bad = validateBytes('image', gen.mime, gen.bytes);
@@ -229,12 +223,10 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
     else {
       await db.collection('media_results').insertOne({ _id: jobId, mime: gen.mime, size: gen.bytes.length, sha256: sha(gen.bytes), base64: Buffer.from(gen.bytes).toString('base64') });
       patch = { state: 'SUCCEEDED', provider: usedId, model: gen.model, attempts, spentUsd: gen.costUsd, resultMime: gen.mime, resultSize: gen.bytes.length, doneAt: new Date().toISOString(), ...(gen.tokensIn !== undefined ? { tokensIn: gen.tokensIn, tokensOut: gen.tokensOut ?? 0 } : {}) };
-      if (!c.mock) {
-        // Saving what JARVIS made needs no approval. It is announced, and deleting stays an approval.
-        const sv = await (saver ?? defaultSaver)(db, jobId, gen);
-        patch.saved = sv;
-        await audit(db, sv.where === 'drive' ? 'media_saved' : 'media_save_failed', d.capabilityId, sv.where === 'drive' ? cut(`Drive ${sv.path}`, 100) : cut(sv.note, 100));
-      }
+      // Saving what JARVIS made needs no approval. It is announced, and deleting stays an approval.
+      const sv = await (saver ?? defaultSaver)(db, jobId, gen);
+      patch.saved = sv;
+      await audit(db, sv.where === 'drive' ? 'media_saved' : 'media_save_failed', d.capabilityId, sv.where === 'drive' ? cut(`Drive ${sv.path}`, 100) : cut(sv.note, 100));
     }
   } else patch = { state: unknown ? 'UNKNOWN' : 'FAILED', error, attempts, doneAt: new Date().toISOString() };
   await col.updateOne({ _id: jobId }, { $set: patch });

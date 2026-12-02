@@ -137,7 +137,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     items.push({
       id: String(m._id), type: 'media', at: String(m.createdAt ?? ''),
       title: `Image: "${cut(m.params?.prompt, 60)}"`,
-      detail: cut(`${m.capabilityId}${m.mock ? ' (mock)' : ''}, ${cost}. ${chainText ? `${chainText} ` : ''}Exactly this prompt and nothing else.`, 260),
+      detail: cut(`${m.capabilityId}, ${cost}. ${chainText ? `${chainText} ` : ''}Exactly this prompt and nothing else.`, 260),
       hash: String(m.payloadHash ?? ''), where: 'files',
       endpoint: '/api/companion', body: { action: 'media_decide', id: String(m._id), approve: true, hash: String(m.payloadHash ?? '') },
     });

@@ -1,6 +1,6 @@
 // Step 2 (local, not wired to any route): media jobs stored per owner in the existing Mongo database, in the owner-scoped
 // collection v2_jobs. Every read and write goes through ownerStore, so one user can never see or change another user's job.
-// Not exposed over HTTP until the identity gate passes. Prices and mock-only rules come from media-jobs.ts.
+// Not exposed over HTTP until the identity gate passes. Prices and connection rules come from media-jobs.ts.
 import { ownerStore, type OwnerContext } from './owner.js';
 import { newStore, propose, approve, dispatch, cancel, type Job, type Params } from './media-jobs.js';
 

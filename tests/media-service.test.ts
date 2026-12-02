@@ -166,11 +166,11 @@ test('the kill switch blocks every provider; video is planned; audit classes', a
   assert.equal(classifyAudit('media_job_failed'), 'notice'); assert.equal(classifyAudit('media_job_done'), 'skip');
 });
 
-test('mock job runs through the same approval and never charges', async () => {
+test('no mock job exists: an unknown capability id is refused, never simulated', async () => {
   const db = fakeDb();
   const p: any = await mediaPropose(db, 'mock-image', { prompt: 'x' });
-  assert.ok(p.ok); const d: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
-  assert.equal(d.job.state, 'SUCCEEDED'); assert.equal(d.job.mock, true); assert.equal(d.job.spentUsd, 0);
+  assert.equal(p.ok, false); assert.match(p.error, /Unknown capability/);
+  assert.equal((await db.collection('media_jobs').find({}).toArray()).length, 0);
 });
 
 test('pollinations: keyless, only after switched on, pacing answer falls through to the next option', async () => {
@@ -192,7 +192,7 @@ test('pollinations: keyless, only after switched on, pacing answer falls through
   setMediaFetch(undefined);
 });
 
-test('a finished image is saved automatically and announced; a failed save is told, never hidden; mock is not saved', async () => {
+test('a finished image is saved automatically and announced; a failed save is told, never hidden', async () => {
   const db = fakeDb(); await connect(db, 'cloudflare', CF);
   setMediaFetch(router({ 'api.cloudflare.com': cfOk }));
   setMediaSaver(async () => ({ where: 'drive', id: 'drv1', path: 'MEDIA/jarvis-image-1.jpg' }));
@@ -208,9 +208,6 @@ test('a finished image is saved automatically and announced; a failed save is to
   assert.equal(d2.job.state, 'SUCCEEDED'); assert.equal(d2.job.saved.where, 'jarvis'); assert.match(d2.job.saved.note, /Not saved to Drive/);
   types = (await db.collection('net_audit').find({}).toArray()).map((a: any) => a.type);
   assert.ok(types.includes('media_save_failed'));
-  const m: any = await mediaPropose(db, 'mock-image', { prompt: 'z' });
-  const md: any = await mediaDecide(db, m.job.id, true, m.job.payloadHash);
-  assert.equal(md.job.saved, null);
   setMediaFetch(undefined);
 });
 

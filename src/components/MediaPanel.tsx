@@ -3,8 +3,8 @@ import { authHeaders } from '../lib/projects';
 import { reportResult } from '../lib/toast';
 import { ApprovalCard } from './ApprovalCard';
 
-interface Cap { id: string; kind: string; label: string; availability: string; mock: boolean; unitUsd: number | null; unit: string; note?: string; paid: boolean; chain: string[] }
-interface Job { id: string; capabilityId: string; state: string; prompt: string; payloadHash: string; chainSnapshot: Array<{ id: string; name: string; price: string }> | null; estimateUsd: number | null; spentUsd: number; provider: string | null; attempts: Array<{ provider: string; result: string }>; error: string | null; createdAt: string; mock: boolean; size: number | null; mime: string | null; tokensIn: number | null; tokensOut: number | null; saved: { where: 'drive'; id: string; path: string } | { where: 'jarvis'; note: string } | null }
+interface Cap { id: string; kind: string; label: string; availability: string; unitUsd: number | null; unit: string; note?: string; paid: boolean; chain: string[] }
+interface Job { id: string; capabilityId: string; state: string; prompt: string; payloadHash: string; chainSnapshot: Array<{ id: string; name: string; price: string }> | null; estimateUsd: number | null; spentUsd: number; provider: string | null; attempts: Array<{ provider: string; result: string }>; error: string | null; createdAt: string; size: number | null; mime: string | null; tokensIn: number | null; tokensOut: number | null; saved: { where: 'drive'; id: string; path: string } | { where: 'jarvis'; note: string } | null }
 const btn = 'hud-btn px-2.5 py-1 font-mono-tech text-[10px] tracking-widest disabled:opacity-40';
 const field = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
 const call = async (url: string, body: Record<string, unknown>) => { const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) }); return { ok: r.ok, j: (await r.json().catch(() => ({}))) as any }; };
@@ -84,7 +84,7 @@ export function MediaPanel() {
             <button key={c.id} type="button" aria-pressed={id === c.id} onClick={() => { setId(c.id); setErr(''); }}
               className={`text-left border rounded-lg p-2 font-mono-tech text-[11px] ${id === c.id ? 'border-[var(--primary)]' : 'border-[rgba(var(--primary-rgb),0.2)]'}`}>
               <div className="flex justify-between gap-2"><b className="text-[var(--text-main)]">{c.label}</b><span style={{ color: c.availability === 'AVAILABLE' ? 'var(--ok)' : 'var(--warn)' }}>{c.availability.replace(/_/g, ' ')}</span></div>
-              <div className="text-[var(--text-dim)]">{c.mock ? 'mock test pattern . $0' : c.paid ? `PAID . ${c.unitUsd === null ? 'no fixed price' : `$${c.unitUsd} per ${c.unit}`}` : 'FREE . $0 per image'}</div>
+              <div className="text-[var(--text-dim)]">{c.paid ? `PAID . ${c.unitUsd === null ? 'no fixed price' : `$${c.unitUsd} per ${c.unit}`}` : 'FREE . $0 per image'}</div>
               {c.note && <div className="text-[10px] text-[var(--text-dim)]">{c.note}</div>}
             </button>
           ))}
@@ -103,7 +103,7 @@ export function MediaPanel() {
         <div className="flex flex-col gap-2" aria-label="Waiting requests">
           <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">WAITING FOR YOUR APPROVAL ({waiting.length})</div>
           {waiting.map((j) => (
-            <ApprovalCard key={j.id} kind="MEDIA" title={`"${j.prompt.slice(0, 60)}"`} detail={`${j.capabilityId}${j.mock ? ' (mock)' : ''} . cost ${money(j.estimateUsd)}. ${j.chainSnapshot?.length ? `Chain: ${j.chainSnapshot.map((x) => `${x.name} (${x.price})`).join(' > ')}. The first provider that answers makes the image; every failed step is shown. ` : ''}Exactly this prompt and nothing else. After it runs the image is saved to Drive (folder MEDIA) automatically.`} hash={j.payloadHash} busy={busy === j.id} onApprove={() => void decide(j, true)} onReject={() => void decide(j, false)} />
+            <ApprovalCard key={j.id} kind="MEDIA" title={`"${j.prompt.slice(0, 60)}"`} detail={`${j.capabilityId} . cost ${money(j.estimateUsd)}. ${j.chainSnapshot?.length ? `Chain: ${j.chainSnapshot.map((x) => `${x.name} (${x.price})`).join(' > ')}. The first provider that answers makes the image; every failed step is shown. ` : ''}Exactly this prompt and nothing else. After it runs the image is saved to Drive (folder MEDIA) automatically.`} hash={j.payloadHash} busy={busy === j.id} onApprove={() => void decide(j, true)} onReject={() => void decide(j, false)} />
           ))}
         </div>
       )}
@@ -116,7 +116,7 @@ export function MediaPanel() {
           return (
             <div key={j.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2 font-mono-tech text-[11px] flex flex-col gap-1.5">
               <div className="flex flex-wrap justify-between gap-2"><span>{j.prompt.slice(0, 70)}</span><b style={{ color: j.state === 'SUCCEEDED' ? 'var(--ok)' : j.state === 'CANCELLED' ? '#8aa' : 'var(--danger)' }}>{j.state}</b></div>
-              <div className="text-[10px] text-[var(--text-dim)]">{j.provider ?? 'no provider used'} . charged {money(j.spentUsd)}{j.mock ? ' . MOCK pattern, not AI output' : ''}{j.size ? ` . ${j.size.toLocaleString('en-US')} bytes` : ''}</div>
+              <div className="text-[10px] text-[var(--text-dim)]">{j.provider ?? 'no provider used'} . charged {money(j.spentUsd)}{j.size ? ` . ${j.size.toLocaleString('en-US')} bytes` : ''}</div>
               {j.tokensIn != null && <div className="text-[10px] text-[var(--text-dim)]">tokens in {j.tokensIn.toLocaleString('en-US')} . out {(j.tokensOut ?? 0).toLocaleString('en-US')} (as the provider reported)</div>}
               {j.saved && <div className="text-[10px]" style={{ color: j.saved.where === 'drive' ? 'var(--ok)' : 'var(--warn)' }}>{j.saved.where === 'drive' ? `SAVED to Drive: ${j.saved.path}` : j.saved.note}</div>}
               {j.attempts.length > 1 && <div className="text-[10px] text-[var(--text-dim)]">{j.attempts.map((a) => `${a.provider}: ${a.result.slice(0, 60)}`).join('  >  ')}</div>}
