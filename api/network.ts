@@ -5,6 +5,7 @@ import { requireSession } from './_lib/session.js';
 import { BRAINS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
+import { providerRecords } from './_lib/provider-records.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 
@@ -186,6 +187,7 @@ export async function overview(db: any): Promise<Doc> {
     global,
     spend,
     providers,
+    records: await providerRecords(db),
     audit: auditRows.slice(0, 40).map((a: Doc) => ({ at: a.at, type: a.type, target: a.target, detail: a.detail })),
   };
 }

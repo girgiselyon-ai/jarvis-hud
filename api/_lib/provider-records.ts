@@ -1,0 +1,97 @@
+/**
+ * Stage 1: the unified Provider Record — one record per company, built as a READ LAYER
+ * over the existing stores (net_credentials, net_policy, net_registry, media opts, ladders).
+ * Nothing here changes behavior: routing, chains and limits still read the old stores.
+ * Later stages move reads to this layer one capability at a time, then the storage.
+ *
+ * Capability status vocabulary (honest, declared product data):
+ *  live        — wired in JARVIS and working today
+ *  not_wired   — the company offers something here, JARVIS does not use it yet
+ *  planned     — committed in the staged plan, not built
+ *  not_offered — the company has no such offering
+ */
+import { PROVIDERS_META } from './providers-meta.js';
+
+type Doc = Record<string, any>;
+
+export type CapabilityId = 'brain' | 'images' | 'search' | 'video' | 'voice' | 'browser' | 'maps';
+export type CapabilityStatus = 'live' | 'not_wired' | 'planned' | 'not_offered';
+export const CAPABILITY_IDS: CapabilityId[] = ['brain', 'images', 'search', 'video', 'voice', 'browser', 'maps'];
+
+export interface ProviderRecord {
+  id: string;
+  company: string;
+  name: string;
+  origin: 'builtin' | 'registry';
+  key: { saved: boolean; last4: string | null; status: string | null; verifyNote: string };
+  enabled: boolean;
+  mode: string;
+  monthlyLimitUsd: number;
+  dailyAlertUsd: number | null;
+  dayUsd: number;
+  ladderRank: number | null; // position in the saved brain ladder, null if not placed
+  capabilities: Record<CapabilityId, CapabilityStatus>;
+  local: boolean;
+  baseUrl?: string;
+  model?: string;
+}
+
+/** Static capability matrix per company. Only 'live' where JARVIS wires it today. */
+const CAPS: Record<string, Record<CapabilityId, CapabilityStatus>> = {
+  gemini: { brain: 'live', images: 'live', search: 'live', video: 'planned', voice: 'not_wired', browser: 'not_wired', maps: 'not_wired' },
+  openai: { brain: 'live', images: 'live', search: 'not_wired', video: 'planned', voice: 'not_wired', browser: 'not_wired', maps: 'not_offered' },
+  anthropic: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_wired', maps: 'not_offered' },
+  openrouter: { brain: 'live', images: 'not_wired', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered' },
+  groq: { brain: 'live', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_wired', browser: 'not_offered', maps: 'not_offered' },
+  manus: { brain: 'not_wired', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+  cloudflare: { brain: 'not_offered', images: 'live', search: 'not_wired', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+  huggingface: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+  tavily: { brain: 'not_offered', images: 'not_offered', search: 'live', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+  pollinations: { brain: 'not_offered', images: 'live', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' },
+};
+const NO_CAPS: Record<CapabilityId, CapabilityStatus> = { brain: 'not_offered', images: 'not_offered', search: 'not_offered', video: 'not_offered', voice: 'not_offered', browser: 'not_offered', maps: 'not_offered' };
+/** Custom (OpenAI-compatible) providers are chat brains only. */
+const REGISTRY_CAPS: Record<CapabilityId, CapabilityStatus> = { ...NO_CAPS, brain: 'live' };
+
+/** Build the unified records from the current stores. Zero behavior change: read-only. */
+export async function providerRecords(db: any): Promise<ProviderRecord[]> {
+  const [creds, pols, regs, ladderDoc, budgetRows, mediaRows] = await Promise.all([
+    db.collection('net_credentials').find({}).toArray(),
+    db.collection('net_policy').find({}).toArray(),
+    db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray(),
+    db.collection('net_policy').findOne({ _id: 'ladder' }),
+    db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] } }).toArray(),
+    db.collection('media_jobs').find({}).toArray(),
+  ]);
+  const day = new Date().toISOString().slice(0, 10);
+  const dayUsd = new Map<string, number>();
+  for (const r of budgetRows.filter((x) => x.day === day)) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + (r.usd ?? 0)).toFixed(4)));
+  for (const r of mediaRows) if (String(r.createdAt ?? '') >= day && r.provider && Number(r.spentUsd) > 0) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + Number(r.spentUsd)).toFixed(4)));
+  const ladder: string[] = Array.isArray(ladderDoc?.order) ? ladderDoc!.order.map(String) : [];
+
+  const mk = (id: string, company: string, name: string, origin: ProviderRecord['origin'], caps: Record<CapabilityId, CapabilityStatus>, extra?: Partial<ProviderRecord>): ProviderRecord => {
+    const c: Doc | null = creds.find((x: Doc) => x._id === id) ?? null;
+    const pol: Doc | null = pols.find((x: Doc) => x._id === id) ?? null;
+    const rank = ladder.indexOf(id);
+    return {
+      id, company, name, origin,
+      key: { saved: !!c, last4: c?.last4 ?? null, status: c?.status ?? null, verifyNote: c?.verifyNote ?? '' },
+      enabled: !!pol?.enabled,
+      mode: pol?.mode === 'mock' ? 'mock' : 'real',
+      monthlyLimitUsd: Number(pol?.monthlySpendLimitUsd ?? 0),
+      dailyAlertUsd: pol?.dailySpendLimitUsd === null || pol?.dailySpendLimitUsd === undefined ? null : Number(pol.dailySpendLimitUsd),
+      dayUsd: dayUsd.get(id) ?? 0,
+      ladderRank: rank === -1 ? null : rank + 1,
+      capabilities: caps,
+      local: false,
+      ...extra,
+    };
+  };
+
+  const out: ProviderRecord[] = [];
+  for (const p of PROVIDERS_META) out.push(mk(p.id, p.company, p.name, p.origin, CAPS[p.id] ?? NO_CAPS, p.noKey ? { key: { saved: false, last4: null, status: null, verifyNote: '' }, enabled: true } : {}));
+  for (const r of regs as Doc[]) {
+    out.push(mk(String(r._id), String(r.name), String(r.name), 'registry', REGISTRY_CAPS, { local: r.local === true, baseUrl: String(r.baseUrl ?? ''), model: String(r.model ?? '') }));
+  }
+  return out;
+}

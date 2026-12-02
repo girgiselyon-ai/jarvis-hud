@@ -1,0 +1,49 @@
+# Stage 0 inventory — hardcoded provider lists and MOCK paths
+
+Snapshot of everything the unified-provider refactor (stages 1-8) must absorb or remove. Code pointers as of the stage-0 commit.
+
+## Hardcoded provider lists
+
+| Where | What | Notes |
+| --- | --- | --- |
+| `api/network.ts` `PROVIDERS` | 6 brain companies (gemini, anthropic, openai, openrouter, groq, manus) with docs/keyLink/keyHow | KEYS & LIMITS + ladder source |
+| `api/network.ts` `KEY_ROWS` | cloudflare, huggingface (images), tavily (search) | share the credential store, never in the brain ladder |
+| `api/network.ts` `SENS` | 4 sensitivity levels | gateway ceiling |
+| `api/network.ts` `GLOBAL_DEFAULT` / `PROVIDER_DEFAULT` | kill switch, ASK ABOVE, per-provider policy defaults | monthly = hard stop, daily = alert-only |
+| `api/_lib/brain.ts` `BRAINS` | same 6 brains | planning + ladder validation |
+| `api/_lib/brain.ts` `geminiModels()` / `geminiSearchModels()` | ordered Gemini model lists | env-overridable (GEMINI_MODELS, GEMINI_SEARCH_MODELS) |
+| `api/_lib/brain.ts` `providerModels()` | per-provider default model lists | one switch |
+| `api/_lib/media-service.ts` `MEDIA_PROVIDERS` / `DEFAULT_CHAIN` / `CHAIN_PAID` / `NAME` | 5 image providers, default order, paid prices | chain + approval cards |
+| `api/_lib/web.ts` `SEARCH_PROVIDERS` | gemini, tavily + daily count caps (30/60) | search ladder validation |
+| `src/components/ImageChainPanel.tsx` `DEFAULT_ORDER` | client-side fallback order | display only until first save |
+
+Already dynamic: custom providers (`net_registry` collection, CUSTOM PROVIDERS tab), the brain ladder, search ladder and image chain (all stored in `net_policy`).
+
+## MOCK paths (to be removed in stage 8)
+
+| Where | Behavior today |
+| --- | --- |
+| `api/_lib/gateway.ts` | per-provider `mode: 'mock'`: simulated reply, labeled MOCK, $0, no key |
+| `api/_lib/media-service.ts` / `media-jobs.ts` | `mock-image` capability: local test pattern, labeled MOCK |
+| `api/_lib/web.ts` | search/fetch MOCK results when no key is set (labeled, nothing searched) |
+| `api/_lib/drive.ts`, `gworkspace.ts`, `mcp.ts`, `gitpr.ts` | not-connected MOCK states for Drive/Google/MCP/GitHub |
+| `src/components/UsagePanel.tsx` | `SAMPLE` rows, labeled MOCK (stage 7 replaces with real usage API) |
+| assorted panels | MOCK placeholders for empty installs |
+
+Honesty note: these paths are what an empty install shows instead of breaking. Stage 8 removes them only after stages 1-7 prove the live paths; the replacement is an explicit "not connected" state, per the product decision (production product, no mock).
+
+## Stage 0 findings
+
+- `manus` has no default chat models by design: `planFor` always falls back ("agent service, not a chat model"). In the unified model, Manus is a brain row whose brain capability is effectively not wired today.
+- The brain ladder in the overview is EMPTY until the user saves an order for the first time; fallback then uses the saved order. Stage 3 must preserve this (no silent default ladder).
+
+## Test coverage pinned at stage 0
+
+Existing suites already pin: gateway mock/real/budget/approval flows (`gateway.test.ts`), ladder normalization + registry planning (`ladder.test.ts`), the full image chain incl. limits and approval cards (`media-service.test.ts`), key rows + search keys (`keys-limits.test.ts`), smoke cooldown (`smoke` via network tests where present).
+
+Added in `tests/stage0-inventory.test.ts`:
+- search ladder filters unknown ids and keeps the user's order (`searchLadder`)
+- Gemini model lists: defaults non-empty and env override works
+- per-provider default models exist for every brain in `BRAINS`
+- overview carries registry (custom) providers with `registry: true` and the local flag
+- **Stage 1 finding:** `overview().providers` serves 9 companies; keyless pollinations exists only in the media layer. The unified Provider Record covers all 10, so it is a superset of the old overview list.

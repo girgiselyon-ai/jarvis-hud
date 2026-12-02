@@ -1,0 +1,112 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fakeDb } from './fakedb.ts';
+import { providerRecords, CAPABILITY_IDS } from '../api/_lib/provider-records.ts';
+import { PROVIDERS_META } from '../api/_lib/providers-meta.ts';
+import { overview } from '../api/network.ts';
+
+const today = new Date().toISOString().slice(0, 10);
+
+test('one record per builtin company, in meta order, origin builtin', async () => {
+  const db = fakeDb();
+  const recs = await providerRecords(db);
+  assert.equal(recs.length, 10);
+  assert.deepEqual(recs.map((r) => r.id), PROVIDERS_META.map((p) => p.id));
+  assert.ok(recs.every((r) => r.origin === 'builtin'));
+  for (const r of recs) assert.deepEqual(Object.keys(r.capabilities).sort(), [...CAPABILITY_IDS].sort());
+});
+
+test('capability matrix: honest live/planned/not_offered states', async () => {
+  const db = fakeDb();
+  const recs = await providerRecords(db);
+  const by = (id: string) => recs.find((r) => r.id === id)!;
+  assert.equal(by('gemini').capabilities.images, 'live');
+  assert.equal(by('gemini').capabilities.video, 'planned');
+  assert.equal(by('openai').capabilities.video, 'planned');
+  assert.equal(by('anthropic').capabilities.images, 'not_offered');
+  assert.equal(by('anthropic').capabilities.search, 'not_offered');
+  assert.equal(by('tavily').capabilities.search, 'live');
+  assert.equal(by('tavily').capabilities.brain, 'not_offered');
+  assert.equal(by('manus').capabilities.brain, 'not_wired');
+  assert.equal(by('pollinations').capabilities.images, 'live');
+});
+
+test('keyless pollinations is enabled with no key row; keyed builtins start keyless and disabled', async () => {
+  const db = fakeDb();
+  const recs = await providerRecords(db);
+  const pol = recs.find((r) => r.id === 'pollinations')!;
+  assert.equal(pol.enabled, true);
+  assert.equal(pol.key.saved, false);
+  const gem = recs.find((r) => r.id === 'gemini')!;
+  assert.equal(gem.key.saved, false);
+  assert.equal(gem.enabled, false);
+  assert.equal(gem.mode, 'real');
+  assert.equal(gem.dailyAlertUsd, null);
+});
+
+test('key, limits, mode and ladder rank mirror the existing stores', async () => {
+  const db = fakeDb();
+  await db.collection('net_credentials').insertOne({ _id: 'gemini', last4: 'ab12', status: 'verified', verifyNote: 'ok' });
+  await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'real', monthlySpendLimitUsd: 5, dailySpendLimitUsd: 1.5 });
+  await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true, mode: 'mock', monthlySpendLimitUsd: 0 });
+  await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openai', 'gemini'] });
+  const recs = await providerRecords(db);
+  const gem = recs.find((r) => r.id === 'gemini')!;
+  assert.deepEqual(gem.key, { saved: true, last4: 'ab12', status: 'verified', verifyNote: 'ok' });
+  assert.equal(gem.enabled, true);
+  assert.equal(gem.mode, 'real');
+  assert.equal(gem.monthlyLimitUsd, 5);
+  assert.equal(gem.dailyAlertUsd, 1.5);
+  assert.equal(gem.ladderRank, 2);
+  const oai = recs.find((r) => r.id === 'openai')!;
+  assert.equal(oai.mode, 'mock');
+  assert.equal(oai.ladderRank, 1);
+  assert.equal(recs.find((r) => r.id === 'groq')!.ladderRank, null);
+});
+
+test('dayUsd combines brain budget rows and media spend for today only', async () => {
+  const db = fakeDb();
+  await db.collection('net_budget').insertOne({ provider: 'gemini', day: today, month: today.slice(0, 7), usd: 0.5, status: 'settled' });
+  await db.collection('net_budget').insertOne({ provider: 'gemini', day: today, month: today.slice(0, 7), usd: 0.25, status: 'reserved' });
+  await db.collection('net_budget').insertOne({ provider: 'gemini', day: '2000-01-01', month: '2000-01', usd: 9, status: 'settled' });
+  await db.collection('net_budget').insertOne({ provider: 'gemini', day: today, month: today.slice(0, 7), usd: 7, status: 'aborted' });
+  await db.collection('media_jobs').insertOne({ provider: 'pollinations', spentUsd: 0.02, createdAt: today + 'T01:00:00.000Z' });
+  await db.collection('media_jobs').insertOne({ provider: 'pollinations', spentUsd: 3, createdAt: '2000-01-01T01:00:00.000Z' });
+  const recs = await providerRecords(db);
+  assert.equal(recs.find((r) => r.id === 'gemini')!.dayUsd, 0.75);
+  assert.equal(recs.find((r) => r.id === 'pollinations')!.dayUsd, 0.02);
+  assert.equal(recs.find((r) => r.id === 'groq')!.dayUsd, 0);
+});
+
+test('custom registry providers join as brain-only records with local/baseUrl/model', async () => {
+  const db = fakeDb();
+  await db.collection('net_registry').insertOne({ _id: 'x-home', name: 'Home box', baseUrl: 'http://localhost:1234/v1', model: 'm1', local: true, createdAt: new Date().toISOString() });
+  await db.collection('net_policy').insertOne({ _id: 'x-home', enabled: true, mode: 'real' });
+  await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['x-home', 'groq'] });
+  const recs = await providerRecords(db);
+  assert.equal(recs.length, 11);
+  const r = recs.find((x) => x.id === 'x-home')!;
+  assert.equal(r.origin, 'registry');
+  assert.equal(r.local, true);
+  assert.equal(r.baseUrl, 'http://localhost:1234/v1');
+  assert.equal(r.model, 'm1');
+  assert.equal(r.enabled, true);
+  assert.equal(r.ladderRank, 1);
+  assert.equal(r.capabilities.brain, 'live');
+  assert.equal(r.capabilities.images, 'not_offered');
+  assert.equal(r.capabilities.search, 'not_offered');
+});
+
+test('overview() carries the records array alongside the existing fields (additive, zero behavior change)', async () => {
+  const db = fakeDb();
+  const ov = await overview(db);
+  assert.ok(Array.isArray(ov.records), 'overview.records missing');
+  assert.equal(ov.records.length, 10);
+  assert.ok(Array.isArray(ov.providers));
+  // Stage 1 finding: overview.providers has 9 (pollinations lives only in the media layer);
+  // records is the full 10 and must cover every provider the old list serves.
+  assert.equal(ov.providers.length, 9);
+  const recIds = new Set(ov.records.map((r: any) => r.id));
+  for (const p of ov.providers) assert.ok(recIds.has(p.id), `${p.id} served by overview but missing from records`);
+  assert.ok(ov.ladder && ov.global && ov.spend);
+});
