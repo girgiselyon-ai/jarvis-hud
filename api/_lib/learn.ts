@@ -41,22 +41,26 @@ export function learnable(user: string): boolean {
 
 const norm = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
-export function parseCandidates(raw: string): Array<{ text: string; category: string; importance: number }> {
+export type Cand = { text: string; category: string; importance: number; scope?: 'core' | 'project' };
+export function parseCandidates(raw: string): Cand[] {
   const m = raw.match(/\[[\s\S]*\]/);
   if (!m) return [];
   let arr: unknown;
   try { arr = JSON.parse(m[0]); } catch { return []; }
   if (!Array.isArray(arr)) return [];
-  const out: Array<{ text: string; category: string; importance: number }> = [];
+  const out: Cand[] = [];
   for (const x of arr.slice(0, 3)) {
     if (!x || typeof x !== 'object') continue;
     const text = String((x as Doc).text ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
     if (text.length < 8) continue;
     const category = (CATEGORIES as readonly string[]).includes(String((x as Doc).category)) ? String((x as Doc).category) : 'personal';
-    out.push({ text, category, importance: Math.min(5, Math.max(1, Math.round(Number((x as Doc).importance) || 3))) });
+    out.push({ text, category, importance: Math.min(5, Math.max(1, Math.round(Number((x as Doc).importance) || 3))), scope: String((x as Doc).scope) === 'project' ? 'project' : 'core' });
   }
   return out;
 }
+
+export const projectLearnPrompt = (name: string): string =>
+  ` The user is chatting inside the project "${name.replace(/["\n]/g, ' ').slice(0, 80)}". Each item also needs "scope": "core" for something about the USER that stays true in any project (language, tone, habits, tools, personal goals), or "project" for something about THIS project (its decisions, stack, client, audience, deadlines, constraints, how it should look or work). When in doubt inside a project chat, use "project". Example: [{"text":"The site must be PHP only","category":"general","importance":4,"scope":"project"}].`;
 
 export const LEARN_PROMPT =
   'You extract durable facts about the USER from what the user wrote. Reply with a JSON array only, e.g. [] or [{"text":"...","category":"personal|preference|general","importance":1-5}]. ' +
@@ -97,7 +101,7 @@ export async function queueLearned(db: any, user: string, cands: Array<{ text: s
 }
 
 /** One learning pass for one user message. `ask` is the model call (injected so tests do not need a network). */
-export async function learnFromTurn(db: any, user: string, ask: (system: string, user: string) => Promise<string>): Promise<Doc> {
+export async function learnFromTurn(db: any, user: string, ask: (system: string, user: string) => Promise<string>, project?: { id: string; name: string }): Promise<Doc> {
   const st = await learnState(db);
   if (!st.enabled) return { ok: true, skipped: 'paused' };
   if (st.today >= DAILY_CAP) return { ok: true, skipped: 'daily cap' };
@@ -106,9 +110,12 @@ export async function learnFromTurn(db: any, user: string, ask: (system: string,
   if (pending >= MAX_PENDING) return { ok: true, skipped: 'proposals waiting' };
   await bump(db);
   let raw = '';
-  try { raw = await ask(LEARN_PROMPT, user); } catch { raw = ''; }
-  let cands = parseCandidates(raw);
+  try { raw = await ask(project ? LEARN_PROMPT + projectLearnPrompt(project.name) : LEARN_PROMPT, user); } catch { raw = ''; }
+  let cands: Cand[] = parseCandidates(raw);
   if (!cands.length) cands = heuristicCandidates(user);
-  const made = await queueLearned(db, user, cands);
-  return { ok: true, proposed: made };
+  // Without a project chat everything is Core, exactly as before. With one, project-scoped items go back to the browser (project memory lives there) as proposals.
+  const forProject = project ? cands.filter((c) => c.scope === 'project' && dlp(c.text).clean && !sensitiveWhy(c.text).length) : [];
+  const made = await queueLearned(db, user, project ? cands.filter((c) => c.scope !== 'project') : cands);
+  if (forProject.length) await brainAudit(db, 'learn_project_routed', project?.id ?? '', `${forProject.length} proposal(s) routed to the project`);
+  return { ok: true, proposed: made, ...(forProject.length ? { projectProposals: forProject.slice(0, 2).map((c) => ({ text: c.text, category: c.category, importance: c.importance })), project } : {}) };
 }

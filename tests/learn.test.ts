@@ -64,3 +64,24 @@ test('plain preference sentences in Arabic and English still produce a proposal 
   const db = fakeDb();
   assert.equal(((await learnFromTurn(db, 'I like my password is hunter2', ask('[]'))) as any).proposed, 0);
 });
+
+test('inside a project chat, project-scoped facts are routed to the project and core ones stay in Core', async () => {
+  const db = fakeDb();
+  const ask = async () => JSON.stringify([
+    { text: 'The site must be plain PHP only', category: 'general', importance: 4, scope: 'project' },
+    { text: 'Prefers short answers in Arabic', category: 'preference', importance: 3, scope: 'core' },
+  ]);
+  const out: any = await learnFromTurn(db, 'I want short answers in Arabic, and the site must be plain PHP only', ask, { id: 'p-1', name: 'DCMS Pro' });
+  assert.equal(out.proposed, 1);
+  assert.equal(out.projectProposals.length, 1);
+  assert.match(out.projectProposals[0].text, /PHP/);
+  assert.equal(out.project.id, 'p-1');
+  assert.equal((await db.collection('core_proposals').find({ status: 'pending' }).toArray()).length, 1);
+});
+test('without a project everything stays in Core exactly as before', async () => {
+  const db = fakeDb();
+  const ask = async () => JSON.stringify([{ text: 'The site must be plain PHP only', category: 'general', importance: 4, scope: 'project' }]);
+  const out: any = await learnFromTurn(db, 'I want the site to be plain PHP only please', ask);
+  assert.equal(out.proposed, 1);
+  assert.equal(out.projectProposals, undefined);
+});

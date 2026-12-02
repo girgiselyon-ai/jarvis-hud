@@ -8,7 +8,7 @@ import { refreshRadarContacts, setHudTheme, tintAccentForRoute, triggerScanEffec
 import { beginRun, addStep, endRun } from './activity';
 import { cancelServerSpeech, isRecording, recordUtterance, speakWithServerEnd, startRecording, stopRecordingAndTranscribe } from './voice';
 import { HONESTY } from '../../api/_lib/identity';
-import { getActiveProject, getAutoTitle, getCaptureMode, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
+import { chatProject, proposeLearned, getActiveProject, getAutoTitle, getCaptureMode, getOpMode, activeConversation, appendMessage, projectContext, recentTurns, rememberFact, renameConversation } from './projects';
 import { runtime } from './runtime';
 import { clearTerminal, getHudState, logTerminal, patchTerminal, setHudState } from './store';
 
@@ -197,7 +197,15 @@ function maybeLearn(text: string): void {
   if (getCaptureMode() === 'manual_only') return;
   const t = text.trim();
   if (t.length < 8 || t.startsWith('[') || t.includes('<<<PAGE TEXT') || /https?:\/\//i.test(t)) return;
-  void fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ mode: 'learn', text: t }) }).catch(() => undefined);
+  const proj = chatProject();
+  void fetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json', ...authHeaders() }, body: JSON.stringify({ mode: 'learn', text: t, ...(proj ? { project: { id: proj.id, name: proj.name } } : {}) }) })
+    .then((r) => r.json())
+    .then((j: { projectProposals?: Array<{ text: string }>; project?: { id: string } }) => {
+      const pid = j?.project?.id;
+      if (!pid || !Array.isArray(j.projectProposals) || pid !== proj?.id) return;
+      for (const c of j.projectProposals) if (typeof c.text === 'string') proposeLearned(c.text, pid);
+    })
+    .catch(() => undefined);
 }
 
 async function fetchTitle(contents: unknown[]): Promise<string> {

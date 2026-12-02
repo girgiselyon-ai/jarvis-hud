@@ -724,6 +724,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       const db = await getDb();
       if (!db) { res.status(200).json({ ok: true, skipped: 'no store' }); return; }
       const user = String(req.body?.text ?? '').slice(0, 1500);
+      const pj = req.body?.project;
+      const project = pj && typeof pj.id === 'string' && typeof pj.name === 'string' && /^[\w-]{1,80}$/.test(pj.id) ? { id: pj.id, name: String(pj.name).slice(0, 80) } : undefined;
       const out = await learnFromTurn(db, user, async (system, text) => {
         if (!key) throw new Error('no model key');
         const r = await fetch(GROQ_URL, {
@@ -733,7 +735,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         });
         const d: any = await r.json();
         return String(d?.choices?.[0]?.message?.content ?? '');
-      });
+      }, project);
       res.status(200).json(out);
     } catch {
       res.status(200).json({ ok: true, skipped: 'error' });

@@ -1248,3 +1248,31 @@ export function renameConversation(id: string, title: string): void {
   persist();
   emit();
 }
+
+const normText = (t: string): string => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+/** A learned project fact: same approval path as any proposal, but never a duplicate of what the project already holds or waits on. */
+export function proposeLearned(text: string, projectId: string): MemoryProposal | null {
+  const t = findProject(projectId);
+  const n = normText(text);
+  if (!t || !n) return null;
+  const known = [...t.facts.map((f) => f.text), ...proposals.filter((p) => p.projectId === t.id).map((p) => p.text)].map(normText);
+  if (known.some((k) => k === n || k.includes(n) || n.includes(k))) return null;
+  if (proposals.filter((p) => p.projectId === t.id).length >= 10) return null;
+  return proposeFact(text, t.id);
+}
+/** Removes a waiting proposal without recording or rejecting it (used by MOVE). Returns it so the caller can restore it if the move fails. */
+export function takeProposal(id: string): MemoryProposal | null {
+  const p = proposals.find((x) => x.id === id);
+  if (!p) return null;
+  proposals = proposals.filter((x) => x.id !== id);
+  log('user', 'memory.move', `${p.projectName}: ${p.text}`);
+  persist();
+  emit();
+  return p;
+}
+export function restoreProposal(p: MemoryProposal): void {
+  if (proposals.some((x) => x.id === p.id)) return;
+  proposals = [...proposals, p];
+  persist();
+  emit();
+}

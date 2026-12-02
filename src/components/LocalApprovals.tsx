@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
-import { adoptPlanDraft, approveDecision, approveProposal, rejectDecision, discardPlanDraft, listProjects, listProposals, rejectProposal, subscribeProjects } from '../lib/projects';
+import { adoptPlanDraft, approveDecision, approveProposal, authHeaders, rejectDecision, discardPlanDraft, listProjects, listProposals, rejectProposal, restoreProposal, subscribeProjects, takeProposal } from '../lib/projects';
+import { reportResult } from '../lib/toast';
 import { logTerminal } from '../lib/store';
 import { ApprovalCard } from './ApprovalCard';
 
@@ -15,6 +16,21 @@ export function useLocalApprovals() {
   const drafts = projects.filter((p) => p.planDraft && p.planDraft.steps.length > 0);
   const decisions = projects.flatMap((p) => (p.decisionDrafts ?? []).map((d) => ({ p, d })));
   return { proposals, drafts, decisions, count: proposals.length + drafts.length + decisions.length };
+}
+
+/** Wrong routing: this fact is about the user, not the project. It becomes a Core proposal he still approves. */
+async function moveToCore(id: string): Promise<void> {
+  const p = takeProposal(id);
+  if (!p) return;
+  try {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'core_propose', kind: 'add', text: p.text, category: 'general', importance: 3 }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || j.ok === false) throw new Error(String(j.error ?? 'refused'));
+    reportResult('Moved to Core memory: it now waits for your approval in the bell.');
+  } catch (e) {
+    restoreProposal(p);
+    reportResult(`NOT moved, it is still a project proposal (${e instanceof Error ? e.message.slice(0, 60) : 'failed'})`, false);
+  }
 }
 
 export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpen?: () => void }) {
@@ -39,7 +55,8 @@ export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpe
       ))}
       {proposals.map((q) => (
         <ApprovalCard key={q.id} kind="PROJECT MEMORY" title={q.projectName} age={ago(q.at)} risk="low" detail={q.text}
-          onOpen={() => go('work/projects')} onApprove={() => { approveProposal(q.id); }} onReject={() => rejectProposal(q.id)} />
+          onOpen={() => go('work/projects')} onApprove={() => { approveProposal(q.id); }} onReject={() => rejectProposal(q.id)}
+          extra={<button type="button" className="hud-btn px-2 py-0.5" title="This is about me, not this project" onClick={() => void moveToCore(q.id)}>MOVE TO CORE</button>} />
       ))}
     </div>
   );

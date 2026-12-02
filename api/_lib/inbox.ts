@@ -67,6 +67,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
       id: String(p._id), type: 'core_memory', at: String(p.createdAt ?? ''),
       title: `Core memory: ${String(p.kind ?? 'write')}`,
       detail: cut(p.text),
+      ...(p.kind === 'add' ? { text: String(p.text ?? '').slice(0, 300) } : {}),
       where: 'memory',
       endpoint: '/api/companion', body: { action: 'core_decide', id: String(p._id), approve: true },
     });

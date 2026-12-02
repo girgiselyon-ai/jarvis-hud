@@ -178,3 +178,17 @@ test('project Drive folder is kept only with a valid id and a clean name', async
   proj.updateProject(p.id, { driveFolder: { id: "bad id'; drop", name: 'x' } });
   assert.equal(proj.findProject(p.id)!.driveFolder?.id, '1AbC_def-123');
 });
+
+test('learned project facts skip duplicates; MOVE takes a proposal out and can restore it', async () => {
+  const proj = await import('../src/lib/projects');
+  const p = proj.createProject('Route test');
+  const a = proj.proposeLearned('Site must be plain PHP only', p.id);
+  assert.ok(a);
+  assert.equal(proj.proposeLearned('site must be plain php only!', p.id), null);
+  const taken = proj.takeProposal(a!.id);
+  assert.ok(taken);
+  assert.equal(proj.listProposals().some((x) => x.id === a!.id), false);
+  proj.restoreProposal(taken!);
+  assert.equal(proj.listProposals().some((x) => x.id === a!.id), true);
+  proj.rejectProposal(a!.id);
+});

@@ -1,7 +1,7 @@
 import { reportResult } from '../lib/toast';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { authHeaders, dueSteps, listProjects, listRegistry, subscribeProjects } from '../lib/projects';
+import { authHeaders, dueSteps, getActiveProject, listProjects, listRegistry, proposeLearned, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
 import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
@@ -10,7 +10,7 @@ import { ApprovalCard } from './ApprovalCard';
 import { archiveSuggestions, reviewDue } from '../lib/projectReview';
 import { LocalApprovals, useLocalApprovals } from './LocalApprovals';
 
-interface Item { id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
+interface Item { text?: string; id: string; type: string; title: string; detail: string; at: string; hash?: string; where: string; endpoint?: string; body?: Record<string, unknown> }
 interface Reminder { id: string; text: string; at: string; status: string; source: string; firedAt: string | null }
 interface Inbox { total: number; counts: Record<string, number>; items: Item[]; notices: Array<{ at: string; type: string; detail: string }>; reminders?: { due: Reminder[]; upcoming: Reminder[] } }
 
@@ -218,6 +218,19 @@ export function NotificationCenter() {
     await load();
   };
 
+  /** Wrong routing: this fact belongs to the open project. The Core proposal is dropped (not recorded) and a project proposal takes its place. */
+  const moveToProject = async (it: Item): Promise<void> => {
+    const proj = getActiveProject();
+    if (!proj || !it.text || !it.endpoint) return;
+    if (!proposeLearned(it.text, proj.id)) { reportResult('NOT moved: the project already has this, or too many proposals are waiting.', false); return; }
+    try {
+      const r = await fetch(it.endpoint, { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'core_decide', id: it.id, approve: false }) });
+      if (!r.ok) throw new Error('refused');
+      reportResult(`Moved to project ${proj.name}: it waits for your approval in the bell.`);
+    } catch { reportResult('Project proposal created, but the Core proposal could not be dropped: reject it yourself.', false); }
+    await load();
+  };
+
   const groups = ORDER.filter((t) => data.items.some((i) => i.type === t));
 
   return (
@@ -292,7 +305,8 @@ export function NotificationCenter() {
                 <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">{LABEL[t] ?? t.toUpperCase()} <span className="text-[var(--text-dim)]">({data.counts[t]})</span></div>
                 {data.items.filter((i) => i.type === t).map((it) => (
                   <ApprovalCard key={it.id} kind={LABEL[it.type] ?? it.type} title={it.title} age={ago(it.at)} detail={it.detail} hash={it.hash} busy={busy === it.id}
-                    onOpen={() => { window.location.hash = it.where; setOpen(false); }} onApprove={() => void decide(it, true)} onReject={() => void decide(it, false)} />
+                    onOpen={() => { window.location.hash = it.where; setOpen(false); }} onApprove={() => void decide(it, true)} onReject={() => void decide(it, false)}
+                    extra={it.type === 'core_memory' && it.text && getActiveProject() ? <button type="button" className="hud-btn px-2 py-0.5" title="This is about the open project, not about me" onClick={() => void moveToProject(it)}>MOVE TO PROJECT</button> : undefined} />
                 ))}
               </section>
             ))}
