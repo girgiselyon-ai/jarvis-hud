@@ -397,6 +397,12 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: { text: { type: 'STRING' as const, description: 'What to remind, max 300 chars.' }, at: { type: 'STRING' as const, description: 'ISO 8601 date-time with offset, e.g. 2026-12-01T18:30:00+02:00.' } }, required: ['text', 'at'] },
   },
   {
+    name: 'promise_add',
+    description:
+      'Propose tracking an open promise: something you (JARVIS) or Elyon agreed to do that is not done yet. It stays open in TASKS until he closes it and re-surfaces in the NOTIFY bell when its due time comes. This is a PROPOSAL only: Elyon approves, edits or rejects it first. Never claim a promise is tracked before he approves it.',
+    parameters: { type: 'OBJECT' as const, properties: { text: { type: 'STRING' as const, description: 'The promise, max 300 chars.' }, who: { type: 'STRING' as const, description: 'jarvis or user - who owes it.' }, dueAt: { type: 'STRING' as const, description: 'Optional ISO 8601 date-time with offset.' } }, required: ['text'] },
+  },
+  {
     name: 'list_reminders',
     description: 'List due and upcoming reminders. Use when Elyon asks what reminders exist.',
     parameters: { type: 'OBJECT' as const, properties: {} },

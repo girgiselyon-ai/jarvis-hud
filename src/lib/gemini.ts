@@ -297,6 +297,15 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
           if (!r.ok || j.ok === false) return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult;
           return { status: 'executed', detail: JSON.stringify({ due: j.due ?? [], upcoming: j.upcoming ?? [] }) } as ToolResult;
         });
+    case 'promise_add':
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'promise_propose', text: String(args.text ?? ''), who: String(args.who ?? 'jarvis'), dueAt: args.dueAt ? String(args.dueAt) : null, evidence: '' }) })
+        .then(async (r) => {
+          const j: any = await r.json().catch(() => ({}));
+          if (!r.ok || j.ok === false) { logTerminal(`PROMISE REFUSED: ${String(j.error ?? 'failed').toUpperCase()}`, 'warn'); return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult; }
+          window.dispatchEvent(new Event('jarvis:inbox-refresh'));
+          logTerminal('PROMISE PROPOSED . WAITING FOR APPROVAL', 'info');
+          return { status: 'awaiting_confirmation', outcome: 'pending', detail: 'Promise proposal saved. It is on Elyon\u2019s screen (NOTIFY bell and TASKS) - nothing is tracked until he approves it, and it re-surfaces when due only after that. Never say it is already tracked.' } as ToolResult;
+        });
     case 'wiki_propose':
       return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'wiki_propose', title: String(args.title ?? ''), body: String(args.body ?? ''), sources: args.knowledgeId ? [{ kind: 'knowledge', id: String(args.knowledgeId) }] : [] }) })
         .then(async (r) => {

@@ -45,6 +45,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   // memory and knowledge outcomes
   'core_added', 'core_edited', 'core_deleted', 'core_share', 'core_proposal_approved', 'core_proposal_rejected',
   'profile_proposal_approved', 'profile_proposal_rejected', 'profile_deleted',
+  'promise_approved', 'promise_rejected', 'promise_closed', 'promise_due',
   'wiki_draft_created', 'wiki_draft_approved', 'wiki_edit_approved', 'wiki_edit_rejected', 'wiki_deleted',
   // provider and ladder config
   'provider_enabled', 'provider_disabled', 'provider_mode_mock', 'provider_mode_real', 'credential_removed',
@@ -71,6 +72,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // orchestrator: the pick is covered by run_started; a skipped paid provider already leaves a pending approval in WAITING FOR YOU
   'orchestrator_pick', 'orchestrator_skip',
   'profile_distilled',
+  'promise_added', 'promise_proposed',
   // quality layer: the review verdict is a visible step on the run itself
   'quality_review',
   // bulk chatter

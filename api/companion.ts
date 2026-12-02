@@ -11,6 +11,7 @@ import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { setLearning } from './_lib/learn.js';
 import { profileList, profileDecide, profileDelete, profileDistill, observeDecision } from './_lib/profile.js';
+import { promiseList, promiseAdd, promisePropose, promiseDecide, promiseClose } from './_lib/promises.js';
 import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
@@ -162,6 +163,17 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'core_propose') r = await corePropose(db, b);
         else if (a === 'core_decide') r = await coreDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
         else if (a === 'core_learning') r = await setLearning(db, b.enabled === true);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      if (a.startsWith('promise_')) {
+        let r: any;
+        if (a === 'promise_list') r = await promiseList(db);
+        else if (a === 'promise_add') r = await promiseAdd(db, b);
+        else if (a === 'promise_propose') r = await promisePropose(db, b, b.evidence);
+        else if (a === 'promise_decide') r = await promiseDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
+        else if (a === 'promise_close') r = await promiseClose(db, String(b.id ?? ''), String(b.outcome ?? 'kept'));
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;

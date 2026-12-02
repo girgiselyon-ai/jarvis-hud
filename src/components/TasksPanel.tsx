@@ -26,6 +26,9 @@ const post = async (body: Record<string, unknown>) => {
 };
 const LIVE = ['queued', 'running'];
 
+const field = 'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
+const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
+
 export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {}) {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [goal, setGoal] = useState('');
@@ -119,8 +122,6 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
     if (action === 'steer') setNote((s) => ({ ...s, [id]: '' }));
     await load();
   };
-  const field = 'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
-  const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 
   return (
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
@@ -215,6 +216,65 @@ export function TasksPanel({ autoAdvance = true }: { autoAdvance?: boolean } = {
           )}
         </div>
       ))}
+      <PromisesSection />
+    </div>
+  );
+}
+
+interface PromiseItem { id: string; text: string; who: string; dueAt: string | null; status: string; createdAt: string; outcome?: string | null; nudged?: boolean }
+const postCompanion = async (body: Record<string, unknown>) => {
+  const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
+  return r.json();
+};
+
+/** Stage 12: open promises. Agreed-but-not-done stays open until Elyon closes it (kept or dropped);
+ *  a due promise re-surfaces in the NOTIFY bell. JARVIS only proposes; he approves, edits or rejects. */
+function PromisesSection() {
+  const [open, setOpen] = useState<PromiseItem[]>([]);
+  const [proposed, setProposed] = useState<PromiseItem[]>([]);
+  const [closed, setClosed] = useState<PromiseItem[]>([]);
+  const [text, setText] = useState('');
+  const [who, setWho] = useState('jarvis');
+  const [due, setDue] = useState('');
+  const [msg, setMsg] = useState('');
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const refresh = async () => { const j = await postCompanion({ action: 'promise_list' }); if (j.ok) { setOpen(j.open ?? []); setProposed(j.proposed ?? []); setClosed(j.closed ?? []); } };
+  useEffect(() => { void refresh(); }, []);
+  const add = async () => { const j = await postCompanion({ action: 'promise_add', text, who, dueAt: due || null }); setMsg(j.ok ? 'Saved. It stays open until you close it.' : String(j.error ?? 'refused')); if (j.ok) { setText(''); setDue(''); } await refresh(); };
+  const decide = async (p: PromiseItem, approve: boolean) => { const j = await postCompanion({ action: 'promise_decide', id: p.id, approve, ...(approve && drafts[p.id] !== undefined ? { text: drafts[p.id] } : {}) }); setMsg(j.ok ? (approve ? 'Approved. Now tracked as open.' : 'Rejected.') : String(j.error ?? 'failed')); await refresh(); };
+  const close = async (p: PromiseItem, outcome: string) => { if (outcome === 'dropped' && !window.confirm(`Drop this promise?\n\n${p.text}`)) return; const j = await postCompanion({ action: 'promise_close', id: p.id, outcome }); setMsg(j.ok ? (outcome === 'kept' ? 'Kept. Closed.' : 'Dropped. Closed.') : String(j.error ?? 'failed')); await refresh(); };
+  const overdue = (p: PromiseItem) => p.dueAt && new Date(p.dueAt).getTime() <= Date.now();
+  return (
+    <div className="border-t border-[rgba(var(--primary-rgb),0.2)] pt-2.5 mt-1 flex flex-col gap-2">
+      <div className="flex items-center justify-between flex-wrap gap-2">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">OPEN PROMISES</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{open.length} open . agreed but not done stays here until you close it; due ones ring the NOTIFY bell</span>
+      </div>
+      <div className="flex gap-2 flex-wrap items-center">
+        <input className={`${field} flex-1 min-w-[200px]`} placeholder="a promise: who owes what (max 300 chars)" maxLength={300} value={text} onChange={(e) => setText(e.target.value)} />
+        <select className={field} value={who} onChange={(e) => setWho(e.target.value)}><option value="jarvis">JARVIS owes it</option><option value="user">I owe it</option></select>
+        <input className={field} type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} title="Optional due time" />
+        <button className={btn} disabled={text.trim().length < 4} onClick={() => void add()}>ADD</button>
+      </div>
+      {msg && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">{msg}</div>}
+      {proposed.map((p) => (
+        <div key={p.id} className="border border-[var(--primary)] rounded-lg p-2 font-mono-tech text-xs flex flex-col gap-1">
+          <span className="text-[var(--primary)]">JARVIS PROPOSES A PROMISE ({p.who === 'user' ? 'YOU OWE IT' : 'JARVIS OWES IT'}){p.dueAt ? ` . DUE ${p.dueAt.slice(0, 16).replace('T', ' ')}` : ''}</span>
+          <input className={`${field} w-full`} maxLength={300} value={drafts[p.id] ?? p.text} onChange={(x) => setDrafts({ ...drafts, [p.id]: x.target.value })} aria-label="Edit before approving" />
+          <div className="flex gap-2"><button className={btn} onClick={() => void decide(p, true)}>APPROVE</button><button className={btn} onClick={() => void decide(p, false)}>REJECT</button></div>
+        </div>
+      ))}
+      {open.length === 0 && proposed.length === 0 && <div className="font-mono-tech text-xs text-[var(--text-dim)]">No open promises. JARVIS can propose them from chat, or add one yourself.</div>}
+      {open.map((p) => (
+        <div key={p.id} className={`border rounded-lg p-2 font-mono-tech text-xs flex flex-col gap-1 ${overdue(p) ? 'border-[var(--warn,#ffbe3c)]' : 'border-[rgba(var(--primary-rgb),0.2)]'}`}>
+          <span className="text-[var(--text-main)]">{p.who === 'user' ? 'YOU' : 'JARVIS'}: {p.text}</span>
+          <div className="flex gap-3 flex-wrap items-center text-[var(--text-dim)]">
+            <span>{p.dueAt ? `${overdue(p) ? 'OVERDUE since' : 'due'} ${p.dueAt.slice(0, 16).replace('T', ' ')}` : 'no due date'}{p.nudged ? ' . bell rang' : ''}</span>
+            <span className="flex gap-2"><button className="text-[var(--primary)]" onClick={() => void close(p, 'kept')}>KEPT</button><button className="text-[var(--alert)]" onClick={() => void close(p, 'dropped')}>DROP</button></span>
+          </div>
+        </div>
+      ))}
+      {closed.length > 0 && <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">lately closed: {closed.map((c) => `${c.outcome === 'kept' ? '+' : '-'} ${c.text.slice(0, 40)}`).join(' . ')}</div>}
     </div>
   );
 }
