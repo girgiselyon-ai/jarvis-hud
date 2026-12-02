@@ -192,3 +192,10 @@ test('learned project facts skip duplicates; MOVE takes a proposal out and can r
   assert.equal(proj.listProposals().some((x) => x.id === a!.id), true);
   proj.rejectProposal(a!.id);
 });
+
+test('the inbox store publishes server approvals for the home box', async () => {
+  const { publishInbox, INBOX_LABEL } = await import('../src/lib/inboxStore');
+  publishInbox([{ id: 'dra-1', type: 'drive', title: 'Drive: trash x', detail: '', at: '', where: 'library/files' }]);
+  assert.equal(INBOX_LABEL.drive, 'DRIVE');
+  publishInbox([]);
+});

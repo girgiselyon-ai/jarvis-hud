@@ -1,4 +1,5 @@
 import { reportResult } from '../lib/toast';
+import { publishInbox } from '../lib/inboxStore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { authHeaders, dueSteps, getActiveProject, listProjects, listRegistry, proposeLearned, subscribeProjects } from '../lib/projects';
@@ -140,6 +141,7 @@ export function NotificationCenter() {
       if (!r.ok) throw new Error();
       const j = (await r.json()) as Inbox;
       setData(j);
+      publishInbox(j.items);
       setErr('');
       // New waiting item: one line in the terminal log and a pulse on the bell. The first load only seeds.
       if (seen.current === null) seen.current = readSeen() ?? new Set(j.items.map((i) => i.id));
@@ -231,6 +233,20 @@ export function NotificationCenter() {
     await load();
   };
 
+  const decideRef = useRef(decide);
+  decideRef.current = decide;
+  const itemsRef = useRef(data.items);
+  itemsRef.current = data.items;
+  useEffect(() => {
+    const on = (e: Event) => {
+      const d = (e as CustomEvent).detail as { id?: string; approve?: boolean } | undefined;
+      const it = itemsRef.current.find((x) => x.id === d?.id);
+      if (it) void decideRef.current(it, d?.approve === true);
+    };
+    window.addEventListener('jarvis:inbox-decide', on);
+    return () => window.removeEventListener('jarvis:inbox-decide', on);
+  }, []);
+
   const groups = ORDER.filter((t) => data.items.some((i) => i.type === t));
 
   return (
@@ -270,7 +286,7 @@ export function NotificationCenter() {
                 <a href="#home" className="hud-btn px-2 py-0.5 w-max" onClick={() => setOpen(false)}>OPEN</a>
               </div>
             )}
-            <LocalApprovals bare onOpen={() => setOpen(false)} />
+            <LocalApprovals bare noServer onOpen={() => setOpen(false)} />
             {reviewNow && (
               <div className="border border-[rgba(var(--primary-rgb),0.3)] rounded-lg p-2 font-mono-tech text-[10px] flex flex-col gap-1" data-review-due>
                 <b className="text-[var(--primary)]">WEEKLY REVIEW</b>

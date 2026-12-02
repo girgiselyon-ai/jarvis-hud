@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { adoptPlanDraft, approveDecision, approveProposal, authHeaders, rejectDecision, discardPlanDraft, listProjects, listProposals, rejectProposal, restoreProposal, subscribeProjects, takeProposal } from '../lib/projects';
 import { reportResult } from '../lib/toast';
+import { INBOX_LABEL, requestDecision, useInboxItems } from '../lib/inboxStore';
 import { logTerminal } from '../lib/store';
 import { ApprovalCard } from './ApprovalCard';
 
@@ -33,13 +34,19 @@ async function moveToCore(id: string): Promise<void> {
   }
 }
 
-export function LocalApprovals({ bare = false, onOpen }: { bare?: boolean; onOpen?: () => void }) {
-  const { proposals, drafts, decisions, count } = useLocalApprovals();
-  if (count === 0) return bare ? null : <div className="font-mono-tech text-[10px] text-[var(--text-dim)] p-1">Nothing in your projects is waiting for approval.</div>;
+export function LocalApprovals({ bare = false, onOpen, noServer = false }: { bare?: boolean; onOpen?: () => void; noServer?: boolean }) {
+  const { proposals, drafts, decisions, count: localCount } = useLocalApprovals();
+  const server = useInboxItems().filter(() => !noServer);
+  const count = localCount + server.length;
+  if (count === 0) return bare ? null : <div className="font-mono-tech text-[10px] text-[var(--text-dim)] p-1">Nothing is waiting for your approval.</div>;
   const go = (hash: string) => { window.location.hash = hash; onOpen?.(); };
   return (
     <div className="flex flex-col gap-1.5" data-local-approvals>
-      <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">PROJECTS <span className="text-[var(--text-dim)]">({count})</span></div>
+      <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">{noServer ? 'PROJECTS' : 'WAITING'} <span className="text-[var(--text-dim)]">({count})</span></div>
+      {server.map((it) => (
+        <ApprovalCard key={`srv-${it.id}`} kind={INBOX_LABEL[it.type] ?? it.type.toUpperCase()} title={it.title} age={ago(it.at)} detail={it.detail} hash={it.hash}
+          onOpen={() => go(it.where)} onApprove={() => requestDecision(it.id, true)} onReject={() => requestDecision(it.id, false)} />
+      ))}
       {drafts.map((p) => (
         <ApprovalCard key={`plan-${p.id}`} kind="PLAN DRAFT" title={p.name} age={ago(p.planDraft!.at)} risk="low" approveLabel="ADOPT PLAN"
           detail={`${p.planDraft!.steps.length} steps. Not active until you adopt it.`}
