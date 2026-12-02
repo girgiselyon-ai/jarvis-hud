@@ -1,5 +1,6 @@
 import { takeImages } from './attach';
 import { speakable } from './markdown';
+import { spokenReply } from './speak';
 import { authHeaders } from './projects';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
@@ -442,7 +443,7 @@ async function runTextCommand(raw: string): Promise<void> {
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       addStep('Reply composed', `${text.length} chars`, 'done');
-      speakText(text);
+      speakText(spokenReply(text, honesty));
       maybeLearn(raw);
       const convo = activeConversation();
       if (getAutoTitle() && convo && !convo.titled && convo.messages.length >= 2 && convo.messages.length <= 4) {
