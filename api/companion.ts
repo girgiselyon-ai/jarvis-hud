@@ -10,6 +10,7 @@ import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, 
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { setLearning } from './_lib/learn.js';
+import { profileList, profileDecide, profileDelete, profileDistill, observeDecision } from './_lib/profile.js';
 import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
@@ -161,6 +162,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'core_propose') r = await corePropose(db, b);
         else if (a === 'core_decide') r = await coreDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
         else if (a === 'core_learning') r = await setLearning(db, b.enabled === true);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      if (a.startsWith('profile_')) {
+        let r: any;
+        if (a === 'profile_list') r = { ok: true, ...(await profileList(db)) };
+        else if (a === 'profile_decide') r = await profileDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
+        else if (a === 'profile_delete') r = b.confirm === true ? await profileDelete(db, String(b.id ?? '')) : { ok: false, error: 'delete needs confirm' };
+        else if (a === 'profile_distill') r = await profileDistill(db);
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;

@@ -1,6 +1,7 @@
 import { IDENTITY, HONESTY } from './_lib/identity.js';
 import { PERSONA_EN } from '../src/lib/persona.js';
 import { coreContext } from './_lib/core.js';
+import { profileContext } from './_lib/profile.js';
 import { learnFromTurn } from './_lib/learn.js';
 import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
@@ -809,7 +810,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     plan = await planBrain(dbRef);
     ev('brain_selected', { brain: plan.brain, kind: plan.kind, fallback: !!plan.fallback });
     if (dbRef) {
-      coreBlock = await coreContext(dbRef);
+      coreBlock = (await coreContext(dbRef)) + (await profileContext(dbRef));
       const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''), 2, String(req.body?.projectId ?? '').slice(0, 80));
       connNote = await connectionNote(dbRef) + await decisionsNote(dbRef) + recall.note;
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { dlp } from './gateway.js';
 import { brainAudit } from './brain.js';
 import { learnState } from './learn.js';
+import { observeDecision } from './profile.js';
 
 type Doc = Record<string, any>;
 
@@ -118,9 +119,11 @@ export async function coreDecide(db: any, id: string, approve: boolean, editedTe
   const col = db.collection('core_proposals');
   const p: Doc | null = await col.findOne({ _id: id });
   if (!p || p.status !== 'pending') return { ok: false, error: 'proposal is not waiting' };
-  if (!approve) { await col.updateOne({ _id: id }, { $set: { status: 'rejected' } }); await brainAudit(db, 'core_proposal_rejected', id, p.kind); return { ok: true }; }
+  if (!approve) { await col.updateOne({ _id: id }, { $set: { status: 'rejected' } }); await observeDecision(db, `core ${p.kind} rejected`, String(p.text ?? '')); await brainAudit(db, 'core_proposal_rejected', id, p.kind); return { ok: true }; }
   const r = p.kind === 'add' ? await coreAdd(db, editedText && editedText.trim() ? { ...p, text: editedText } : p, p.source === 'learned' ? 'learned' : p.source === 'model' ? 'jarvis' : 'user') : p.kind === 'edit' ? await coreEdit(db, p.targetId, p) : await coreDelete(db, p.targetId);
   await col.updateOne({ _id: id }, { $set: { status: r.ok ? 'approved' : 'failed', finishedAt: new Date().toISOString() } });
+  // Stage 11: the decision itself is a documented event the PROFILE layer can learn from.
+  if (r.ok) await observeDecision(db, `core ${p.kind} ${editedText && editedText.trim() ? 'approved after an edit' : 'approved'}`, String(editedText && editedText.trim() ? editedText : p.text ?? ''));
   if (r.ok) await brainAudit(db, 'core_proposal_approved', id, p.kind);
   return r;
 }

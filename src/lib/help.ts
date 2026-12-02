@@ -18,7 +18,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   memory: {
     title: 'MEMORY',
     what: 'What JARVIS knows about you. Nothing is stored unless you approve it.',
-    steps: ['CORE: short facts you approve one by one, each with its source.', 'KNOWLEDGE: files and pasted text you choose to keep and search.', 'LIST: the full memory list with sources; delete anything here.'],
+    steps: ['CORE: short facts you approve one by one, each with its source.', 'PROFILE: patterns JARVIS learns from HOW you decide (approvals, edits, rejections). DISTILL proposes them; each one waits for your approval, nothing is ever saved on its own.', 'KNOWLEDGE: files and pasted text you choose to keep and search.', 'LIST: the full memory list with sources; delete anything here.'],
     note: 'A fact proposed by JARVIS waits for your click in NOTIFY before it is written.',
   },
   wiki: {

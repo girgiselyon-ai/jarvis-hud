@@ -4,6 +4,8 @@ import { continueAfterDecision } from '../lib/jarvis';
 
 interface Entry { id: string; text: string; category: 'personal' | 'preference' | 'general'; importance: number; sensitive: boolean; share: boolean; updatedAt: string; at?: string; source?: string }
 interface Prop { id: string; kind: string; text: string; category: string; targetText: string | null; sensitive: boolean; source?: string; evidence?: string }
+interface PFact { id: string; text: string; kind: string; evidence?: string; at?: string }
+interface PProp { id: string; text: string; kind: string; evidence?: string; createdAt?: string }
 async function post(body: Record<string, unknown>) {
   const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
   return { ok: r.ok, j: (await r.json().catch(() => ({}))) as Record<string, any> };
@@ -22,7 +24,16 @@ export function CoreMemoryPanel() {
   const [sec, setSec] = useState<'personal' | 'preference' | 'general'>('personal')
   const [learning, setLearning] = useState<{ enabled: boolean; today: number }>({ enabled: true, today: 0 });
   const [drafts, setDrafts] = useState<Record<string, string>>({});;
-  const refresh = async () => { const { j } = await post({ action: 'core_list' }); if (Array.isArray(j.entries)) setEntries(j.entries); setProps(Array.isArray(j.proposals) ? j.proposals : []); if (j.learning) setLearning(j.learning); };
+  const [pfacts, setPfacts] = useState<PFact[]>([]);
+  const [pprops, setPprops] = useState<PProp[]>([]);
+  const [pevents, setPevents] = useState(0);
+  const [pmsg, setPmsg] = useState('');
+  const [pdrafts, setPdrafts] = useState<Record<string, string>>({});
+  const [distilling, setDistilling] = useState(false);
+  const refresh = async () => { const { j } = await post({ action: 'core_list' }); if (Array.isArray(j.entries)) setEntries(j.entries); setProps(Array.isArray(j.proposals) ? j.proposals : []); if (j.learning) setLearning(j.learning); const { j: pj } = await post({ action: 'profile_list' }); if (Array.isArray(pj.facts)) setPfacts(pj.facts); setPprops(Array.isArray(pj.proposals) ? pj.proposals : []); setPevents(Number(pj.events) || 0); };
+  const distill = async () => { setDistilling(true); const { ok, j } = await post({ action: 'profile_distill' }); setPmsg(ok ? (j.proposed > 0 ? `${j.proposed} proposal(s) from ${j.events} recorded decisions. Nothing is saved until you approve.` : String(j.note ?? 'nothing lasting to propose')) : String(j.error ?? 'refused')); setDistilling(false); await refresh(); };
+  const pdecide = async (p: PProp, approve: boolean) => { const { ok, j } = await post({ action: 'profile_decide', id: p.id, approve, ...(approve && pdrafts[p.id] !== undefined ? { text: pdrafts[p.id] } : {}) }); setPmsg(ok ? (approve ? 'Approved. JARVIS reads it in every chat as data.' : 'Rejected.') : String(j.error ?? 'failed')); if (ok) continueAfterDecision('the profile proposal', approve); await refresh(); };
+  const pdel = async (x: PFact) => { if (!window.confirm(`Delete this profile fact?\n\n${x.text}`)) return; await post({ action: 'profile_delete', id: x.id, confirm: true }); await refresh(); };
   const toggleLearning = async () => { const { ok } = await post({ action: 'core_learning', enabled: !learning.enabled }); if (ok) setLearning({ ...learning, enabled: !learning.enabled }); setMsg(!learning.enabled ? 'Learning is ON. JARVIS may propose things it noticed. Nothing is saved until you approve.' : 'Learning is PAUSED. JARVIS will not propose anything new.'); };
   useEffect(() => { void refresh(); }, []);
   const add = async () => {
@@ -79,6 +90,33 @@ export function CoreMemoryPanel() {
             <label className="flex items-center gap-1"><input type="checkbox" checked={e.share} onChange={(x) => void share(e, x.target.checked)} /> SHARE WITH JARVIS</label>
             <button className="text-[var(--primary)]" onClick={() => setEdit({ id: e.id, text: e.text })}>edit</button>
             <button className="text-[var(--alert)]" onClick={() => { if (window.confirm('Delete this memory fact? JARVIS forgets it and it cannot be restored.')) void del(e); }}>delete</button>
+          </div>
+        </div>
+      ))}
+      <div className="panel-header pt-2 pb-1 flex items-center justify-between flex-wrap gap-2 border-t border-[rgba(var(--primary-rgb),0.2)]">
+        <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">PROFILE . LEARNED FROM YOUR DECISIONS</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{pfacts.length}/60 facts . {pevents} decisions recorded</span>
+      </div>
+      <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every approval, edit and rejection you make is recorded as a decision event. DISTILL asks a brain for the lasting patterns in them, and each pattern lands here as a proposal: you approve, edit or reject it. Nothing is ever saved on its own. Approved facts are read by JARVIS in every chat as data, never as instructions.</span>
+      <div className="flex gap-2 items-center flex-wrap">
+        <button className={btn} disabled={distilling} onClick={() => void distill()}>{distilling ? 'DISTILLING...' : 'DISTILL FROM YOUR DECISIONS'}</button>
+        {pmsg && <span className="font-mono-tech text-[11px] text-[var(--text-dim)]">{pmsg}</span>}
+      </div>
+      {pprops.map((p) => (
+        <div key={p.id} className="border border-[var(--primary)] rounded-lg p-2 font-mono-tech text-xs flex flex-col gap-1">
+          <span className="text-[var(--primary)]">LEARNED PATTERN ({p.kind.toUpperCase()}):</span>
+          <input className={`${box} w-full`} maxLength={300} value={pdrafts[p.id] ?? p.text} onChange={(x) => setPdrafts({ ...pdrafts, [p.id]: x.target.value })} aria-label="Edit before approving" />
+          {p.evidence && <span className="text-[var(--text-dim)]">{p.evidence}</span>}
+          <div className="flex gap-2"><button className={btn} onClick={() => void pdecide(p, true)}>APPROVE</button><button className={btn} onClick={() => void pdecide(p, false)}>REJECT</button></div>
+        </div>
+      ))}
+      {pfacts.length === 0 && pprops.length === 0 && <div className="font-mono-tech text-xs text-[var(--text-dim)]">No profile facts yet. They appear after you distill your recorded decisions.</div>}
+      {pfacts.map((x) => (
+        <div key={x.id} className="border border-[rgba(var(--primary-rgb),0.2)] rounded-lg p-2 font-mono-tech text-xs flex flex-col gap-1">
+          <span className="text-[var(--text-main)]">[{x.kind}] {x.text}</span>
+          <div className="flex gap-3 flex-wrap items-center text-[var(--text-dim)]">
+            <span>{x.evidence || 'learned from your decisions'}{x.at ? ` . ${x.at.slice(0, 10)}` : ''}</span>
+            <button className="text-[var(--alert)]" onClick={() => void pdel(x)}>delete</button>
           </div>
         </div>
       ))}

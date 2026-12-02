@@ -164,7 +164,7 @@ export async function runStop(db: any, id: string): Promise<Doc> {
 
 const MODELS = () => [process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
-async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
+export async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   let last = 'brain unreachable or too slow';
   let wait: number | undefined;
