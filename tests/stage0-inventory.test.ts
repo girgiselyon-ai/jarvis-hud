@@ -38,8 +38,9 @@ test('overview carries custom registry providers with registry and local flags',
   assert.equal(r.registry, true);
   assert.equal(r.local, true);
   assert.equal(r.state, 'disabled'); // local with no key needed, off until enabled
-  assert.ok(!ov.ladder.includes('x-home'), 'ladder should stay empty until the user saves an order');
-  // after the user saves an order that includes it, it is kept
+  // Stage 3: a custom provider auto-joins ORDER at the end on its own; builtins still wait for a saved order.
+  assert.deepEqual(ov.ladder, ['x-home']);
+  // after the user saves an order that includes it, it is kept in its saved place
   await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['gemini', 'x-home'] });
   const ov2 = await overview(db);
   assert.deepEqual(ov2.ladder.slice(0, 2), ['gemini', 'x-home']);

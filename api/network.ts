@@ -2,7 +2,7 @@ import { dlp } from './_lib/gateway.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
-import { BRAINS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
+import { BRAINS, BRAIN_IDS, badRegistryUrl, geminiModels, geminiSearchModels, geminiServerKey, parseModelList, providerModels, isLocalHostName, localUrlError, normalizeLadder, slug } from './_lib/brain.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
 import { providerRecords } from './_lib/provider-records.js';
@@ -153,7 +153,7 @@ export async function overview(db: any): Promise<Doc> {
   const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
   const regLocal = new Set(regs.filter((r) => r.local === true).map((r) => String(r._id)));
   const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
-  const ladderIds = [...IDS, ...regs.map((r) => String(r._id))];
+  const ladderIds = [...BRAIN_IDS, ...regs.map((r) => String(r._id))];
   const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...KEY_ROWS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
   const day = new Date().toISOString().slice(0, 10);
   const budgetRows: Doc[] = await db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month: day.slice(0, 7) }).toArray();
@@ -180,8 +180,8 @@ export async function overview(db: any): Promise<Doc> {
   delete (global as Doc)._id;
   return {
     masterKey: { configured: !!masterKey() },
-    brain: (BRAINS as readonly string[]).includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
-    ladder: normalizeLadder(ladderDoc?.order, ladderIds),
+    brain: BRAIN_IDS.includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
+    ladder: (() => { const l = normalizeLadder(ladderDoc?.order, ladderIds); for (const r of regs) { const id = String(r._id); if (!l.includes(id) && l.length < 10) l.push(id); } return l; })(),
     gemini: { models: geminiModels(), search: geminiSearchModels() },
     searchLadder: await searchLadder(db),
     global,
@@ -238,7 +238,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     } else if (action === 'set_brain') {
       const brain = String(b.brain ?? '');
       const regIds: string[] = (await db.collection('net_registry').find({}).toArray()).map((r: Doc) => r._id);
-      if (![...BRAINS, ...regIds].includes(brain as any)) {
+      if (![...BRAIN_IDS, ...regIds].includes(brain as any)) {
         res.status(400).json({ error: 'unknown brain' });
         return;
       }

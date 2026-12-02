@@ -48,13 +48,15 @@ async function gate(db: any, kind: 'search' | 'fetch'): Promise<string | null> {
   return null;
 }
 
-/** Search providers, in the order they are tried. Editable in Settings (net_policy _id "search_ladder"). */
-const SEARCH_PROVIDERS = ['gemini', 'tavily'];
+/** Search providers, in the order they are tried. Editable in Settings (net_policy _id "search_ladder").
+ *  The provider set derives from the capability matrix (stage 3): a company joins search by its matrix cell. */
+import { providersWith } from './provider-records.js';
 export async function searchLadder(db: any): Promise<string[]> {
+  const providers = providersWith('search');
   const d: Doc | null = await db.collection('net_policy').findOne({ _id: 'search_ladder' });
-  const order = (Array.isArray(d?.order) ? d!.order : []).map((x: unknown) => String(x)).filter((x: string) => SEARCH_PROVIDERS.includes(x));
+  const order = (Array.isArray(d?.order) ? d!.order : []).map((x: unknown) => String(x)).filter((x: string) => providers.includes(x));
   const uniq = order.filter((x: string, i: number) => order.indexOf(x) === i);
-  return [...uniq, ...SEARCH_PROVIDERS.filter((p) => !uniq.includes(p))];
+  return [...uniq, ...providers.filter((p) => !uniq.includes(p))];
 }
 
 export async function webSearch(db: any, query: unknown): Promise<{ ok: boolean; mock?: boolean; results?: Array<{ title: string; url: string; snippet: string }>; engine?: string; error?: string }> {

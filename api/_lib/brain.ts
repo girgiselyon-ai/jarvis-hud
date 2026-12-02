@@ -1,8 +1,12 @@
 import crypto from 'node:crypto';
+import { providersWith } from './provider-records.js';
 
 type Doc = Record<string, any>;
 
 export const BRAINS = ['groq', 'openai', 'gemini', 'openrouter', 'anthropic', 'manus'] as const;
+/** Selectable brain ids, derived from the capability matrix (stage 3): every company whose brain cell is live,
+ *  plus Manus, selectable in MOCK mode only (agent service, no real chat dispatch). Same set as BRAINS today; a test pins that. */
+export const BRAIN_IDS: string[] = [...providersWith('brain'), 'manus'];
 export type BrainId = string;
 
 const EXTERNAL: Record<string, { url: string; model: string; label: string }> = {
@@ -159,7 +163,14 @@ export function localUrlError(raw: string): string | null {
 
 export async function ladderFor(db: any, primary: string): Promise<string[]> {
   const doc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });
-  return (Array.isArray(doc?.order) ? doc!.order : []).filter((x: string) => x !== primary);
+  const order = (Array.isArray(doc?.order) ? doc!.order : []).map(String).filter((x: string) => x !== primary);
+  // Stage 3: a custom provider joins ORDER on its own, at the end, until the user moves and saves it.
+  const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
+  for (const r of regs) {
+    const id = String(r._id);
+    if (id !== primary && !order.includes(id) && order.length < 10) order.push(id);
+  }
+  return order;
 }
 
 /**
@@ -213,13 +224,27 @@ export async function planFor(db: any, brain: string, asLadder = false): Promise
   return { kind: 'real', brain, label: ext.label, url: ext.url, model, models: models.length ? models : [model], secret };
 }
 
-/** The server decides the brain for every chat from the stored selection. */
+/** The server decides the brain for every chat from the stored selection.
+ *  Stage 3: the main brain must be an enabled provider. A disabled selection falls to the first enabled
+ *  member of the user's ladder (mock-mode counts as enabled); if none is enabled, planFor records the
+ *  honest fallback to Groq exactly as before. */
 export async function planBrain(db: any): Promise<BrainPlan> {
   if (!db) return { kind: 'groq', brain: 'groq' };
   const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const id = String(sel?.brain ?? 'groq');
-  const ok = (BRAINS as readonly string[]).includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
-  return planFor(db, ok ? id : 'groq');
+  const ok = BRAIN_IDS.includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
+  if (!ok || id === 'groq') return planFor(db, ok ? id : 'groq');
+  const pol: Doc | null = await db.collection('net_policy').findOne({ _id: id });
+  if (pol?.enabled) return planFor(db, id);
+  for (const cand of await ladderFor(db, id)) {
+    if (cand === 'groq' || cand === id) continue;
+    const cp: Doc | null = await db.collection('net_policy').findOne({ _id: cand });
+    if (cp?.enabled) {
+      await brainAudit(db, 'brain_fallback', id, `selected brain is disabled; main brain is now ${cand} (first enabled in ORDER)`);
+      return planFor(db, cand);
+    }
+  }
+  return planFor(db, id);
 }
 
 
