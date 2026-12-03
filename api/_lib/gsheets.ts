@@ -1,5 +1,6 @@
 import { dlp } from './gateway.js';
 import { gwProductToken } from './gworkspace.js';
+import { gapiFailText } from './gapi-errors.js';
 
 type Doc = Record<string, any>;
 
@@ -56,7 +57,7 @@ function validate(type: unknown, a: Doc): { ok: true; type: SheetsType; args: Do
   return { ok: true, type: t, args: { spreadsheetId: id, range, values } };
 }
 
-const failText = (j: any, status: number): string => `Sheets said ${status}${j?.error?.message ? `: ${String(j.error.message).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`;
+const failText = (j: any, status: number): string => gapiFailText('Sheets', j, status, 'sheets.googleapis.com');
 
 export async function runSheetsNow(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: boolean; result: string; data?: Doc; modelText?: string }> {
   const v = validate(type, (args && typeof args === 'object' ? args : {}) as Doc);

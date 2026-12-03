@@ -1,5 +1,6 @@
 import { dlp } from './gateway.js';
 import { gwProductToken } from './gworkspace.js';
+import { gapiFailText } from './gapi-errors.js';
 
 type Doc = Record<string, any>;
 
@@ -39,7 +40,7 @@ function validate(type: unknown, a: Doc): { ok: true; type: DocsType; args: Doc 
   return { ok: true, type: t, args: { documentId: id, text } };
 }
 
-const failText = (j: any, status: number): string => `Docs said ${status}${j?.error?.message ? `: ${String(j.error.message).replace(/\s+/g, ' ').slice(0, 160)}` : ''}`;
+const failText = (j: any, status: number): string => gapiFailText('Docs', j, status, 'docs.googleapis.com');
 
 function plainText(doc: Doc): string {
   const out: string[] = [];
