@@ -45,6 +45,21 @@ His words: everything from inside the cosmos dashboard, and all of it customizab
 - A hidden widget's capability stays reachable through the skills / capabilities panel, so nothing becomes unreachable by hiding it.
 Docs only. No build until the JARVIS redesign lands.
 
+## Full-cosmos reference (Elyon, Dec 4)
+Source: 5 screenshots from a video he watched. It is NOT our app; it is a reference for the idea. His words: full cosmos view with everything inside it; pop-up window view with all actions available; the mind also shows memories and projects with all their connections; all available tools and API links with easy access.
+
+1. Mind view. Force-directed node graph of memories, projects, skills, tools, concepts, files and notes.
+   - Filter list per node type, with counts.
+   - Left panel: search ("Search the brain"); inspector ("click a node to focus it": only that node and its connections light up, shift-click a second node to trace the path); top hubs ranked by size; force sliders (repel, link length); a display section.
+2. Project zoom. Clicking a project node zooms into it and shows everything it is connected to: files, data, decisions, whatever is needed and possible.
+3. In-cosmos popups. Any action or artifact opens as a panel over the cosmos, never a separate page. Examples from the reference: a calendar week view with events; a captured-page card with a short answer and a "stack" section.
+4. Tool armory. Searchable grid of every available tool and API with its connect state (connected / not connected) and a one-click connect (the provider consent step still opens on the provider's side), plus "Add your own tool". Same card language as the panel section above.
+5. Orb states (idle / listening / speaking / working) with a status readout, an ask bar and action buttons along the bottom.
+
+Engineering stance: the graph must be fed by REAL data: memory records, project files, decisions, connections and the tool registry, with each node traceable to its source (click a node, see where it came from). A drawn graph with no real data behind it is decoration. We build it incrementally against the real store, node type by node type, and a type ships only when its real source feeds it. Empty types show as empty, never as filler. Content pulled in from mail, web or files stays untrusted data.
+The customization rules (show/hide, saved layout) and the permissions rules (no new authority, sensitive actions need his approval) above apply to every part of this view.
+Docs only. No build before the JARVIS redesign lands.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
