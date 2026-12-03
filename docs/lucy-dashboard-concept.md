@@ -60,6 +60,14 @@ Engineering stance: the graph must be fed by REAL data: memory records, project 
 The customization rules (show/hide, saved layout) and the permissions rules (no new authority, sensitive actions need his approval) above apply to every part of this view.
 Docs only. No build before the JARVIS redesign lands.
 
+## In-cosmos approvals, live runs and result cards (Elyon, Dec 4)
+Source: more screenshots from the same reference video (a "teardown" run). Not our app.
+
+1. Approval / notification popups are in-cosmos panels, not toasts hidden at the edge. Each one shows what is being approved, why, and the buttons, over the cosmos. This is the home of every approval card (WAITING FOR YOU), same exact-payload and hash rules as JARVIS today.
+2. Live-run activity panel. While JARVIS works, a panel streams the actual steps as they happen (for example: "analyst online", "reading playbook", "route chosen", "choosing the right tool", "opening the target", "inspecting..."), with a live-run badge and a close button, so he watches the work instead of waiting blind. Steps come from real tool events, never scripted text. A failed step shows as failed.
+3. Result cards. Findings appear as labeled cards with versions and evidence tags (what it is built with, what was seen). Anything inferred rather than proven carries an explicit "flagged as a guess" treatment, using the same VERIFIED / UNVERIFIED / CONFLICTING labels as ULTRACODE. A card also lists what the evidence could not show.
+Docs only. No build before the JARVIS redesign lands.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
