@@ -24,6 +24,16 @@ Constraint: the OAuth consent screen for Google and Microsoft accounts is hosted
 This reuses JARVIS's existing connection flow (consent by the user, granted-level gating, exact scope match, revoke on disconnect). Nothing new is unlocked.
 Docs only. No build until the JARVIS redesign lands.
 
+## Tab / panel visual language (Elyon's reference screenshot, Dec 4)
+Reference: his screenshot of the "Your skills" panel. Every tab opened inside the cosmos (projects, settings, connections, capabilities) uses this panel language instead of a plain page:
+- Dark panel with a bold condensed title and a one-line subtitle under it.
+- Search field on top (placeholder names the content, e.g. "Research, planning, content...") and a count line ("21 skills").
+- Two-column grid of cards. Each card: bold title, small grey one-line hint (e.g. "Bundled workflow", "Provide a topic", "Provide a source URL"), small arrow at the top right.
+- Thin scrollbar on the right; close and search/menu controls in the panel header; back arrow top left.
+In the Lucy fork the panel is re-skinned (violet / rose-gold, softer glow); the structure stays.
+
+Pairing with the capability-defaults rule: the cards ARE JARVIS's skills and capabilities, read from the same registry JARVIS uses to know its own abilities (every capability is a default, nothing hidden). Opening a card shows what it needs: which access or connection (with the step-by-step guidance if access is missing, and the connect button in-cosmos), what input (topic, URL, ...), and whether it needs his approval. The hint line is that requirement in one line. Opening a card grants nothing: it runs through JARVIS's permission layer.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
