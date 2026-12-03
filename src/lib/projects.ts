@@ -1037,6 +1037,30 @@ export function adoptCatalog(entries: CatalogEntry[]): { added: RegistryItem[]; 
   return { added, adopted };
 }
 
+/**
+ * Seeds the default roster for any user: entries already present (by catalogId or kind+name)
+ * are left exactly as they are - status included; missing ones are added as DRAFTS, because no
+ * agent runs before its owner approves it. Used at boot for the base roster. Idempotent.
+ */
+export function seedRegistryDrafts(entries: CatalogEntry[]): { added: RegistryItem[] } {
+  const have = new Set(registry.map((i) => i.catalogId).filter(Boolean));
+  const haveName = new Set(registry.map((i) => `${i.kind}:${i.name.toLowerCase()}`));
+  const now = new Date().toISOString();
+  const added: RegistryItem[] = [];
+  for (const e of entries) {
+    if (have.has(e.catalogId) || haveName.has(`${e.kind}:${e.name.toLowerCase()}`)) continue;
+    const item: RegistryItem = { ...e, id: newId(e.kind.slice(0, 3)), status: 'draft', createdAt: now };
+    added.push(item);
+    reportRegistryEvent('draft_created', item.kind, item.name);
+  }
+  if (added.length) {
+    registry = [...registry, ...added];
+    persist();
+    emit();
+  }
+  return { added };
+}
+
 export function setItemStatus(id: string, status: RegistryStatus): void {
   registry = registry.map((item) =>
     item.id === id

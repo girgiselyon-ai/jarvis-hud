@@ -1,9 +1,13 @@
 /**
- * The specialist roster: named agent definitions Elyon approves one by one (they seed as DRAFTS).
+ * The specialist roster: named agent definitions each user approves one by one (they seed as DRAFTS).
  * The roster may be larger than the concurrency cap; the orchestrator (planCrew) picks who a job needs.
  * Every definition is honest about what it can do TODAY - an agent with no provider wired says so.
+ * This default roster is generic and secret-free: it ships to every new user as the starting HELPERS set.
  * To add a specialist later: add one entry here. Nothing else changes.
  */
+
+import catalog from '../data/catalog.json';
+import type { CatalogEntry } from './projects';
 
 export interface RosterAgent {
   id: string;
@@ -24,19 +28,12 @@ export const ROSTER: RosterAgent[] = [
   { id: 'saas-engineer', name: 'Senior SaaS Engineer', role: 'architecture and system design', canToday: 'Design the system, write PLAN.md and source files through the runner (build mode).', triggers: ['saas', 'architecture', 'system', 'database', 'schema', 'api design', 'backend', 'build', 'app'], maxSteps: 14 },
   { id: 'developer', name: 'Developer', role: 'writes code and files', canToday: 'Write code files one at a time through the runner (build mode), with honest notes on what is untested.', triggers: ['code', 'implement', 'function', 'script', 'bug', 'fix', 'develop', 'html', 'css', 'javascript', 'typescript', 'react'], maxSteps: 14 },
   { id: 'qa-security', name: 'QA and Security Reviewer', role: 'review and defensive checks', canToday: 'Review plans and files, run the defensive self-scan, list risks and missing tests. Defensive only.', triggers: ['review', 'test', 'security', 'audit', 'qa', 'check', 'vulnerability'], maxSteps: 8 },
-  { id: 'marketing-researcher', name: 'Marketing Researcher', role: 'market and competitor research', canToday: 'Research markets and competitors with web search/fetch and write a sourced report.', triggers: ['market', 'competitor', 'pricing', 'audience', 'research market'], maxSteps: 8 },
-  { id: 'seo-analyst', name: 'SEO and Web Research Analyst', role: 'SEO and source analysis', canToday: 'Analyze sources and keywords with web search/fetch; produce a cited summary.', triggers: ['seo', 'keyword', 'search engine', 'ranking', 'sources', 'compare'], maxSteps: 8 },
-  { id: 'paid-ads', name: 'Paid Ads Specialist', role: 'ad plans and copy (no platforms connected)', canToday: 'Draft campaign plans, audiences and ad copy as text.', notYet: 'No ad platform is connected and no spend is possible.', triggers: ['ads', 'campaign', 'advertising', 'cpc', 'promotion'], maxSteps: 6 },
-  { id: 'copywriter', name: 'Copywriter', role: 'writing and tone', canToday: 'Write and edit copy: pages, posts, emails, product text, in English or Egyptian Arabic.', triggers: ['copy', 'write', 'post', 'email', 'landing', 'slogan', 'content'], maxSteps: 6 },
-  { id: 'graphic-designer', name: 'Graphic Designer', role: 'visual direction and vector markup', canToday: 'Design direction, layouts, palettes and hand-written SVG markup as files.', notYet: 'Real image generation is not wired (no image provider approved yet).', triggers: ['design', 'logo', 'brand', 'layout', 'palette', 'ui', 'look'], maxSteps: 8 },
-  { id: 'image-creator', name: 'Image Creator', role: 'image generation (awaiting provider)', canToday: 'Plan image prompts and asset lists as text.', notYet: 'No image provider is wired; generating real images waits for Elyon approving a provider and a cost cap.', triggers: ['image', 'picture', 'illustration', 'art', 'thumbnail'], maxSteps: 4 },
-  { id: 'video-producer', name: 'Video Producer', role: 'video and audio (awaiting provider)', canToday: 'Write scripts, storyboards and shot lists as text.', notYet: 'No video or audio provider is wired; generation waits for Elyon approving a provider and a cost cap.', triggers: ['video', 'storyboard', 'animation', 'voiceover'], maxSteps: 4 },
+  { id: 'research-analyst', name: 'Research Analyst', role: 'web research with sources: markets, competitors, SEO', canToday: 'Research markets, competitors, keywords and sources with web search/fetch and write a sourced report.', triggers: ['research', 'market', 'competitor', 'pricing', 'audience', 'seo', 'keyword', 'search engine', 'ranking', 'sources', 'compare'], maxSteps: 8 },
   { id: 'data-analyst', name: 'Data Analyst', role: 'numbers, tables, comparisons', canToday: 'Analyze data the user pastes or files the user provides; build comparisons and summaries as text or CSV files.', triggers: ['data', 'numbers', 'table', 'csv', 'statistics', 'analyze data', 'metrics'], maxSteps: 8 },
+  { id: 'copywriter', name: 'Copywriter', role: 'writing and tone', canToday: 'Write and edit copy: pages, posts, emails, product text, in English or Egyptian Arabic.', triggers: ['copy', 'write', 'post', 'email', 'landing', 'slogan', 'content'], maxSteps: 6 },
   { id: 'translator', name: 'Translator', role: 'Arabic and English translation', canToday: 'Translate between Arabic (including Egyptian dialect) and English, keeping tone and meaning.', triggers: ['translate', 'translation', 'arabic', 'english', 'عربي', 'ترجمة'], maxSteps: 6 },
-  { id: 'product-ux', name: 'Product and UX Researcher', role: 'user research and product thinking', canToday: 'Write user flows, personas, journey maps and UX critique as structured documents.', triggers: ['ux', 'user experience', 'persona', 'journey', 'usability', 'product'], maxSteps: 8 },
-  { id: 'devops-reviewer', name: 'DevOps and Deployment Reviewer', role: 'review only, no deploy rights', canToday: 'Review configs, CI files and deploy plans and point out risks, in writing.', notYet: 'Review only: it cannot deploy, change infrastructure or hold secrets.', triggers: ['deploy', 'ci', 'pipeline', 'docker', 'server', 'infrastructure', 'vercel'], maxSteps: 6 },
-  { id: 'support-responder', name: 'Customer Support Responder', role: 'drafts replies, never sends', canToday: 'Draft customer replies in the user\'s tone, ready for review.', notYet: 'It drafts only; nothing is ever sent without Elyon sending it himself.', triggers: ['support', 'customer', 'reply', 'complaint', 'ticket'], maxSteps: 6 },
-  { id: 'assistant-scheduler', name: 'Personal Assistant and Scheduler', role: 'plans and reminders (approval-gated)', canToday: 'Draft schedules, plans and reminder lists as text.', notYet: 'Takes no real action (no calendar writes, no messages) without Elyon\'s explicit approval.', triggers: ['schedule', 'plan my', 'reminder', 'organize', 'calendar'], maxSteps: 6 },
+  { id: 'graphic-designer', name: 'Graphic Designer', role: 'visual direction and vector markup', canToday: 'Design direction, layouts, palettes and hand-written SVG markup as files.', notYet: 'Real image generation is not wired (no image provider approved yet).', triggers: ['design', 'logo', 'brand', 'layout', 'palette', 'ui', 'look'], maxSteps: 8 },
+  { id: 'assistant-scheduler', name: 'Personal Assistant and Scheduler', role: 'plans and reminders (approval-gated)', canToday: 'Draft schedules, plans and reminder lists as text.', notYet: 'Takes no real action (no calendar writes, no messages) without the user\'s explicit approval.', triggers: ['schedule', 'plan my', 'reminder', 'organize', 'calendar'], maxSteps: 6 },
 ];
 
 /** Orchestrator: the size and shape of the job decide the crew. A simple question needs nobody; a build pulls several. */
@@ -60,14 +57,13 @@ export function crewSummary(goal: string): string {
   return `${crew.length} agents: ${crew.map((a) => a.name).join(' . ')}`;
 }
 
-/** Seed the roster as DRAFTS in the registry (idempotent by name; approval stays with Elyon). */
-import type { CatalogEntry } from './projects';
+/** Seed the roster as DRAFTS in the registry (idempotent by name; approval stays with the user). */
 
 /**
- * Base-library form of the roster. Elyon approved all 17 agents in text (2026-12-01),
- * so they import APPROVED through the same mechanism as the base library - no per-item
- * click needed. Their stated limits are unchanged: drafts only for outgoing messages,
- * no deploy rights, no actions or spend without approval, honest image/video placeholders.
+ * Base-library form of the roster. Seeded as DRAFTS through seedRegistryDrafts:
+ * no agent runs until the user approves it themselves. Their stated limits are
+ * unchanged: drafts only for outgoing messages, no deploy rights, no actions or
+ * spend without approval, honest image/video placeholders.
  */
 export function rosterCatalog(): CatalogEntry[] {
   return ROSTER.map((a) => ({
@@ -80,6 +76,15 @@ export function rosterCatalog(): CatalogEntry[] {
     license: 'internal',
     needs: 'runner',
   }));
+}
+
+/**
+ * The default skill set every new user starts with (catalog entries flagged "default": true).
+ * Skills carry instructions only - no keys, no spend - so they seed APPROVED; the rest of the
+ * 55-item base library stays one click away in HELPERS.
+ */
+export function defaultSkills(): CatalogEntry[] {
+  return (catalog as CatalogEntry[]).filter((e) => (e as CatalogEntry & { default?: boolean }).default === true && e.kind === 'skill');
 }
 
 /**

@@ -47,7 +47,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   helpers: {
     title: 'HELPERS',
     what: 'Agents, skills and plugins JARVIS can use. A draft does nothing until you approve it.',
-    steps: ['CREATE: guided setup for an agent, skill, plugin, runner or task. Markdown is optional.', 'REGISTRY: search, filter and inspect every skill, agent and plugin with its English summary.', 'IMPORT BASE LIBRARY loads the approved base set; everything else stays DRAFT.'],
+    steps: ['CREATE: guided setup for an agent, skill, plugin, runner or task. Markdown is optional.', 'REGISTRY: search, filter and inspect every skill, agent and plugin with its English summary.', 'Every new user starts with the same default set: the 10 base agents as DRAFTS you approve one by one, plus the 20 default skills APPROVED (instructions only, no keys, no spend).', 'IMPORT BASE LIBRARY loads the rest of the 55-item library as APPROVED; anything you create yourself stays DRAFT until you approve it.'],
     note: 'Drafts are inactive. Renaming a skill or agent changes its label only, not its instructions.',
   },
   tools: {
