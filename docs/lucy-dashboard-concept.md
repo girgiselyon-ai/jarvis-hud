@@ -16,6 +16,14 @@ Build order, staged:
 2. Actions JARVIS is already permitted to perform, routed through JARVIS's existing tools, gates, DLP and audit.
 No build until the JARVIS redesign lands.
 
+## Instinct-style dashboard inside the cosmos (Elyon, Dec 4)
+The cosmos hosts the equivalent of Instinct's own dashboard: projects, settings, and connections (Google, Outlook) with their full details. All of it renders INSIDE the cosmos, not as separate pages outside it.
+
+Constraint: the OAuth consent screen for Google and Microsoft accounts is hosted by those providers and cannot be embedded. Inside the cosmos live: the connect button, connection status, connection details (account, granted level, products) and the disconnect action. Only the provider consent step opens the provider's own screen, then returns to the cosmos.
+
+This reuses JARVIS's existing connection flow (consent by the user, granted-level gating, exact scope match, revoke on disconnect). Nothing new is unlocked.
+Docs only. No build until the JARVIS redesign lands.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
