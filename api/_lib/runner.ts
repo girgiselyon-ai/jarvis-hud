@@ -209,7 +209,7 @@ export async function callBrain(msgs: Doc[], skipModel?: string): Promise<{ ok: 
     for (const gm of geminiModels()) {
       if (skipModel && `gemini/${gm}` === skipModel) continue;
       try {
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 8000 }) });
         const j: any = await r.json().catch(() => ({}));
         const text = String(j?.choices?.[0]?.message?.content ?? '');
         if (r.ok && text.trim()) return { ok: true, text, model: `gemini/${gm}` };
@@ -221,7 +221,7 @@ export async function callBrain(msgs: Doc[], skipModel?: string): Promise<{ ok: 
   for (const model of MODELS()) {
     if (skipModel && model === skipModel) continue;
     try {
-      const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25_000), body: JSON.stringify({ model, messages: msgs, temperature: 0.3, max_tokens: 1100, ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}) }) });
+      const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25_000), body: JSON.stringify({ model, messages: msgs, temperature: 0.3, max_tokens: 4000, ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}) }) });
       const j: any = await r.json().catch(() => ({}));
       if (r.status === 429) {
         const msg = String(j?.error?.message ?? '');
@@ -314,7 +314,12 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     // Record WHICH brain produced the invalid reply, with a snippet - an unnamed 'retry' step
     // makes a protocol-failing provider invisible (a run once burned 13 steps this way).
     steps.push({ n: n + 1, kind: 'retry', text: p.error, model: out.model, provider: out.provider, snippet: out.text.slice(0, 120) });
-    msgs.push({ role: 'assistant', content: out.text.slice(0, 300) }, { role: 'user', content: 'Reply with one valid JSON object as described.' });
+    // A truncated reply means the answer outgrew the output budget: tell the model to shrink the
+    //  payload, otherwise it repeats the identical too-long answer and burns the retry budget.
+    const retryHint = p.error === 'reply was not valid JSON'
+      ? 'Your last reply was cut off - it was too long and arrived as broken JSON. Reply with ONE complete JSON object. To write a file, keep the content SHORT; split a big file into several smaller write actions across steps.'
+      : 'Reply with one valid JSON object as described.';
+    msgs.push({ role: 'assistant', content: out.text.slice(0, 300) }, { role: 'user', content: retryHint });
     // Circuit breaker: consecutive invalid replies mean the answering brain cannot follow the step
     // protocol right now. Fail loudly and early instead of burning the whole step budget on retries.
     if (trailingRetryCount(steps) >= MAX_CONSECUTIVE_RETRIES) {

@@ -154,8 +154,8 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       try {
         const resp =
           ad.kind === 'anthropic'
-            ? await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-api-key': secret, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 800, messages: [{ role: 'user', content: r.prompt }] }) })
-            : await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ model, max_tokens: 800, messages: [{ role: 'user', content: r.prompt }] }) });
+            ? await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-api-key': secret, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) })
+            : await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) });
         if (!resp.ok) throw new Error(`provider returned ${resp.status}`);
         const j: any = await resp.json();
         reported = parseReportedUsage(ad.kind, j);
