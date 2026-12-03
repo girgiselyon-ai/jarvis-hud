@@ -101,9 +101,12 @@ function Shell() {
     if (!document.body.getAttribute('data-theme')) document.body.setAttribute('data-theme', 'base');
     syncThemeColors();
     loadProjects();
-    void syncProjects();
-    seedRegistryDrafts(rosterCatalog());
-    adoptCatalog(defaultSkills());
+    // Seed AFTER the remote pull settles: syncProjects overwrites the local registry with the
+    //  server copy, so seeding before it can lose the drafts to the pull (they never reach the server).
+    void syncProjects().finally(() => {
+      seedRegistryDrafts(rosterCatalog());
+      adoptCatalog(defaultSkills());
+    });
     startFrameLoop();
     const stopTelemetry = startTelemetry();
     bootSequence();
