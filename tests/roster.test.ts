@@ -1,13 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption, defaultSkills } from '../src/lib/roster.ts';
+import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption } from '../src/lib/roster.ts';
+import { defaultSkills } from '../src/lib/default-skills.ts';
 import { clampMaxActive } from '../api/_lib/runner.ts';
 
 test('the default roster holds the vision-doc specialist set, honest about today', () => {
-  // The doc's 12: coordinator, research, developer, architecture, QA, security, memory curator,
-  // personal assistant + the 4 business agents land separately (their descriptions need Elyon's OK).
-  // Current base: 9 agreed specialists + QA/Security split (2) + Memory Curator = 12.
-  assert.equal(ROSTER.length, 12, 'the default roster is exactly the vision-doc set before the business agents');
+  // 12 vision-doc specialists + the 4 business agents Elyon approved 2026-12-03 = 16.
+  assert.equal(ROSTER.length, 16, 'the default roster is the vision-doc set plus the four business agents Elyon approved 2026-12-03');
   for (const a of ROSTER) {
     assert.ok(a.name && a.role && a.canToday, `${a.id} needs a name, role and honest capability`);
   }
@@ -87,4 +86,14 @@ test('the doc split: QA and Security are independent agents, Memory Curator exis
   assert.ok(!qa.some((a) => a.id === 'qa-tester'), 'security words do not pull QA');
   const mem = ROSTER.find((a) => a.id === 'memory-curator')!;
   assert.ok(mem.notYet && /never deletes/i.test(mem.notYet), 'curator never edits approved memory alone');
+});
+test('the four business agents are on the roster with their honest limits', () => {
+  const ids = ROSTER.map((a) => a.id);
+  for (const id of ['business-strategist', 'marketing-specialist', 'finance-analyst', 'operations-manager']) assert.ok(ids.includes(id), `${id} missing`);
+  const fin = ROSTER.find((a) => a.id === 'finance-analyst');
+  assert.match(fin?.notYet ?? '', /never touches a bank/i);
+  const mkt = ROSTER.find((a) => a.id === 'marketing-specialist');
+  assert.match(mkt?.notYet ?? '', /publishes nothing|never spends/i);
+  const biz = planCrew('write a business plan and a go to market strategy for my startup');
+  assert.ok(biz.some((a) => a.id === 'business-strategist'), 'business goals reach the strategist');
 });

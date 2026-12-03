@@ -6,7 +6,6 @@
  * To add a specialist later: add one entry here. Nothing else changes.
  */
 
-import catalog from '../data/catalog.json';
 import type { CatalogEntry } from './projects';
 
 export interface RosterAgent {
@@ -36,6 +35,11 @@ export const ROSTER: RosterAgent[] = [
   { id: 'translator', name: 'Translator', role: 'Arabic and English translation', canToday: 'Translate between Arabic (including Egyptian dialect) and English, keeping tone and meaning.', triggers: ['translate', 'translation', 'arabic', 'english', 'عربي', 'ترجمة'], maxSteps: 6 },
   { id: 'graphic-designer', name: 'Graphic Designer', role: 'visual direction and vector markup', canToday: 'Design direction, layouts, palettes and hand-written SVG markup as files. Real image generation is available from chat: ask for an image and an approval card shows the free chain (Cloudflare first) and price before anything runs.', notYet: 'Inside runs it produces SVG and design files only; real image generation stays a chat flow because every generation waits for your approval.', triggers: ['design', 'logo', 'brand', 'layout', 'palette', 'ui', 'look'], maxSteps: 8 },
   { id: 'assistant-scheduler', name: 'Personal Assistant and Scheduler', role: 'plans and reminders (approval-gated)', canToday: 'Draft schedules, plans and reminder lists as text.', notYet: 'Takes no real action (no calendar writes, no messages) without the user\'s explicit approval.', triggers: ['schedule', 'plan my', 'reminder', 'organize', 'calendar'], maxSteps: 6 },
+  // The four business agents Elyon approved in text on 2026-12-03. They seed as DRAFTS like the rest.
+  { id: 'business-strategist', name: 'Business Strategist', role: 'business models, plans and market entry', canToday: 'Draft business plans, pricing models and go-to-market outlines as researched reports through the runner.', notYet: 'Makes no real commitments and never contacts partners.', triggers: ['business plan', 'business model', 'strategy', 'pricing model', 'go to market', 'startup', 'revenue model'], maxSteps: 8 },
+  { id: 'marketing-specialist', name: 'Marketing Specialist', role: 'marketing strategy, campaigns and SEO', canToday: 'Draft campaign plans, content calendars and sourced keyword research as reports and files.', notYet: 'Posts or publishes nothing anywhere and never spends on ads.', triggers: ['marketing', 'campaign', 'social media', 'seo', 'content calendar', 'brand awareness', 'ads plan', 'growth'], maxSteps: 8 },
+  { id: 'finance-analyst', name: 'Finance Analyst', role: 'budgets, forecasts and unit economics', canToday: 'Build budgets, forecasts and cost comparisons from numbers the user provides or public sources, as tables or CSV files.', notYet: 'Never touches a bank account or a payment.', triggers: ['budget', 'forecast', 'finance', 'cost', 'expenses', 'profit', 'unit economics', 'cash flow'], maxSteps: 8 },
+  { id: 'operations-manager', name: 'Operations Manager', role: 'processes, SOPs and workflows', canToday: 'Draft SOPs, process maps and operations checklists as documents.', notYet: 'Takes no action on external systems.', triggers: ['operations', 'process', 'sop', 'workflow', 'checklist', 'procedure', 'efficiency'], maxSteps: 8 },
 ];
 
 /** Orchestrator: the size and shape of the job decide the crew. A simple question needs nobody; a build pulls several. */
@@ -78,15 +82,6 @@ export function rosterCatalog(): CatalogEntry[] {
     license: 'internal',
     needs: 'runner',
   }));
-}
-
-/**
- * The default skill set every new user starts with (catalog entries flagged "default": true).
- * Skills carry instructions only - no keys, no spend - so they seed APPROVED; the rest of the
- * 55-item base library stays one click away in HELPERS.
- */
-export function defaultSkills(): CatalogEntry[] {
-  return (catalog as CatalogEntry[]).filter((e) => (e as CatalogEntry & { default?: boolean }).default === true && e.kind === 'skill');
 }
 
 /**
