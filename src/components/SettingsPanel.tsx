@@ -160,7 +160,7 @@ function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
   );
 }
 
-export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security' }) {
+export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'google' | 'web' | 'data' | 'security' }) {
   const [curPass, setCurPass] = useState('');
   const [nextPass, setNextPass] = useState('');
   const [passBusy, setPassBusy] = useState(false);
@@ -214,11 +214,13 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
     } catch { /* keep last known */ }
   }, []);
   useEffect(() => { void loadDrive(); }, [loadDrive]);
-  const [gw, setGw] = useState<{ configured: boolean; connected: boolean; email: string | null; scopes?: string | null } | null>(null);
+  type GwProduct = { id: string; label: string; connected: boolean; level: 'read' | 'write' | null; since: string | null; levels: string[] };
+  const [gw, setGw] = useState<{ configured: boolean; connected: boolean; email: string | null; scopes?: string | null; products?: GwProduct[] } | null>(null);
   const [dGw, setDGw] = useState<boolean | null>(null);
+  const [dGwp, setDGwp] = useState<Record<string, { on: boolean; level: 'read' | 'write' } | null>>({});
   const [gwNote, setGwNote] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('gw');
-    return q === 'connected' ? 'Gmail and Calendar connected.' : q === 'failed' ? 'Gmail/Calendar connection failed or expired, or not exactly the four approved scopes were granted. Nothing was saved. Try again.' : '';
+    return q === 'connected' ? 'Google connected.' : q === 'failed' ? 'The Google connection failed or expired, or the granted permissions did not match the request exactly. Nothing was saved. Try again.' : '';
   });
   const loadGw = useCallback(async () => {
     try {
@@ -244,7 +246,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null || dGw !== null;
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null || dGw !== null || Object.values(dGwp).some(Boolean);
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -261,6 +263,20 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'gmailCalendar=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
       setGwNote(r.j.error ?? 'could not start the connection');
     }
+    const appliedProducts: string[] = [];
+    let connectNext: { id: string; level: 'read' | 'write' } | null = null;
+    for (const [pid, d] of Object.entries(dGwp)) {
+      if (!d) continue;
+      const cur = gw?.products?.find((x) => x.id === pid);
+      if (!d.on && cur?.connected) { await driveCall('gw_product_disconnect', { product: pid }); changed.push(`${pid}=off`); appliedProducts.push(pid); }
+      else if (d.on && (!cur?.connected || (cur.level ?? 'read') !== d.level)) { connectNext = connectNext ?? { id: pid, level: d.level }; }
+      else appliedProducts.push(pid);
+    }
+    if (connectNext) {
+      const r = await driveCall('gw_product_start', { product: connectNext.id, level: connectNext.level });
+      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `${connectNext.id}=connect requested(${connectNext.level})`].join(' ') }); window.location.href = r.j.url; return; }
+      setGwNote(r.j.error ?? 'could not start the connection');
+    }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
     if (dDrive === true) {
       const r = await driveCall('drive_start');
@@ -270,18 +286,18 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
     await loadDrive();
     await loadGw();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null);
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); setDGwp((m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => v && !appliedProducts.includes(k))));
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); setDGwp({}); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
-  const [sec, setSec] = useState<'general' | 'drive' | 'gmail' | 'web' | 'data' | 'security'>(initial ?? 'general');
+  const [sec, setSec] = useState<'general' | 'drive' | 'google' | 'web' | 'data' | 'security'>(initial ?? 'general');
 
   const secs = [
     { id: 'general', label: 'GENERAL', badge: dIdle !== null || dTitle !== null || dBrain !== null ? '*' : '' },
     { id: 'drive', label: 'DRIVE AND BACKUP', badge: dDrive !== null || dAuto !== null ? '*' : '' },
-    { id: 'gmail', label: 'GMAIL AND CALENDAR', badge: dGw !== null ? '*' : '' },
+    { id: 'google', label: 'GOOGLE', badge: dGw !== null || Object.values(dGwp).some(Boolean) ? '*' : '' },
     { id: 'web', label: 'SEARCH AND VOICE', badge: dWeb !== null || dWake !== null ? '*' : '' },
     { id: 'data', label: 'EXPORT AND IMPORT' },
     { id: 'security', label: 'SECURITY AND ABOUT' },
@@ -386,9 +402,9 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       </div>
         </>
       )}
-      {sec === 'gmail' && (
+      {sec === 'google' && (
         <>
-          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read your Gmail and calendar, add and change events, and reply or send mail. JARVIS reads and edits on its own once you connect. Sending an email in your name, moving mail to the trash and deleting an event always ask for your one-tap approval first, with the exact content.</div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Your Google products in one place. Each product has its own switch, its own permission level and its own Google consent screen, one at a time. The consent you give at connect time covers what that product may do at that level: JARVIS never asks again for a permission a connection already granted, and anything beyond the level waits until you raise it here.</div>
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
@@ -405,6 +421,48 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
         {gw?.connected && <GwApprovals />}
         {gw?.connected && <GwWatch />}
+      </div>
+      <div className="flex flex-col gap-2 border-t border-[var(--panel-border)] pt-2">
+        <span className="font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">MORE GOOGLE PRODUCTS</span>
+        {(gw?.products ?? []).map((p) => {
+          const d = dGwp[p.id];
+          const on = d?.on ?? p.connected;
+          const lvl: 'read' | 'write' = d?.level ?? (p.level ?? 'read');
+          const unchanged = on === p.connected && lvl === (p.level ?? 'read');
+          return (
+            <div key={p.id} className="flex flex-col gap-1">
+              <label className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
+                <span>{p.label}{p.connected ? <b className="text-[var(--primary)]"> CONNECTED . {p.level === 'write' ? 'READ + WRITE + EDIT' : 'READ ONLY'}</b> : <b className="text-[var(--alert)]"> OFF</b>}</span>
+                <input type="checkbox" aria-label={`${p.label} on off`} checked={on} onChange={(e) => {
+                  const nextOn = e.target.checked;
+                  setDGwp((m) => {
+                    const next = { on: nextOn, level: lvl };
+                    const same = nextOn === p.connected && lvl === (p.level ?? 'read');
+                    return { ...m, [p.id]: same ? null : next };
+                  });
+                }} />
+              </label>
+              {on && p.levels.length > 1 && (
+                <label className="flex items-center justify-between gap-3 font-mono-tech text-[10px] text-[var(--text-dim)]">
+                  <span>Permission level{d && !unchanged ? ' (UNSAVED)' : ''}</span>
+                  <select aria-label={`${p.label} permission level`} className="hud-btn px-2 py-0.5 text-[10px]" value={lvl} onChange={(e) => {
+                    const nextLvl = e.target.value as 'read' | 'write';
+                    setDGwp((m) => {
+                      const same = on === p.connected && nextLvl === (p.level ?? 'read');
+                      return { ...m, [p.id]: same ? null : { on, level: nextLvl } };
+                    });
+                  }}>
+                    <option value="read">READ ONLY</option>
+                    <option value="write">READ + WRITE + EDIT</option>
+                  </select>
+                </label>
+              )}
+              {on && p.levels.length === 1 && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read only: this product has no write level here.</span>}
+              {d && !unchanged && on && (!p.connected || (p.level ?? 'read') !== lvl) && <span className="font-mono-tech text-[10px] text-[var(--alert)]">UNSAVED - SAVE takes you to Google's consent for exactly this product.</span>}
+            </div>
+          );
+        })}
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Turning a product on, or raising its level, opens Google's consent for exactly that product when you press SAVE (one consent at a time: if several are waiting, SAVE starts the first, then press SAVE again for the next). Turning one off revokes its access at Google and deletes the saved token.</span>
       </div>
         </>
       )}

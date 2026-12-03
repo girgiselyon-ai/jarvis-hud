@@ -15,6 +15,7 @@ test('the default roster holds the vision-doc specialist set, honest about today
   assert.ok(designer?.notYet?.includes('approval'), 'designer stays honest: runs produce SVG, image generation waits for approval in chat');
   const assistant = ROSTER.find((a) => a.id === 'assistant-scheduler');
   assert.ok(assistant?.notYet?.includes('approval'), 'assistant stays approval-gated for any real action');
+  assert.ok(assistant?.canToday.includes('Google Calendar') && assistant?.canToday.includes('2026-12-03'), 'assistant owns the approved calendar read+write scope');
   const researcher = ROSTER.find((a) => a.id === 'research-analyst');
   assert.ok(researcher, 'one merged research role covers market and SEO');
   assert.ok(researcher?.triggers.includes('market') && researcher?.triggers.includes('seo'), 'merged triggers keep market and seo');

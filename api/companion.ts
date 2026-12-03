@@ -5,7 +5,7 @@ import { addReminder, listReminders, dismissReminder } from './_lib/reminders.js
 import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
-import { decideGwAction, gwCallback, gwDisconnect, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
+import { decideGwAction, gwCallback, gwDisconnect, gwProductDisconnect, gwProductStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
@@ -253,6 +253,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a.startsWith('gw_')) {
         const host = String(req.headers.host);
         if (a === 'gw_start') { const r = await gwStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gw_product_start') { const r = await gwProductStart(db, host, b.product, b.level); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gw_product_disconnect') { const r = await gwProductDisconnect(db, b.product); res.status(r.ok ? 200 : 400).json({ ...r, products: await gwProductsStatus(db) }); return; }
         if (a === 'gw_disconnect') { res.status(200).json({ ...(await gwDisconnect(db)), status: await gwStatus(db) }); return; }
         if (a === 'gw_run') { const r = await runGwNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_watch_get') { res.status(200).json(await getWatch(db)); return; }
@@ -357,7 +359,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(200).json({ ok: true, kind: j.kind, result: j.result, spentUsd: j.spentUsd, spentNote: j.spentNote ?? null });
       return;
     } else if (req.method === 'GET' && req.query?.gwstatus) {
-      res.status(200).json(await gwStatus(db));
+      res.status(200).json({ ...(await gwStatus(db)), products: await gwProductsStatus(db) });
       return;
     } else if (req.method === 'GET' && req.query?.gwactions) {
       res.status(200).json({ actions: await listGwActions(db), types: GW_ACTIONS });

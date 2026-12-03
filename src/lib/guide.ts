@@ -108,7 +108,7 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
-    id: 'gmail', title: 'Gmail and Calendar: connect, read, send', tags: 'gmail email mail calendar event connect google consent proposal read send trash',
+    id: 'google', title: 'Google products: connect, levels, consent', tags: 'gmail email mail calendar event sheets docs tasks analytics youtube connect google consent proposal read send trash level',
     lines: [
       'Settings > GMAIL AND CALENDAR is its own sidebar section. Press CONNECT WITH GOOGLE, then SAVE: Google opens its consent page. Four permissions only: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own.',
       'If Google shows an unverified-app warning, open Advanced and continue: the app is personal and not submitted for Google review.',

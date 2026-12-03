@@ -1,0 +1,134 @@
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+
+process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
+process.env.GOOGLE_CLIENT_ID = 'cid';
+process.env.GOOGLE_CLIENT_SECRET = 'csecret';
+
+import { GW_PRODUCTS, gwCallback, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStatus, gwProductToken } from '../api/_lib/gworkspace';
+import { fakeDb } from './fakedb';
+
+const calls: string[] = [];
+const jsonRes = (x: any, status = 200) => ({ ok: status < 300, status, json: async () => x, text: async () => JSON.stringify(x), headers: { get: () => null } }) as any;
+
+let grantedScope = '';
+before(() => {
+  globalThis.fetch = (async (url: any, init?: any) => {
+    const u = String(url);
+    calls.push(`${String(init?.method ?? 'GET')} ${u}`);
+    if (u.startsWith('https://oauth2.googleapis.com/token') && String(init?.body ?? '').includes('authorization_code')) return jsonRes({ refresh_token: 'rt-p', access_token: 'at-p', scope: grantedScope });
+    if (u.startsWith('https://oauth2.googleapis.com/token')) return jsonRes({ access_token: 'at-p2' });
+    if (u.startsWith('https://oauth2.googleapis.com/revoke')) return jsonRes({});
+    throw new Error('unexpected fetch ' + u);
+  }) as any;
+});
+
+const key = crypto.scryptSync(process.env.JARVIS_MASTER_KEY, 'jarvis-net-v1', 32);
+function sealRec(secret: string) {
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from('gworkspace'));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+}
+
+test('registry: the five approved products, each with its own consent scope', () => {
+  assert.deepEqual(Object.keys(GW_PRODUCTS).sort(), ['analytics', 'docs', 'sheets', 'tasks', 'youtube']);
+  assert.equal(GW_PRODUCTS.sheets.levels.read, 'https://www.googleapis.com/auth/spreadsheets.readonly');
+  assert.equal(GW_PRODUCTS.sheets.levels.write, 'https://www.googleapis.com/auth/spreadsheets');
+  assert.equal(GW_PRODUCTS.docs.levels.read, 'https://www.googleapis.com/auth/documents.readonly');
+  assert.equal(GW_PRODUCTS.docs.levels.write, 'https://www.googleapis.com/auth/documents');
+  assert.equal(GW_PRODUCTS.tasks.levels.read, 'https://www.googleapis.com/auth/tasks.readonly');
+  assert.equal(GW_PRODUCTS.tasks.levels.write, 'https://www.googleapis.com/auth/tasks');
+  assert.equal(GW_PRODUCTS.analytics.levels.read, 'https://www.googleapis.com/auth/analytics.readonly');
+  assert.equal(GW_PRODUCTS.youtube.levels.read, 'https://www.googleapis.com/auth/youtube.readonly');
+});
+
+test('analytics and youtube are read only by design: no write level exists at all', () => {
+  assert.equal('write' in GW_PRODUCTS.analytics.levels, false);
+  assert.equal('write' in GW_PRODUCTS.youtube.levels, false);
+  assert.equal(gwProductScope('analytics', 'write'), null);
+  assert.equal(gwProductScope('youtube', 'write'), null);
+  assert.equal(gwProductScope('sheets', 'write'), GW_PRODUCTS.sheets.levels.write);
+  assert.equal(gwProductScope('sheets', 'read'), GW_PRODUCTS.sheets.levels.read);
+  assert.equal(gwProductScope('bogus', 'read'), null);
+  assert.equal(gwProductScope('sheets', 'bogus'), null);
+});
+
+test('start asks consent for exactly one product scope and remembers product + level in state', async () => {
+  const db = fakeDb();
+  const r = await gwProductStart(db, 'x.vercel.app', 'sheets', 'write');
+  assert.equal(r.ok, true);
+  const url = new URL((r as any).url);
+  assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/spreadsheets');
+  assert.equal(url.searchParams.get('include_granted_scopes'), 'false');
+  const state = String(url.searchParams.get('state'));
+  const st = await db.collection('gw_state').findOne({ _id: state });
+  assert.equal(st.product, 'sheets');
+  assert.equal(st.level, 'write');
+});
+
+test('start rejects unknown products and disallowed levels without touching the store', async () => {
+  const db = fakeDb();
+  assert.equal((await gwProductStart(db, 'x.vercel.app', 'bogus', 'read')).ok, false);
+  assert.equal((await gwProductStart(db, 'x.vercel.app', 'analytics', 'write')).ok, false);
+  assert.deepEqual(await db.collection('gw_state').find({}).toArray(), []);
+});
+
+test('callback stores a product connection only when the granted scope matches the request exactly', async () => {
+  const db = fakeDb();
+  const start = await gwProductStart(db, 'x.vercel.app', 'tasks', 'read');
+  const state = new URL((start as any).url).searchParams.get('state') as string;
+  grantedScope = 'https://www.googleapis.com/auth/tasks.readonly';
+  const ok = await gwCallback(db, 'x.vercel.app', 'code-1', state);
+  assert.equal(ok.ok, true);
+  const rec = await db.collection('gw_products').findOne({ _id: 'tasks' });
+  assert.ok(rec?.ct, 'sealed refresh token stored');
+  assert.equal(rec.level, 'read');
+});
+
+test('callback refuses a product grant that carries anything beyond the requested scope', async () => {
+  const db = fakeDb();
+  const start = await gwProductStart(db, 'x.vercel.app', 'docs', 'read');
+  const state = new URL((start as any).url).searchParams.get('state') as string;
+  grantedScope = 'https://www.googleapis.com/auth/documents.readonly https://www.googleapis.com/auth/drive.readonly';
+  const r = await gwCallback(db, 'x.vercel.app', 'code-2', state);
+  assert.equal(r.ok, false);
+  assert.equal(await db.collection('gw_products').findOne({ _id: 'docs' }), null);
+});
+
+test('status reports each product with its live level, scope and available levels', async () => {
+  const db = fakeDb();
+  await db.collection('gw_products').insertOne({ _id: 'sheets', ...sealRec('rt-s'), level: 'write', since: 'now' });
+  const rows = await gwProductsStatus(db);
+  assert.equal(rows.length, 5);
+  const sheets = rows.find((x) => x.id === 'sheets');
+  assert.equal(sheets.connected, true);
+  assert.equal(sheets.level, 'write');
+  assert.equal(sheets.scope, 'https://www.googleapis.com/auth/spreadsheets');
+  assert.deepEqual(sheets.levels, ['read', 'write']);
+  const yt = rows.find((x) => x.id === 'youtube');
+  assert.equal(yt.connected, false);
+  assert.equal(yt.level, null);
+  assert.deepEqual(yt.levels, ['read']);
+});
+
+test('disconnect revokes at Google and deletes the sealed copy; unknown product is a no-op failure', async () => {
+  const db = fakeDb();
+  await db.collection('gw_products').insertOne({ _id: 'youtube', ...sealRec('rt-y'), level: 'read', since: 'now' });
+  const r = await gwProductDisconnect(db, 'youtube');
+  assert.equal(r.ok, true);
+  assert.equal(r.revoked, true);
+  assert.ok(calls.some((c) => c.startsWith('POST https://oauth2.googleapis.com/revoke')));
+  assert.equal(await db.collection('gw_products').findOne({ _id: 'youtube' }), null);
+  assert.equal((await gwProductDisconnect(db, 'bogus')).ok, false);
+});
+
+test('a product access token refreshes from that product own sealed grant', async () => {
+  const db = fakeDb();
+  await db.collection('gw_products').insertOne({ _id: 'docs', ...sealRec('rt-d'), level: 'read', since: 'now' });
+  const t = await gwProductToken(db, 'docs');
+  assert.equal(t, 'at-p2');
+  assert.equal(await gwProductToken(db, 'bogus'), null);
+});

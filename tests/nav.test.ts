@@ -7,7 +7,7 @@ const EXPECTED: Record<string, string[]> = {
   work: ['PROJECTS', 'TASKS & ROUTINES', 'RUNS', 'PULL REQUESTS', 'ACTIVITY'],
   chat: [],
   library: ['FILES', 'MEMORY & KNOWLEDGE', 'WIKI', 'HELPERS', 'TOOLS (MCP)'],
-  settings: ['PROVIDERS', 'ACCESS CENTER', 'USAGE', 'DEVICES & ACCESS', 'SECURITY & AUDIT', 'GMAIL AND CALENDAR', 'PREFERENCES', 'HELP'],
+  settings: ['PROVIDERS', 'ACCESS CENTER', 'USAGE', 'DEVICES & ACCESS', 'SECURITY & AUDIT', 'GOOGLE', 'PREFERENCES', 'HELP'],
 };
 const ARABIC = /[\u0600-\u06FF]/;
 

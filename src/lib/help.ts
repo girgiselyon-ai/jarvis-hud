@@ -93,16 +93,16 @@ export const TAB_HELP: Record<string, TabHelp> = {
     steps: ['AUDIT LOG: filter by type, search a word, pick dates, export JSON or CSV.', 'LAST REQUEST: the real steps of your latest request.', 'CONNECTIONS: each provider, last ok and failures in 24 hours.'],
   },
 
-  gmail: {
-    title: 'GMAIL AND CALENDAR',
-    what: 'Connect your Google account so JARVIS can read and send Gmail and use your calendars, with your approval on every single action.',
-    steps: ['Press CONNECT WITH GOOGLE, then SAVE in the bar on top.', 'Google opens its consent page: allow the four permissions (read mail, send mail, move mail to trash, calendar events).', 'Back here it shows CONNECTED with your email. Every read, send, trash or calendar change appears as a proposal you approve or reject; approvals expire after 15 minutes.', 'DISCONNECT revokes the access at Google and deletes the saved token.'],
+  google: {
+    title: 'GOOGLE',
+    what: 'Your Google products in one place. Gmail and Calendar, Sheets, Docs, Tasks, Analytics (GA4) and YouTube each have their own switch, permission level and consent screen, granted one at a time.',
+    steps: ['GMAIL AND CALENDAR: press CONNECT WITH GOOGLE, then SAVE in the bar on top, and allow the four permissions (read mail, send mail, move mail to trash, calendar events). Reads, creates and edits then run on their own; sending mail, trashing mail and deleting events still ask for your one-tap approval of the exact content.', 'SHEETS, DOCS, TASKS: switch the product on, pick READ ONLY or READ + WRITE + EDIT, press SAVE, and Google asks your consent for exactly that product at that level.', 'ANALYTICS and YOUTUBE are read only: switch on, SAVE, consent.', 'The consent you give covers that product at that level: JARVIS never asks again for a permission a connection already granted. Raising a level opens a fresh consent; switching a product off revokes its access at Google and deletes the saved token.'],
     note: 'If Google shows an unverified-app warning, open Advanced and continue: the app is personal and not yet submitted for Google review.',
   },
   prefs: {
     title: 'PREFERENCES',
     what: 'Six sections. Changes wait for SAVE (or DISCARD) in the bar on top, and a save is written to the audit log.',
-    steps: ['GENERAL: brain provider, lock after idle, auto-title.', 'DRIVE AND BACKUP: connect Drive, back up, restore (a proposal you approve).', 'GMAIL AND CALENDAR: same Google connection as its own sidebar section.', 'SEARCH AND VOICE: web search and the wake word.', 'EXPORT AND IMPORT: download or load your workspace with a preview.', 'SECURITY AND ABOUT: health check, sign out everywhere, about.'],
+    steps: ['GENERAL: brain provider, lock after idle, auto-title.', 'DRIVE AND BACKUP: connect Drive, back up, restore (a proposal you approve).', 'GOOGLE: the same products as their own sidebar section.', 'SEARCH AND VOICE: web search and the wake word.', 'EXPORT AND IMPORT: download or load your workspace with a preview.', 'SECURITY AND ABOUT: health check, sign out everywhere, about.'],
     note: 'Keys and tokens are never in backups or exports.',
   },
 

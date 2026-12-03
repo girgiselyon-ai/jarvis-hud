@@ -6,7 +6,7 @@ import { searchNav, pushRecent, togglePin, quickLinks, groupedSections, stepsLef
 test('quick search finds tabs by label, description or alias, and nothing for an empty query', () => {
   assert.equal(searchNav('')?.length, 0);
   assert.equal(searchNav('runs')[0].key, 'work/runs');
-  assert.equal(searchNav('google')[0].key, 'settings/gmail');
+  assert.equal(searchNav('google')[0].key, 'settings/google');
   assert.equal(searchNav('laptop')[0].key, 'settings/companion');
   assert.equal(searchNav('chat')[0].key, 'chat');
   assert.equal(searchNav('zzzzqq').length, 0);
@@ -16,8 +16,8 @@ test('every tab and section is reachable by search', () => {
 });
 test('recent keeps the newest first, no duplicates, cap 4, drops unknown keys', () => {
   let r: string[] = [];
-  for (const k of ['work/runs', 'chat', 'work/runs', 'settings/gmail', 'library/files', 'settings/prefs', 'bogus']) r = pushRecent(r, k);
-  assert.deepEqual(r, ['settings/prefs', 'library/files', 'settings/gmail', 'work/runs']);
+  for (const k of ['work/runs', 'chat', 'work/runs', 'settings/google', 'library/files', 'settings/prefs', 'bogus']) r = pushRecent(r, k);
+  assert.deepEqual(r, ['settings/prefs', 'library/files', 'settings/google', 'work/runs']);
 });
 test('pins toggle, are capped, and show before recents', () => {
   let p = togglePin([], 'chat'); p = togglePin(p, 'work/runs');

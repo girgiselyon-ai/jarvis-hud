@@ -32,6 +32,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'drive_action_approved', 'drive_action_rejected', 'drive_action_auto',
   'drive_file_saved', 'drive_file_deleted', 'drive_auto_create', 'drive_user_trash',
   'gw_connected', 'gw_disconnected', 'gw_connect_failed',
+  'gw_product_connected', 'gw_product_disconnected', 'gw_product_connect_failed',
   'gw_action_approved', 'gw_action_rejected', 'gw_auto_failed',
   // media
   'media_job_failed', 'media_provider_fallback', 'media_saved', 'media_save_failed',
@@ -68,7 +69,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // user-initiated confirmations (the click itself is the feedback)
   'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'device_allow_updated', 'drive_upload_started',
   'learning_switch', 'drive_auto_mkdir', 'learn_project_routed', 'drive_project_folder', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
-  'drive_connect_started', 'gw_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
+  'drive_connect_started', 'gw_connect_started', 'gw_product_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
   // reminder management clicks are their own feedback
   'reminder_added', 'reminder_dismissed',
   // orchestrator: the pick is covered by run_started; a skipped paid provider already leaves a pending approval in WAITING FOR YOU

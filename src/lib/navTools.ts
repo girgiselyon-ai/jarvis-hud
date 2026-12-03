@@ -9,7 +9,7 @@ const ALIASES: Record<string, string> = {
   activity: 'log history audit', files: 'drive create upload', memory: 'core knowledge facts remember', wiki: 'notes pages',
   helpers: 'agents skills plugins registry create', tools: 'mcp servers',
   providers: 'health keys limits order models brain gemini groq', access: 'accounts plans spend caps', usage: 'cost quota left',
-  companion: 'device pc laptop browser screenshot pair', audit: 'security scan hardening', gmail: 'google mail email calendar connect',
+  companion: 'device pc laptop browser screenshot pair', audit: 'security scan hardening', google: 'google mail email calendar sheets docs tasks analytics youtube connect consent level',
   prefs: 'preferences voice language password privacy account', guide: 'help how to guide',
 };
 
@@ -59,7 +59,7 @@ export const quickLinks = (pins: string[], recent: string[], cap = 6): NavHit[] 
 export const SECTION_GROUPS: Partial<Record<Dest, Array<{ title: string; ids: string[] }>>> = {
   settings: [
     { title: 'PROVIDERS', ids: ['providers', 'access', 'usage'] },
-    { title: 'CONNECTIONS', ids: ['companion', 'gmail'] },
+    { title: 'CONNECTIONS', ids: ['companion', 'google'] },
     { title: 'SAFETY', ids: ['audit'] },
     { title: 'YOU', ids: ['prefs', 'guide'] },
   ],
@@ -80,7 +80,7 @@ export function groupedSections(dest: Dest): Array<{ title: string; ids: string[
 
 export type StepId = 'google' | 'voice' | 'approvals';
 export const FIRST_STEPS: Array<{ id: StepId; text: string; where: string }> = [
-  { id: 'google', text: 'Connect Google so JARVIS can read your mail and calendar.', where: 'settings/gmail' },
+  { id: 'google', text: 'Connect Google so JARVIS can read your mail and calendar.', where: 'settings/google' },
   { id: 'voice', text: 'Say or type one command to JARVIS in CHAT.', where: 'chat' },
   { id: 'approvals', text: 'Open NOTIFY once and see where approvals wait.', where: 'home' },
 ];

@@ -23,6 +23,39 @@ export const GW_SCOPES = Object.freeze([
   'https://www.googleapis.com/auth/calendar.events.owned',
 ] as const);
 
+/** Per-product Google connections (Elyon's directive, 2026-12-03): every Google product has its OWN
+ *  consent screen, its own ON/OFF and its own permission level (read-only vs read+write+edit), granted
+ *  ONE product at a time. The Gmail/Calendar connection above stays exactly as it is. Each product's
+ *  refresh token is sealed with the master key and never leaves the server, and the granted scope set
+ *  must match the request EXACTLY or the connection is refused. Analytics and YouTube are read-only
+ *  by design: no write level exists for them here at all. */
+export type GwLevel = 'read' | 'write';
+export const GW_PRODUCTS = Object.freeze({
+  sheets: Object.freeze({ label: 'Google Sheets', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/spreadsheets.readonly', write: 'https://www.googleapis.com/auth/spreadsheets' }) }),
+  docs: Object.freeze({ label: 'Google Docs', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/documents.readonly', write: 'https://www.googleapis.com/auth/documents' }) }),
+  tasks: Object.freeze({ label: 'Google Tasks', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/tasks.readonly', write: 'https://www.googleapis.com/auth/tasks' }) }),
+  analytics: Object.freeze({ label: 'Google Analytics (GA4)', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/analytics.readonly' }) }),
+  youtube: Object.freeze({ label: 'YouTube', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/youtube.readonly' }) }),
+} as const);
+export type GwProductId = keyof typeof GW_PRODUCTS;
+
+/** The exact scope a product+level asks for, or null when the pair is not allowed. */
+export const gwProductScope = (product: unknown, level: unknown): string | null => {
+  const p = (GW_PRODUCTS as Record<string, { levels: Record<string, string> }>)[String(product)];
+  return p?.levels[String(level)] ?? null;
+};
+
+/** Live per-product state for the Google settings tab and the brain's connection note. */
+export async function gwProductsStatus(db: any): Promise<Doc[]> {
+  const out: Doc[] = [];
+  for (const [id, p] of Object.entries(GW_PRODUCTS)) {
+    const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
+    const level: GwLevel = c?.level === 'write' && 'write' in p.levels ? 'write' : 'read';
+    out.push({ id, label: p.label, connected: !!c?.ct, level: c?.ct ? level : null, scope: c?.ct ? gwProductScope(id, level) : null, since: c?.since ?? null, levels: Object.keys(p.levels) });
+  }
+  return out;
+}
+
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
   try {
     await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });
@@ -87,6 +120,16 @@ export async function gwCallback(db: any, host: string, code: string, state: str
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.refresh_token) { await audit(db, 'gw_connect_failed', 'gworkspace', `token exchange ${r.status}`); return { ok: false, error: 'token' }; }
   const granted = new Set(String(j.scope ?? '').split(/\s+/).filter(Boolean));
+  // Per-product flow: the granted set must be EXACTLY the one scope this product+level asked for.
+  if (typeof st.product === 'string') {
+    const scope = gwProductScope(st.product, st.level);
+    const label = (GW_PRODUCTS as Record<string, { label: string }>)[st.product]?.label ?? st.product;
+    if (!scope) { await audit(db, 'gw_product_connect_failed', 'gworkspace', `unknown product in state, refused (${st.product.slice(0, 30)})`); return { ok: false, error: 'scope' }; }
+    if (granted.size !== 1 || !granted.has(scope)) { await audit(db, 'gw_product_connect_failed', 'gworkspace', `${label}: granted scopes do not match the request exactly, refused`); return { ok: false, error: 'scope' }; }
+    await db.collection('gw_products').updateOne({ _id: st.product }, { $set: { ...seal(j.refresh_token, key), level: st.level === 'write' ? 'write' : 'read', since: new Date().toISOString() } }, { upsert: true });
+    await audit(db, 'gw_product_connected', 'gworkspace', `${label} (${st.level === 'write' ? 'read+write+edit' : 'read-only'})`);
+    return { ok: true };
+  }
   // Every approved scope must be present, and Google must not have granted anything beyond the approved four.
   if (!GW_SCOPES.every((s) => granted.has(s))) { await audit(db, 'gw_connect_failed', 'gworkspace', 'an approved scope was not granted'); return { ok: false, error: 'scope' }; }
   const extra = [...granted].filter((s) => !(GW_SCOPES as readonly string[]).includes(s));
@@ -115,6 +158,61 @@ export async function gwDisconnect(db: any): Promise<{ ok: boolean; revoked: boo
   await db.collection('gw_conn').deleteOne({ _id: 'main' });
   await audit(db, 'gw_disconnected', 'gworkspace', revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)');
   return { ok: true, revoked };
+}
+
+/** Start one product's own consent screen. One product, one level, one consent at a time. */
+export async function gwProductStart(db: any, host: string, product: unknown, level: unknown): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+  const scope = gwProductScope(product, level);
+  if (!scope) return { ok: false, error: 'unknown Google product or permission level' };
+  if (!gwConfigured()) return { ok: false, error: 'Google OAuth is not set up on the server yet (needs the Google client id and secret).' };
+  const label = (GW_PRODUCTS as Record<string, { label: string }>)[String(product)].label;
+  const state = crypto.randomBytes(24).toString('hex');
+  await db.collection('gw_state').insertOne({ _id: state, at: Date.now(), product: String(product), level: String(level) });
+  const p = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID as string, redirect_uri: gwRedirectUri(host), response_type: 'code', scope,
+    access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state,
+  });
+  await audit(db, 'gw_product_connect_started', 'gworkspace', `${label} (${String(level)})`);
+  return { ok: true, url: `https://accounts.google.com/o/oauth2/v2/auth?${p}` };
+}
+
+/** Disconnect one product: revoke its token at Google, delete the sealed local copy. */
+export async function gwProductDisconnect(db: any, product: unknown): Promise<{ ok: boolean; revoked: boolean }> {
+  const id = String(product ?? '');
+  const meta = (GW_PRODUCTS as Record<string, { label: string }>)[id];
+  if (!meta) return { ok: false, revoked: false };
+  const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
+  let revoked = false;
+  const key = masterKey();
+  if (c?.ct && key) {
+    try {
+      const rt = open(c, key);
+      const r = await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: rt }) });
+      revoked = r.ok;
+    } catch { /* we still delete our copy below */ }
+  }
+  await db.collection('gw_products').deleteOne({ _id: id });
+  await audit(db, 'gw_product_disconnected', 'gworkspace', `${meta.label}: ${revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)'}`);
+  return { ok: true, revoked };
+}
+
+/** A live access token for one product, for that product's API calls. */
+export async function gwProductToken(db: any, product: unknown): Promise<string | null> {
+  const id = String(product ?? '');
+  if (!((GW_PRODUCTS as Record<string, unknown>)[id])) return null;
+  const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
+  const key = masterKey();
+  if (!c?.ct || !key || !gwConfigured()) return null;
+  const r = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID as string, client_secret: process.env.GOOGLE_CLIENT_SECRET as string, refresh_token: open(c, key), grant_type: 'refresh_token' }),
+  });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) {
+    if (j?.error === 'invalid_grant') { await db.collection('gw_products').deleteOne({ _id: id }); await audit(db, 'gw_product_disconnected', 'gworkspace', `${(GW_PRODUCTS as Record<string, { label: string }>)[id].label}: Google no longer accepts the saved access, so JARVIS switched it off`); }
+    return null;
+  }
+  return j.access_token;
 }
 
 async function accessToken(db: any): Promise<string | null> {
