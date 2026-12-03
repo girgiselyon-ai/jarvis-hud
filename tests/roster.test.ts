@@ -9,7 +9,8 @@ test('the default roster holds the agreed 10 specialists, honest about today', (
     assert.ok(a.name && a.role && a.canToday, `${a.id} needs a name, role and honest capability`);
   }
   const designer = ROSTER.find((a) => a.id === 'graphic-designer');
-  assert.ok(designer?.notYet?.includes('not wired'), 'designer must not pretend it can generate images');
+  assert.ok(designer?.canToday.includes('approval card'), 'designer points to the approval-gated image chain');
+  assert.ok(designer?.notYet?.includes('approval'), 'designer stays honest: runs produce SVG, image generation waits for approval in chat');
   const assistant = ROSTER.find((a) => a.id === 'assistant-scheduler');
   assert.ok(assistant?.notYet?.includes('approval'), 'assistant stays approval-gated for any real action');
   const researcher = ROSTER.find((a) => a.id === 'research-analyst');
