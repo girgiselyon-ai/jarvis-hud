@@ -27,10 +27,12 @@ Same deep-space cosmos, warmer identity: violet and rose-gold instead of JARVIS'
 - Primary: violet.
 - Accent: rose-gold.
 - Status colors stay reserved for system states (emerald ok, amber warning, red problem).
-Open for Elyon: how much of the JARVIS HUD frame (tabs, header style) to keep.
+DECIDED (Elyon, Dec 4): keep the FULL Cosmos Neuro System interface with all its details (HUD frame, tabs, header, every component), re-skinned in Lucy's warmer identity: deep violet / rose-gold, softer glow, slower motion.
 
 ## 4. Placement in the plan
 Proposed order: current stages close and live verification passes, then ULTRACODE and the toolkit stages, then the JARVIS redesign ("البدلة الجديدة"), then the Lucy dashboard. Reason: the fork should inherit the finished redesign and shared components, so we do not build the look twice. The clean-birth deploy stays last for JARVIS and does not touch the dashboard fork. If Elyon wants it earlier, a data-only first version (stages and campaign counters) could ship right after the redesign design is fixed.
+
+Decided (Elyon, Dec 4): the cosmos is also his vision for JARVIS's new suit, so the sequence stands: the Lucy dashboard comes after the JARVIS redesign and the fork inherits the final design. The build waits for the redesign to finish unless he says otherwise.
 
 ## 5. Out of scope
 - Any claim that Lucy herself runs inside the dashboard.
