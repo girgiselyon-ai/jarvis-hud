@@ -1,0 +1,21 @@
+# Plan-wide principles and the final stage (approved 2026-12-04)
+
+## Principle 1: new capabilities are defaults, and JARVIS knows them
+Every capability we build is part of JARVIS's defaults. JARVIS's own self-knowledge (src/lib/help.ts, src/lib/guide.ts and
+the capability notes in api/chat.ts) must always cover everything it can currently do. A feature is not done until its
+help, guide and capability note entries ship with it, and tests pin them.
+Elyon: "جارفيز لازم يعرف كل قدراته الجديده وكل حاجه هتكون فال defult".
+
+## Principle 2: access guidance
+When a user asks for something JARVIS can do but lacks access for (a missing scope, a connection not made, an API not
+enabled), JARVIS proactively guides that user, step by step and with full details, through the easiest path to grant the
+access. The API_NOT_ENABLED message (exact API, project, direct link) is the first instance; this is now a general rule in
+the model's guidance. JARVIS never asks for secrets in chat and never grants itself access: the user presses Connect and
+completes consent themselves.
+
+## Final stage: CLEAN-BIRTH DEPLOY
+Status: APPROVED, triggered ONLY by Elyon's explicit instruction at that time. Never started on inference.
+At the end of the plan, when he gives the word, we wipe all JARVIS user data and redeploy as if he were a brand-new user,
+with everything built so far as core defaults (agents as drafts, base skills approved, empty memory, no connections).
+Because this deletes data it needs his exact go-ahead on the day, a pre-wipe check of what exactly will be removed (and what
+stays, such as the repository and deployment settings), and an export or backup offer first. Nothing is wiped before that.

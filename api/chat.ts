@@ -812,6 +812,10 @@ async function paidResultsNote(db: any): Promise<string> {
 }
 
 /** What is actually connected, so the model can never honestly mistake a wish for a saved file. */
+/** Elyon's plan-wide principle (2026-12-04): missing access is guided, never just refused. */
+export const ACCESS_GUIDANCE_RULE =
+  ` ACCESS GUIDANCE RULE: when the user asks for something you can do but the access is missing (a product not connected, a level too low, an API not enabled), do not just refuse: guide him step by step through the easiest way to grant it (Settings > Google, tick the product, pick the level, SAVE once, finish Google's consent himself; or the one-time API switch in the Google Cloud console with the exact link), then offer to retry. Never ask for secrets in chat.`;
+
 export async function connectionNote(db: any): Promise<string> {
   let note = '';
   try {
@@ -830,6 +834,7 @@ export async function connectionNote(db: any): Promise<string> {
     note += parts.length
       ? ` Other Google products connected: ${parts.join(', ')}.${gwp.some((x) => String(x._id) === 'sheets' && x.ct) ? ' Google Sheets: use the sheets_run tool (sheets_read, and sheets_write/sheets_append/sheets_create only at read+write+edit); say a write happened only if the tool returned ok.' : ''}${gwp.some((x) => String(x._id) === 'analytics' && x.ct) ? ' Google Analytics: use analytics_run (read only).' : ''}${gwp.some((x) => String(x._id) === 'youtube' && x.ct) ? ' YouTube: use youtube_run (reads at any level; upload and edit only at read+write+edit, always private or unlisted; going public only through propose_gw_action yt_publish and his approval).' : ''}${gwp.some((x) => String(x._id) === 'tasks' && x.ct) ? ' Google Tasks: use the tasks_run tool (tasks_lists, tasks_list, and tasks_add/tasks_complete only at read+write+edit); say a task was added or completed only if the tool returned ok.' : ''}${gwp.some((x) => String(x._id) === 'docs' && x.ct) ? ' Google Docs: use the docs_run tool (docs_read, and docs_create/docs_append only at read+write+edit); say a write happened only if the tool returned ok.' : ''} If any Google tool result starts with API_NOT_ENABLED, tell the user plainly which API is off and give the link from the result; it is a one-time step in the Google Cloud console. The consent the user gave at connect time covers what that product may do at that level: never ask again for a permission a connection already granted; anything beyond its level is not allowed until the user raises it in Settings > Google.`
       : ' No other Google product (Sheets, Docs, Tasks, Analytics, YouTube) is connected right now. Each one has its own toggle, permission level and consent screen in Settings > Google.';
+    note += ACCESS_GUIDANCE_RULE;
   } catch {
     /* no store, no note */
   }

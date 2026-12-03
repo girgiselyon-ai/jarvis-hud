@@ -104,3 +104,18 @@ test('API not enabled gives a plain, actionable message with the link', async ()
   assert.match(m, /apis\/library\/sheets\.googleapis\.com\?project=123456789012/);
   assert.match(gapiFailText('Docs', { error: { message: 'nope' } }, 404, 'docs.googleapis.com'), /^Docs said 404: nope/);
 });
+
+test('model guidance carries the general access-guidance rule', async () => {
+  const { connectionNote } = await import('../api/chat.ts');
+  const db = fakeDb();
+  await db.collection('gw_conn').insertOne({ _id: 'main', ct: 'x', email: 'e@x.com' });
+  await db.collection('gw_products').insertOne({ _id: 'sheets', ct: 'x', level: 'read' });
+  const note = await connectionNote(db);
+  assert.match(note, /ACCESS GUIDANCE RULE/);
+  assert.match(note, /API_NOT_ENABLED/);
+});
+
+test('access-guidance rule is present even when nothing Google is connected', async () => {
+  const { connectionNote } = await import('../api/chat.ts');
+  assert.match(await connectionNote(fakeDb()), /ACCESS GUIDANCE RULE/);
+});
