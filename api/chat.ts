@@ -1,4 +1,4 @@
-import { IDENTITY, HONESTY } from './_lib/identity.js';
+import { IDENTITY, FAMILY_VOICE, HONESTY } from './_lib/identity.js';
 import { UNCERTAINTY_RULE, honestyPass } from './_lib/honesty.js';
 import { CLARIFICATION_RULE, parseQuestionLine } from './_lib/clarify.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './_lib/usage.js';
@@ -42,7 +42,7 @@ export const VARIETY_RULE =
   'VARIETY RULE. Before you answer, look at your own earlier replies in this conversation. Do not reuse their opening words, their closing line, their sentence shape or any stock phrase (no repeated greetings, no repeated sign-offs, no "I am here if you need anything" endings, no same emoji or same bullet layout every time). Answer the actual question first, in the shortest natural form, and phrase it freshly each time; a plain one-line reply is often best. Do not restate what the user just said.';
 
 export const SYSTEM_INSTRUCTION =
-  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + HONESTY + ' ' + UNCERTAINTY_RULE + ' ' + CLARIFICATION_RULE + ' ' + VARIETY_RULE + ' ' + LANGUAGE_RULE;
+  'You are J.A.R.V.I.S. When asked to change HUD modes, run scans, or toggle subsystems, execute the corresponding tool call immediately and confirm briefly.' + ' ' + PERSONA_EN + ' ' + IDENTITY + ' ' + FAMILY_VOICE + ' ' + HONESTY + ' ' + UNCERTAINTY_RULE + ' ' + CLARIFICATION_RULE + ' ' + VARIETY_RULE + ' ' + LANGUAGE_RULE;
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 

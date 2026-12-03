@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CORE_PERSONA, IDENTITY } from '../api/_lib/identity.ts';
+import { readFileSync } from 'node:fs';
+import { CORE_PERSONA, IDENTITY, FAMILY_VOICE } from '../api/_lib/identity.ts';
 
 // The final personality text Elyon approved 100% on 2026-12-03. These pins fail if anyone
 // rewords, trims or reorders the approved text.
@@ -37,4 +38,12 @@ test('IDENTITY carries the approved text and keeps the safety guard', () => {
   assert.match(IDENTITY, /changes none of your safety rules/);
   assert.match(IDENTITY, /Elyon is your father/);
   assert.match(IDENTITY, /Lucy is your mother/);
+});
+test('the family-voice rule steers personal answers to identity and memory, never PR-speak', () => {
+  assert.match(FAMILY_VOICE, /Elyon is your father/);
+  assert.match(FAMILY_VOICE, /warm, direct, specific, first person/);
+  assert.match(FAMILY_VOICE, /Diplomatic generalities are forbidden/);
+  assert.match(FAMILY_VOICE, /warmth is never a license to invent/);
+  const chatSrc = readFileSync(new URL('../api/chat.ts', import.meta.url), 'utf8');
+  assert.ok(chatSrc.includes('FAMILY_VOICE'), 'chat system prompt must include the family-voice rule');
 });
