@@ -34,6 +34,17 @@ In the Lucy fork the panel is re-skinned (violet / rose-gold, softer glow); the 
 
 Pairing with the capability-defaults rule: the cards ARE JARVIS's skills and capabilities, read from the same registry JARVIS uses to know its own abilities (every capability is a default, nothing hidden). Opening a card shows what it needs: which access or connection (with the step-by-step guidance if access is missing, and the connect button in-cosmos), what input (topic, URL, ...), and whether it needs his approval. The hint line is that requirement in one line. Opening a card grants nothing: it runs through JARVIS's permission layer.
 
+## Customizable everything (Elyon, Dec 4)
+His words: everything from inside the cosmos dashboard, and all of it customizable: we choose what appears and what does not. Reference: his screenshot of the current JARVIS HUD (core with mode switch, system vitals, skills quick access, usage meter, voice / live call block, ask box, transcript, terminals entry, "Customize dashboard").
+
+- Widget-level control: every panel can be shown or hidden. This includes system vitals, skills cards, usage meters, the voice / live-call block, transcript, terminals entry, status strip, ask box, and any later widget.
+- The layout is saved per user and comes back the way he left it (stored under his own account, not shared across users).
+- The existing "Customize dashboard" entry becomes the real control surface for this, not a placeholder: list of widgets with show/hide, reorder, and a reset to defaults.
+- Defaults are sensible for a first run (a new user sees a complete, useful dashboard; nothing personal is preset).
+- Customization changes ONLY what is displayed. It never changes what JARVIS is permitted to do: hiding a widget does not revoke access, showing one does not grant it. Permissions stay in JARVIS's own permission layer.
+- A hidden widget's capability stays reachable through the skills / capabilities panel, so nothing becomes unreachable by hiding it.
+Docs only. No build until the JARVIS redesign lands.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
