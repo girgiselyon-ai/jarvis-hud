@@ -78,6 +78,9 @@ test('progressive/continuous claims are audited like completed ones', () => {
   assert.deepEqual(auditClaims('بنفذ البيلد حالا', ['start_build']), []);
   // A start_build that ran does not excuse a fabricated save.
   assert.equal(auditClaims('Building now and I saved all files to Drive.', ['start_build']).length, 1);
+  // The exact folder-init dodge from production: drive_list ran, nothing was created.
+  assert.equal(auditClaims('Initialized the dog-shelter-saas project folder on your Google Drive disk.', ['drive_list']).length, 1);
+  assert.equal(auditClaims('جهزت فولدر المشروع', []).length, 1);
 });
 
 test('honestyPass combines source extraction and the claim audit', () => {

@@ -35,6 +35,13 @@ test('a ready chain provider makes image generation AVAILABLE with propose_image
   assert.match(note, /CAPABILITIES RIGHT NOW \(live/);
 });
 
+test('build capability is always advertised with start_build', async () => {
+  const db = fakeDb();
+  const note = await capabilityNote(db);
+  assert.match(note, /PROJECT BUILDS: AVAILABLE anytime through the start_build tool/);
+  assert.match(note, /start the run/);
+});
+
 test('video is reported as planned, honestly', async () => {
   const db = fakeDb();
   const note = await capabilityNote(db);

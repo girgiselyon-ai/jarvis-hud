@@ -97,7 +97,7 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
   {
     // Progressive forms too (creating/building/executing + Arabic بنفذ), and build/project/app
     // as objects: a false "executing the build now" is flagged exactly like a false "created".
-    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made|creating|building|executing)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page|build|project|app)\b|أنشأت|اتعمل|اتضاف|عملت|بنفذ/i,
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made|creating|building|executing|initialized|set\s*up)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page|build|project|app)\b|أنشأت|اتعمل|اتضاف|عملت|بنفذ|جهزت/i,
     backedBy: ['create', 'add', 'new', 'file_write', 'promise_add', 'mcp_call', 'start_build', 'run_start'],
     // Drive creates run through propose_drive_action (auto lane executes at
     // once inside the JARVIS folder) - its name carries no create keyword, so
