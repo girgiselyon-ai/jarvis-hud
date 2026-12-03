@@ -43,14 +43,13 @@ test('an entry that left the catalog is removed when the copy is uncustomized', 
   assert.deepEqual(plan.remove.map((r) => r.id), ['i1']);
 });
 
-test('a user-customized copy is never updated or removed', () => {
+test('a hand-edited copy follows the sync like any other (Elyon 2026-12-03: his edits were experiments)', () => {
   const e = entry();
   const custom = item({ catalogRev: entryHash(e), description: 'my own edit' });
   const gone = planCatalogSync([custom], []);
-  assert.deepEqual(gone.keep, ['i1']);
-  assert.equal(gone.remove.length, 0);
-  const changed = planCatalogSync([custom], [entry({ description: 'new upstream text' })]);
-  assert.equal(changed.update.length, 0);
+  assert.equal(gone.remove.length, 1, 'a dropped entry is removed even if he edited the copy');
+  const changed = planCatalogSync([custom], [e]);
+  assert.equal(changed.update.length, 1, 'an edited copy normalizes back to the catalog text');
 });
 
 test('legacy imports without a rev update once and gain a rev', () => {

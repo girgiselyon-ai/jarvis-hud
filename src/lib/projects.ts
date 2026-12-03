@@ -1083,7 +1083,9 @@ export function removeRetiredAgents(): string[] {
  * Standing directive (Elyon, 2026-12-03): the base library always updates to the latest with every
  * app update - REPLACING outdated entries, never only adding. Runs on every boot: entries whose
  * content changed are updated in place (id, status and history kept), entries that left the catalog
- * are removed, and a copy the user customized is left exactly as it is. Every change is audited.
+ * are removed, and per his 2026-12-03 relaxation a copy he edited by hand follows the sync like any
+ * other (his edits were experiments). Only items created in the app (no catalogId) are never
+ * touched. Every change is audited.
  */
 export function syncBaseLibrary(entries: CatalogEntry[]): { updated: string[]; removed: string[] } {
   const plan = planCatalogSync(registry, entries);
