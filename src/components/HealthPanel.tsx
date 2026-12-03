@@ -6,7 +6,7 @@ async function post(body: Record<string, unknown>) {
   return { ok: r.ok, j: (await r.json().catch(() => ({}))) as Record<string, any> };
 }
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
-const col = (s: string) => (s === 'green' || s === 'ok' ? 'var(--ok)' : s === 'red' || s === 'LIMITED' || s === 'NEEDS BILLING' ? 'var(--danger)' : '#8aa');
+const col = (s: string) => (s === 'green' || s === 'ok' ? 'var(--ok)' : s === 'red' || s === 'LIMITED' || s === 'NEEDS BILLING' ? 'var(--danger)' : s === 'FLAKY' ? 'var(--warn)' : '#8aa');
 const riskCol: Record<string, string> = { READ: 'var(--ok)', WRITE: 'var(--warn)' };
 const fmt = (n: number | null) => (n === null ? '?' : n.toLocaleString('en-US'));
 
@@ -45,6 +45,18 @@ export function HealthPanel() {
           </div>
         ))}
       </div>
+      <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">RELIABILITY (7 DAYS, UTC, counted by JARVIS)</div>
+      <div className="font-mono-tech text-[11px] flex flex-col gap-0.5">
+        {(lim?.reliability?.rows ?? []).length === 0 && <div className="text-[var(--text-dim)]">No provider calls counted in the last 7 days yet.</div>}
+        {(lim?.reliability?.rows ?? []).map((r: any) => (
+          <div key={r.id} className="flex gap-2 flex-wrap">
+            <span className="w-52 shrink-0">{r.label}</span>
+            <span style={{ color: col(r.state) }}>{r.state.toUpperCase()}</span>
+            <span className="text-[var(--text-dim)]">calls {r.calls} . answered {r.successPct}%{r.limited ? ` . hit the limit ${r.limited}x` : ''}{r.errors ? ` . ${r.errors} other errors` : ''}{r.lastStatus ? ` . last status ${r.lastStatus}` : ''}</span>
+          </div>
+        ))}
+      </div>
+
       <div className="font-orbitron text-[10px] tracking-widest text-[var(--text-dim)]">PROVIDERS (24H)</div>
       <div className="font-mono-tech text-[11px] flex flex-col gap-0.5">
         {(net?.providers ?? []).map((p: any) => (

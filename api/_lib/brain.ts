@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { providersWith, TASK_STRENGTHS, type TaskType } from './provider-records.js';
+import { providersWith, TASK_STRENGTHS, PROVIDER_QUALITY, QUALITY_ROUTED, type TaskType } from './provider-records.js';
 
 type Doc = Record<string, any>;
 
@@ -240,6 +240,10 @@ export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ pla
   const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const stored = String(sel?.brain ?? 'groq');
   const seen = new Set<string>();
+  // Quality-routed task types (analysis/code) collect every runnable strength match, then pick the
+  //  highest declared quality - ties and every other type keep the user's ORDER (first runnable wins).
+  const qualityRouted = QUALITY_ROUTED.has(taskType);
+  const picks: Array<{ cand: string; plan: BrainPlan }> = [];
   for (const cand of await brainChain(db, stored)) {
     if (seen.has(cand)) continue;
     seen.add(cand);
@@ -247,9 +251,19 @@ export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ pla
     const pol: Doc | null = cand === 'groq' ? { enabled: true } : await db.collection('net_policy').findOne({ _id: cand });
     if (!pol?.enabled) continue;
     const plan = await planFor(db, cand);
-    if (plan.kind === 'real' || plan.kind === 'groq') return { plan, note: `task routing: ${taskType} -> ${plan.kind === 'real' ? plan.label : 'Groq'}` };
+    if (plan.kind === 'real' || plan.kind === 'groq') {
+      picks.push({ cand, plan });
+      if (!qualityRouted) break;
+    }
   }
-  return null;
+  if (!picks.length) return null;
+  let pick = picks[0]!;
+  if (qualityRouted && picks.length > 1) {
+    for (const p of picks.slice(1)) if ((PROVIDER_QUALITY[p.cand]?.quality ?? 0) > (PROVIDER_QUALITY[pick.cand]?.quality ?? 0)) pick = p;
+  }
+  const q = PROVIDER_QUALITY[pick.cand];
+  const detail = q ? ` (quality ${q.quality}/5, ${q.privacy})` : '';
+  return { plan: pick.plan, note: `task routing: ${taskType} -> ${pick.plan.kind === 'real' ? pick.plan.label : 'Groq'}${detail}` };
 }
 
 /** The server decides the brain for every chat from the stored selection.

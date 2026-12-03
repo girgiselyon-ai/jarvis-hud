@@ -31,6 +31,8 @@ export interface ProviderRecord {
   ladderRank: number | null; // position in the saved brain ladder, null if not placed
   capabilities: Record<CapabilityId, CapabilityStatus>;
   local: boolean;
+  quality: number; // declared rough score 1-5, 0 = undeclared (never quality-picked)
+  privacy: PrivacyTier;
   baseUrl?: string;
   model?: string;
 }
@@ -60,6 +62,22 @@ export const TASK_STRENGTHS: Record<string, TaskType[]> = {
   openrouter: ['analysis'],
   groq: ['quick'],
 };
+
+export type PrivacyTier = 'cloud' | 'local';
+/** Declared product data, like TASK_STRENGTHS: an honest rough quality score (1-5) and where the
+ *  data goes. In automatic mode, analysis/code picks the strongest-quality enabled match in the
+ *  user's ORDER (ties keep ORDER); quick/writing keep plain ORDER. A provider with no declared
+ *  score is never quality-picked. Registry customs declare no score; their privacy follows `local`. */
+export const PROVIDER_QUALITY: Record<string, { quality: number; privacy: PrivacyTier }> = {
+  anthropic: { quality: 5, privacy: 'cloud' },
+  openai: { quality: 5, privacy: 'cloud' },
+  gemini: { quality: 4, privacy: 'cloud' },
+  openrouter: { quality: 3, privacy: 'cloud' },
+  groq: { quality: 3, privacy: 'cloud' },
+  manus: { quality: 3, privacy: 'cloud' },
+};
+/** Task types that prefer the highest declared quality among strength-matched providers. */
+export const QUALITY_ROUTED: ReadonlySet<TaskType> = new Set(['analysis', 'code']);
 
 /** Live but PAID, approval-gated capabilities that must never join an automatic free chain. Declared product data:
  *  OpenAI search and voice run only through priced approval cards (paid-tools.ts). */
@@ -114,6 +132,8 @@ export async function providerRecords(db: any): Promise<ProviderRecord[]> {
       ladderRank: rank === -1 ? null : rank + 1,
       capabilities: caps,
       local: false,
+      quality: PROVIDER_QUALITY[id]?.quality ?? 0,
+      privacy: PROVIDER_QUALITY[id]?.privacy ?? 'cloud',
       ...extra,
     };
   };
@@ -121,7 +141,7 @@ export async function providerRecords(db: any): Promise<ProviderRecord[]> {
   const out: ProviderRecord[] = [];
   for (const p of PROVIDERS_META) out.push(mk(p.id, p.company, p.name, p.origin, CAPS[p.id] ?? NO_CAPS, p.noKey ? { key: { saved: false, last4: null, status: null, verifyNote: '' }, enabled: true } : {}));
   for (const r of regs as Doc[]) {
-    out.push(mk(String(r._id), String(r.name), String(r.name), 'registry', REGISTRY_CAPS, { local: r.local === true, baseUrl: String(r.baseUrl ?? ''), model: String(r.model ?? '') }));
+    out.push(mk(String(r._id), String(r.name), String(r.name), 'registry', REGISTRY_CAPS, { local: r.local === true, privacy: r.local === true ? 'local' : 'cloud', baseUrl: String(r.baseUrl ?? ''), model: String(r.model ?? '') }));
   }
   return out;
 }

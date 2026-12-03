@@ -5,6 +5,7 @@ import { fakeDb } from './fakedb.ts';
 import { overview } from '../api/network.ts';
 import { userSearchKey, webSearch } from '../api/_lib/web.ts';
 import { providerStates } from '../api/_lib/media-service.ts';
+import { limitsView } from '../api/_lib/limits.ts';
 
 process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
 delete process.env.GEMINI_API_KEY;
@@ -94,4 +95,30 @@ test('overview carries per-provider day spend for the daily alert; daily is null
   assert.equal(ov.providers.find((p: any) => p.id === 'cloudflare').dayUsd, 0.03);
   assert.equal(ov.providers.find((p: any) => p.id === 'openai').dayUsd, 0);
   assert.equal(ov.providers.find((p: any) => p.id === 'gemini').policy.dailySpendLimitUsd, null);
+});
+
+test('C4: limitsView aggregates a 7-day reliability block per provider', async () => {
+  const db = fakeDb();
+  const today = new Date().toISOString().slice(0, 10);
+  const old = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const stale = new Date(Date.now() - 9 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  await db.collection('limits').insertOne({ _id: `groq-${today}`, provider: 'groq', day: today, n: 8, n429: 1, nErr: 1, lastAt: `${today}T10:00:00.000Z`, lastStatus: 200 });
+  await db.collection('limits').insertOne({ _id: `groq-${old}`, provider: 'groq', day: old, n: 2, n429: 1, nErr: 0, lastAt: `${old}T09:00:00.000Z`, lastStatus: 429 });
+  await db.collection('limits').insertOne({ _id: `gemini-${old}`, provider: 'gemini', day: old, n: 3, n429: 0, nErr: 0, lastAt: `${old}T08:00:00.000Z`, lastStatus: 200 });
+  // outside the 7-day window: must not count
+  await db.collection('limits').insertOne({ _id: `groq-${stale}`, provider: 'groq', day: stale, n: 100, n429: 100, nErr: 0, lastAt: `${stale}T08:00:00.000Z`, lastStatus: 429 });
+  const v = await limitsView(db);
+  const rows = v.reliability.rows;
+  const groq = rows.find((r: any) => r.id === 'groq');
+  assert.ok(groq, 'groq row expected');
+  assert.equal(groq.calls, 10); // 8 + 2, the 9-day-old row excluded
+  assert.equal(groq.limited, 2);
+  assert.equal(groq.errors, 1);
+  assert.equal(groq.successPct, 70);
+  assert.equal(groq.lastStatus, 200); // latest by lastAt, not the older 429
+  assert.equal(groq.state, 'LIMITED'); // any 429 in the window marks it
+  const gem = rows.find((r: any) => r.id === 'gemini');
+  assert.equal(gem.successPct, 100);
+  assert.equal(gem.state, 'ok');
+  assert.equal(v.reliability.days, 7);
 });

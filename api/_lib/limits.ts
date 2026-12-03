@@ -81,5 +81,27 @@ export async function limitsView(db: any): Promise<Doc> {
     return { id, ...f, today: r?.n ?? 0, errors429: r?.n429 ?? 0, otherErrors: r?.nErr ?? 0, lastAt: r?.lastAt ?? null, lastStatus: r?.lastStatus ?? null, ...s, state: !r ? 'unused today' : bill ? 'NEEDS BILLING' : hot ? 'LIMITED' : 'ok', seenHeaders: !!r?.headers && Object.keys(r.headers).length > 0 };
   });
   const sw: Doc[] = await db.collection('net_audit').find({ type: { $in: ['brain_fallback', 'ladder_skip'] } }).sort({ at: -1 }).limit(12).toArray();
-  return { day, providers, switches: sw.map((x) => ({ at: x.at, from: x.target, why: x.detail })) };
+  // Reliability dashboard: the same per-day counters aggregated over the last 7 days, so a provider
+  //  that keeps hitting 429s or errors is visible as a trend, not only as today. JARVIS-counted only.
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const hist: Doc[] = await db.collection('limits').find({ day: { $gte: since } }).toArray();
+  const agg = new Map<string, { calls: number; limited: number; errors: number; lastAt: string; lastStatus: number | null }>();
+  for (const h of hist) {
+    const id = String(h.provider);
+    const cur = agg.get(id) ?? { calls: 0, limited: 0, errors: 0, lastAt: '', lastStatus: null };
+    cur.calls += Number(h.n) || 0;
+    cur.limited += Number(h.n429) || 0;
+    cur.errors += Number(h.nErr) || 0;
+    if (String(h.lastAt ?? '') > cur.lastAt) { cur.lastAt = String(h.lastAt ?? ''); cur.lastStatus = h.lastStatus ?? null; }
+    agg.set(id, cur);
+  }
+  const reliability = [...agg.entries()]
+    .filter(([, v]) => v.calls > 0)
+    .sort((a, b) => b[1].calls - a[1].calls)
+    .map(([id, v]) => {
+      const bad = v.limited + v.errors;
+      const successPct = Math.round(((v.calls - bad) / v.calls) * 1000) / 10;
+      return { id, label: (FREE_TIER[id]?.label ?? meta.get(id) ?? id) as string, calls: v.calls, limited: v.limited, errors: v.errors, successPct, lastStatus: v.lastStatus, state: v.calls === 0 ? 'no calls' : v.limited > 0 ? 'LIMITED' : successPct < 90 ? 'FLAKY' : 'ok' };
+    });
+  return { day, providers, switches: sw.map((x) => ({ at: x.at, from: x.target, why: x.detail })), reliability: { since, days: 7, rows: reliability } };
 }

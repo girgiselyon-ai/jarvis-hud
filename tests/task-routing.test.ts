@@ -78,3 +78,44 @@ test('stage 8: a strong provider without a key falls back to Groq, never simulat
   assert.ok(tr, 'strength pick still happens');
   assert.equal(tr!.plan.kind, 'groq'); // no key: honest fallback, not a simulated reply
 });
+
+/** Same encryption as saveKey above, but for any provider id. */
+function saveKeyFor(master: string, provider: string, secret: string) {
+  const key = crypto.scryptSync(master, 'jarvis-net-v1', 32);
+  const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
+  c.setAAD(Buffer.from(provider));
+  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
+  return { _id: provider, iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64'), last4: secret.slice(-4), status: 'verified' };
+}
+
+test('stage C3: analysis/code prefer the higher declared quality among enabled strength matches; ties and other types keep ORDER', async () => {
+  const old = process.env.JARVIS_MASTER_KEY;
+  process.env.JARVIS_MASTER_KEY = 'test-master-key-with-32-plus-characters!!';
+  try {
+    const db = fakeDb();
+    await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true });
+    await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'groq' });
+    await db.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, mode: 'real', allowedModels: [] });
+    await db.collection('net_policy').insertOne({ _id: 'openai', enabled: true, mode: 'real', allowedModels: [] });
+    await db.collection('net_credentials').insertOne(saveKeyFor(process.env.JARVIS_MASTER_KEY, 'gemini', 'AIza-test'));
+    await db.collection('net_credentials').insertOne(saveKeyFor(process.env.JARVIS_MASTER_KEY, 'openai', 'sk-test'));
+    // gemini first in ORDER, but openai outranks it on declared quality for code
+    await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['gemini', 'openai', 'groq'] });
+    const code = await taskRoutedPlan(db, 'code');
+    assert.ok(code);
+    assert.equal(code!.plan.brain, 'openai');
+    assert.match(code!.note, /code -> OpenAI \(quality 5\/5, cloud\)/);
+    // analysis: gemini 4 vs openai 5 -> openai again
+    const an = await taskRoutedPlan(db, 'analysis');
+    assert.ok(an);
+    assert.equal(an!.plan.brain, 'openai');
+    // quick is not quality-routed: Groq stays the pick even at a lower score
+    const quick = await taskRoutedPlan(db, 'quick');
+    assert.ok(quick);
+    assert.equal(quick!.plan.kind, 'groq');
+    assert.match(quick!.note, /quick -> Groq \(quality 3\/5, cloud\)/);
+  } finally {
+    if (old === undefined) delete process.env.JARVIS_MASTER_KEY; else process.env.JARVIS_MASTER_KEY = old;
+  }
+});
