@@ -301,6 +301,20 @@ function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args
   return f ? { ok: true, type: t, args: { fileId: f } } : { ok: false, error: 'trash needs a fileId' };
 }
 
+/** Names of the items in a folder inside JARVIS, by path (e.g. "projects/x-1234"). null when Drive or the path is unavailable - callers fall back to their own records and say so. */
+export async function driveListPath(db: any, path: string): Promise<string[] | null> {
+  try {
+    const c = await ctx(db);
+    if (!c) return null;
+    const pid = await resolvePath(c, path);
+    if (!pid) return null;
+    const l = await driveLs(db, pid);
+    return l.ok ? l.items.map((x) => x.name) : null;
+  } catch {
+    return null;
+  }
+}
+
 const PENDING_MINUTES = 15;
 const MAX_MODEL_DRIVE_PENDING = 3;
 

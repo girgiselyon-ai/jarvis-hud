@@ -4,7 +4,7 @@ import { IDENTITY } from './identity.js';
 import { brainAudit, geminiModels } from './brain.js';
 import { dlp } from './gateway.js';
 import { webFetch, webSearch } from './web.js';
-import { queueDriveAction } from './drive.js';
+import { queueDriveAction, driveListPath } from './drive.js';
 import { mcpCall, mcpList } from './mcp.js';
 import { runTaskType, callOrchestrated } from './orchestrator.js';
 import { critiqueDraft, type Critique } from './quality.js';
@@ -164,14 +164,16 @@ export async function runStop(db: any, id: string): Promise<Doc> {
 
 const MODELS = () => [process.env.GROQ_STANDARD_MODEL ?? 'openai/gpt-oss-20b', process.env.GROQ_MODEL ?? 'openai/gpt-oss-120b', 'llama-3.3-70b-versatile', 'llama-3.1-8b-instant'];
 
-export async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
+export async function callBrain(msgs: Doc[], skipModel?: string): Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }> {
   const key = process.env.GROQ_API_KEY ?? process.env.API_KEY;
   let last = 'brain unreachable or too slow';
   let wait: number | undefined;
   // Gemini first, model by model; the Groq models are the tail of the chain.
+  // skipModel excludes the author's own model so the quality critic is never the same one.
   const gk = process.env.GEMINI_API_KEY;
   if (gk) {
     for (const gm of geminiModels()) {
+      if (skipModel && `gemini/${gm}` === skipModel) continue;
       try {
         const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${gk}` }, signal: AbortSignal.timeout(28_000), body: JSON.stringify({ model: gm, messages: msgs, temperature: 0.3, max_tokens: 2000 }) });
         const j: any = await r.json().catch(() => ({}));
@@ -183,6 +185,7 @@ export async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; 
   }
   if (!key) return { ok: false, error: last };
   for (const model of MODELS()) {
+    if (skipModel && model === skipModel) continue;
     try {
       const r = await fetch(GROQ_URL, { method: 'POST', headers: { 'content-type': 'application/json', authorization: `Bearer ${key}` }, signal: AbortSignal.timeout(25_000), body: JSON.stringify({ model, messages: msgs, temperature: 0.3, max_tokens: 1100, ...(model.startsWith('openai/') ? { reasoning_effort: 'low' } : {}) }) });
       const j: any = await r.json().catch(() => ({}));
@@ -203,6 +206,20 @@ export async function callBrain(msgs: Doc[]): Promise<{ ok: true; text: string; 
   return { ok: false, error: last, retryAfter: wait ?? 30 };
 }
 
+/** Ground truth for the finish report: the files the run actually produced, listed from Drive
+ *  itself when reachable (never the model's word), else the runner's own per-write record, labeled.
+ *  Appended to every build report so a claim of coverage is always next to the real file list. */
+export async function verifiedFilesBlock(db: any, r: Doc): Promise<string> {
+  if (r.mode !== 'build') return '';
+  const recorded: string[] = Array.isArray(r.files) ? r.files.map(String) : [];
+  const folder = String(r.folder ?? '');
+  let names: string[] | null = null;
+  if (folder) names = await driveListPath(db, `projects/${folder}`).catch(() => null);
+  const list = (names ?? recorded).map((n) => `- ${n}`).join('\n') || '- (none)';
+  const src = names ? 'listed from Drive itself' : 'recorded by the runner as each write finished (Drive listing unavailable)';
+  return `\n\n---\nFiles this run actually produced (${src}; Drive JARVIS/projects/${folder || '?'})\n${list}\nAnything the report above claims beyond these files is the model's own unverified claim.`;
+}
+
 /** One step. Safe to call repeatedly; a lock stops two callers from running the same step. */
 export async function runStep(db: any, id: string): Promise<Doc> {
   const col = db.collection('runs');
@@ -214,7 +231,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   const left = r.maxSteps - n;
   const fail = async (error: string): Promise<Doc> => { await col.updateOne({ _id: id }, { $set: { status: 'failed', error, updatedAt: now(), lockUntil: 0 } }); await brainAudit(db, 'run_failed', 'runner', error.slice(0, 100)); return { ok: true, run: view({ ...r, status: 'failed', error }) }; };
   if (left <= 0 && r.draftReport) {
-    const report = `${r.draftReport}\n\n(Note: the self-review pass ran out of steps, so the fixes may be incomplete.)`;
+    const report = `${r.draftReport}\n\n(Note: the self-review pass ran out of steps, so the fixes may be incomplete.)${await verifiedFilesBlock(db, r)}`;
     await col.updateOne({ _id: id }, { $set: { status: 'done', report, title: 'draft after review', saved: `${(r.files ?? []).length} file(s) in Drive JARVIS/projects/${r.folder ?? ''}`, updatedAt: now(), lockUntil: 0 } });
     return { ok: true, run: view({ ...r, status: 'done', report }) };
   }
@@ -283,9 +300,10 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     // reviews the draft against the goal — one round, capped. No second brain available: build keeps
     // its labeled self-review, research finishes directly. The step line always names the reviewer.
     let qc: Critique = { ok: false };
-    if ((r.reviews ?? 0) < 1 && left > 2) qc = await critiqueDraft(db, r.goal, p.step.report, out.provider, r.taskType ?? runTaskType(r.mode, r.goal));
+    // The critic is never the author's own model: another keyed provider first, then another env model.
+    if ((r.reviews ?? 0) < 1 && left > 2) qc = await critiqueDraft(db, r.goal, p.step.report, out.provider, r.taskType ?? runTaskType(r.mode, r.goal), (m, skip) => callBrain(m, skip), out.model);
     if (qc.ok && !qc.pass) {
-      steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic}): ${qc.issues.length} issue(s): ${qc.issues.join('; ').slice(0, 220)}`, model: qc.criticModel, provider: qc.critic });
+      steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic} ${qc.criticModel}): ${qc.issues.length} issue(s): ${qc.issues.join('; ').slice(0, 220)}`, model: qc.criticModel, provider: qc.critic });
       msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'finish', title: p.step.title, report: p.step.report.slice(0, 400) }) }, { role: 'user', content: `A reviewer brain checked your work against the goal: "${r.goal.slice(0, 300)}" and found these problems:\n${qc.issues.map((i, k) => `${k + 1}. ${i}`).join('\n')}\nFix each one (build: write actions under NEW file names - existing files are never overwritten, a .fix suffix is added if you reuse a name; research: finish again with a revised report). If a problem is wrong, say why in the report. You cannot run code, so say what is unverified.` });
       extra = { reviews: 1, draftReport: p.step.report };
     } else if (!qc.ok && (r.reviews ?? 0) < 1 && left > 2 && r.mode === 'build') {
@@ -294,9 +312,9 @@ export async function runStep(db: any, id: string): Promise<Doc> {
       msgs.push({ role: 'assistant', content: JSON.stringify({ action: 'finish', title: p.step.title, report: p.step.report.slice(0, 400) }) }, { role: 'user', content: `SELF-REVIEW. Compare your work with the goal: "${r.goal.slice(0, 300)}". Files so far: ${(r.files ?? []).join(', ') || 'none'}. List concrete defects (missing pieces, wrong claims, things you could not verify). Fix each with a write action under a NEW file name (existing files are never overwritten, a .fix suffix is added if you reuse a name). If nothing needs fixing, reply with finish again. You cannot run code, so say what is unverified.` });
       extra = { reviews: 1, draftReport: p.step.report };
     } else {
-      if (qc.ok && qc.pass) steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic}): passed`, model: qc.criticModel, provider: qc.critic });
+      if (qc.ok && qc.pass) steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic} ${qc.criticModel}): passed`, model: qc.criticModel, provider: qc.critic });
       const d = dlp(p.step.report);
-    const report = d.clean ? p.step.report : `[report withheld by DLP: ${d.findings.join(', ')}]`;
+    const report = (d.clean ? p.step.report : `[report withheld by DLP: ${d.findings.join(', ')}]`) + (await verifiedFilesBlock(db, r));
     let saved = 'kept in the run only';
     const q = r.mode === 'build' ? ({ ok: true as const, id: '', auto: true }) : await queueDriveAction(db, 'write_text', { name: `${fileSlug(p.step.title)}-${id.slice(-4)}.md`, content: report }, 'model').catch(() => ({ ok: false as const, error: 'drive error' }));
     if (r.mode === 'build') saved = `${(r.files ?? []).length} file(s) in Drive JARVIS/projects/${r.folder ?? ''}`;

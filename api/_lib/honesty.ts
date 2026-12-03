@@ -78,7 +78,9 @@ export function executedToolNamesIn(contents: unknown[]): string[] {
  */
 const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[]; label: string }> = [
   {
-    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote)\b|حفظت|اتحفظ|سجلت|اتسجل/i,
+    // Progressive forms (saving/storing/writing) are audited like completed ones: a false
+    // "storing files now" is the same lie as a false "stored".
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote|saving|storing|writing)\b|حفظت|اتحفظ|سجلت|اتسجل|بحفظ|بسجل|بكتب/i,
     backedBy: ['save', 'write', 'store', 'drive', 'file_write', 'mcp_call'],
     label: 'a save/store claim',
   },
@@ -93,8 +95,10 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
     label: 'a delete/remove claim',
   },
   {
-    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page)\b|أنشأت|اتعمل|اتضاف|عملت/i,
-    backedBy: ['create', 'add', 'new', 'file_write', 'promise_add', 'mcp_call'],
+    // Progressive forms too (creating/building/executing + Arabic بنفذ), and build/project/app
+    // as objects: a false "executing the build now" is flagged exactly like a false "created".
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made|creating|building|executing)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page|build|project|app)\b|أنشأت|اتعمل|اتضاف|عملت|بنفذ/i,
+    backedBy: ['create', 'add', 'new', 'file_write', 'promise_add', 'mcp_call', 'start_build', 'run_start'],
     // Drive creates run through propose_drive_action (auto lane executes at
     // once inside the JARVIS folder) - its name carries no create keyword, so
     // it backs the claim only when its own result says executed.

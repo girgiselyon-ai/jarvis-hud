@@ -354,6 +354,12 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'start_build',
+    description:
+      'START a real project build run (the Project builder runner) when the user asks to build, finish or continue an app or project. This actually launches the run: the result status executed means it STARTED in the background - say it started and where to watch (WORK tab), NEVER say it finished or that files exist yet. Files land in Drive JARVIS/projects/<folder> as they are written; the outcome (done or failed, with the real file list) comes back to you as a RUN RESULTS note in a later turn - relay it then. Give the full goal, enriched with every requirement from this conversation.',
+    parameters: { type: 'OBJECT' as const, properties: { goal: { type: 'STRING' as const, description: 'The full build goal, 5+ characters.' } }, required: ['goal'] },
+  },
+  {
     name: 'propose_image',
     description:
       'Generate an IMAGE the user asked for (any phrasing, e.g. Arabic "اعمل صورة" / "ارسم"). You CAN create images through this tool - never say you cannot draw. This queues an approval card only: nothing is generated until the user taps APPROVE on the card in MEDIA (also in WAITING FOR YOU). The result status awaiting_confirmation means the card is waiting - say exactly that, never that the image was created. Write one detailed English prompt that captures everything the user asked for.',
@@ -776,6 +782,27 @@ export async function capabilityNote(db: any): Promise<string> {
   }
 }
 
+/** Build/run outcomes not yet announced in chat (relay-once, same pattern as paidResultsNote):
+ *  a run that finished or failed is told to the user on the next turn, briefly, with the real
+ *  file list - he never has to ask whether a build finished. Running runs are listed as progress. */
+export async function runsNote(db: any): Promise<string> {
+  try {
+    const done: any[] = await db.collection('runs').find({ status: { $in: ['done', 'failed'] }, announced: { $ne: true } }).sort({ updatedAt: 1 }).limit(3).toArray();
+    const running: any[] = await db.collection('runs').find({ status: 'running' }).sort({ updatedAt: -1 }).limit(2).toArray();
+    if (done.length) await db.collection('runs').updateMany({ _id: { $in: done.map((r) => r._id) } }, { $set: { announced: true } });
+    const lines: string[] = [];
+    for (const r of done) {
+      if (r.status === 'done') lines.push(`RUN FINISHED (${String(r.project || r.goal).slice(0, 60)}): "${String(r.title ?? '').slice(0, 80)}". ${String(r.saved ?? '').slice(0, 120)}. Files actually written: ${(Array.isArray(r.files) ? r.files.join(', ') : '') || 'none'}. Report excerpt (the model's own words, unverified beyond the file list): ${String(r.report ?? '').slice(0, 400)}`);
+      else lines.push(`RUN FAILED (${String(r.project || r.goal).slice(0, 60)}): ${String(r.error ?? 'unknown').slice(0, 160)}. Say plainly that it failed and why.`);
+    }
+    for (const r of running) lines.push(`RUN IN PROGRESS NOW (${String(r.project || r.goal).slice(0, 60)}): step ${(Array.isArray(r.steps) ? r.steps.length : 0)}/${r.maxSteps ?? '?'} - it has NOT finished; never say it did.`);
+    if (!lines.length) return '';
+    return ` RUN RESULTS TO RELAY FIRST, briefly and in his language, then answer his message (these already happened; relay the facts only, never inflate them): ${lines.join(' | ')}`;
+  } catch {
+    return '';
+  }
+}
+
 /** Elyon's latest approve/reject decisions, so the brain knows a proposal it was waiting on is now
  *  decided and can continue instead of asking for an approval that already happened. */
 export async function decisionsNote(db: any): Promise<string> {
@@ -886,7 +913,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (dbRef) {
       coreBlock = (await coreContext(dbRef)) + (await profileContext(dbRef));
       const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''), 2, String(req.body?.projectId ?? '').slice(0, 80));
-      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
+      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });
     }

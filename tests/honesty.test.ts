@@ -62,6 +62,24 @@ test('a Drive create claim is backed only when propose_drive_action actually exe
   assert.deepEqual(executedToolNamesIn(withContents('awaiting_confirmation')), []);
 });
 
+test('progressive/continuous claims are audited like completed ones', () => {
+  // The exact false claim from production: no build was running and nothing was stored.
+  const claim = 'Executing complete build and storing files in the dog-shelter-saas folder on Google Drive.';
+  const flags = auditClaims(claim, []);
+  assert.ok(flags.length >= 1, 'executing/storing with no tool must flag');
+  assert.deepEqual(auditClaims('Building the app now, watch the WORK tab.', ['start_build']), []);
+  assert.equal(auditClaims('Building the app now, watch the WORK tab.', []).length, 1);
+  assert.equal(auditClaims('Storing the files in Drive.', []).length, 1);
+  assert.deepEqual(auditClaims('Storing the files in Drive.', ['propose_drive_action']), []);
+  // Arabic progressive forms.
+  assert.equal(auditClaims('بحفظ الملف دلوقتي', []).length, 1);
+  assert.deepEqual(auditClaims('بحفظ الملف دلوقتي', ['drive_save']), []);
+  assert.equal(auditClaims('بنفذ البيلد حالا', []).length, 1);
+  assert.deepEqual(auditClaims('بنفذ البيلد حالا', ['start_build']), []);
+  // A start_build that ran does not excuse a fabricated save.
+  assert.equal(auditClaims('Building now and I saved all files to Drive.', ['start_build']).length, 1);
+});
+
 test('honestyPass combines source extraction and the claim audit', () => {
   const contents = [{ role: 'user', parts: [{ functionResponse: { name: 'web_search', response: {} } }] }];
   const r = honestyPass('Based on the page, the price is $10.\nSOURCE: web page example.com', contents);

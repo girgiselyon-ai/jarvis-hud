@@ -388,6 +388,21 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         })
         .catch(() => ({ status: 'failed', detail: 'Drive link unavailable' } as ToolResult));
     }
+    case 'start_build': {
+      const goal = String(args.goal ?? '').trim();
+      if (goal.length < 5) return { status: 'failed', detail: 'goal too short' } as ToolResult;
+      const ap: any = getActiveProject();
+      const project = ap ? { name: ap.name, note: ap.note ?? '', contextSummary: ap.contextSummary ?? '', goals: ap.goals ?? [], techStack: ap.techStack ?? [] } : undefined;
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_start', goal, mode: 'build', project }) })
+        .then(async (r) => {
+          const j = await r.json();
+          if (!r.ok || !j.ok) return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult;
+          logTerminal(`BUILD RUN STARTED (${String(j.id)}): ${goal.slice(0, 60)}`, 'info');
+          reportResult('Build started - the Project builder is writing files in the background (progress in the WORK tab).');
+          return { status: 'executed', detail: `run ${String(j.id)} STARTED in the background. It has NOT finished and no files exist yet. Files land in Drive JARVIS/projects/ as written; progress is in the WORK tab; the outcome comes back to you as a RUN RESULTS note in a later turn. Say it started, never that it finished.` } as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: 'runner unavailable' } as ToolResult));
+    }
     case 'propose_image': {
       const prompt = String(args.prompt ?? '').trim();
       if (!prompt) return { status: 'failed', detail: 'empty image prompt' } as ToolResult;

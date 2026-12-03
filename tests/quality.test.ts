@@ -133,3 +133,42 @@ test('runner: a failing critique sends the draft back once, the revision is then
     f.restore();
   }
 });
+
+test('critiqueDraft: a different env-chain model can critique when no keyed provider answers', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true, killSwitch: { active: false } });
+  const brainFn = async (_msgs: any, skip?: string) =>
+    skip === 'gemini/author-model'
+      ? ({ ok: true as const, text: '{"ok":false,"issues":["claims modules that do not exist"]}', model: 'gemini/critic-model' })
+      : ({ ok: false as const, error: 'no other model' });
+  const q = await critiqueDraft(db, 'build the app', 'a draft', 'env-chain', 'build', brainFn, 'gemini/author-model');
+  assert.equal(q.ok, true);
+  if (q.ok) {
+    assert.equal(q.critic, 'env-chain');
+    assert.equal(q.criticModel, 'gemini/critic-model');
+    assert.equal(q.pass, false);
+    assert.deepEqual(q.issues, ['claims modules that do not exist']);
+  }
+});
+
+test('critiqueDraft: the env critic is never the author model itself', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ _id: 'global', networkEnabled: true, killSwitch: { active: false } });
+  // Only the author's own model answers: no independent critic, honest ok:false.
+  const sameOnly = async () => ({ ok: true as const, text: '{"ok":true}', model: 'gemini/author-model' });
+  const q = await critiqueDraft(db, 'g', 'd', 'env-chain', 'build', sameOnly as any, 'gemini/author-model');
+  assert.equal(q.ok, false);
+});
+
+test('verifiedFilesBlock: the finish report lists what the run actually wrote, labeled by source', async () => {
+  const { verifiedFilesBlock } = await import('../api/_lib/runner.ts');
+  const db = fakeDb(); // no Drive connected: falls back to the runner's per-write record, labeled
+  const block = await verifiedFilesBlock(db, { mode: 'build', files: ['PLAN.md', 'page.tsx'], folder: 'dog-shelter-saas-2xs4' });
+  assert.ok(block.includes('Files this run actually produced'));
+  assert.ok(block.includes('- PLAN.md'));
+  assert.ok(block.includes('- page.tsx'));
+  assert.ok(block.includes('recorded by the runner'));
+  assert.ok(block.includes("model's own unverified claim"));
+  // research runs carry no files block
+  assert.equal(await verifiedFilesBlock(db, { mode: 'research', files: [], folder: '' }), '');
+});
