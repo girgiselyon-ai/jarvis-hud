@@ -67,3 +67,14 @@ test('no runs, no note', async () => {
   assert.deepEqual(await collectRunResults(db), []);
   assert.equal(await runsNote(db, []), '');
 });
+
+test('collectRunResults with sinceMs skips runs finished before the window and leaves them unannounced', async () => {
+  const db = fakeDb();
+  const old = new Date(Date.now() - 48 * 3600 * 1000).toISOString();
+  await db.collection('runs').insertOne(run({ status: 'done', title: 'Old Run', saved: '1 file(s)', files: ['a.md'], updatedAt: old }));
+  assert.deepEqual(await collectRunResults(db, { sinceMs: Date.now() - 24 * 3600 * 1000 }), []);
+  const later = await collectRunResults(db);
+  assert.equal(later.length, 1);
+  assert.equal(later[0].title, 'Old Run');
+  assert.deepEqual(await collectRunResults(db), []);
+});

@@ -26,6 +26,7 @@ import { backupToDrive } from './_lib/backup.js';
 import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
+import { collectRunResults } from './_lib/run-results.js';
 import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
 import { webFetch, webSearch, webStatus, setWebEnabled, mapsSearch, mapsStatus, cfSourceSearch } from './_lib/web.js';
 import { proposePaidTool, decidePaidTool } from './_lib/paid-tools.js';
@@ -235,6 +236,11 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'run_stop') { res.status(200).json(await runStop(db, String(b.id ?? ''))); return; }
         if (a === 'run_get') { res.status(200).json(await runGet(db, String(b.id ?? ''))); return; }
         if (a === 'run_list') { res.status(200).json({ runs: await runList(db), maxActive: await getMaxActive(db) }); return; }
+        // Proactive run announcement: the NOTIFY poll collects finished-unannounced runs here so the
+        // outcome reaches chat within one poll even when he writes nothing. Same shared collector as the
+        // chat reply path - the announced flag dedupes them. The 24h window keeps long-finished
+        // historical runs (announced field predates the feature) from flooding a fresh session.
+        if (a === 'run_announce') { res.status(200).json({ runResults: await collectRunResults(db, { sinceMs: Date.now() - 24 * 3600 * 1000 }) }); return; }
         if (a === 'runner_settings') { res.status(200).json(await setMaxActive(db, b.maxActive)); return; }
         res.status(400).json({ error: 'unknown action' });
         return;

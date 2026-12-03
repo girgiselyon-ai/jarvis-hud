@@ -28,3 +28,22 @@ test('parseStep mcp action validates ids', () => {
   assert.equal(parseStep('{"action":"mcp","server":"context7","tool":"resolve-library-id","args":{"q":"x"}}').ok, true);
   assert.equal(parseStep('{"action":"mcp","server":"../x","tool":"t"}').ok, false);
 });
+
+test('a run that finishes as draft after review writes the run_done audit like the normal finish path', async () => {
+  const { fakeDb } = await import('./fakedb.ts');
+  const { runStep } = await import('../api/_lib/runner.ts');
+  const db = fakeDb();
+  const steps = Array.from({ length: 14 }, (_, i) => ({ n: i + 1, kind: 'write', text: 's' }));
+  await db.collection('runs').insertOne({
+    _id: 'run-draft', goal: 'g', project: 'p', agent: 'developer', mode: 'build',
+    status: 'running', lockUntil: 0, steps, msgs: [], maxSteps: 14,
+    draftReport: 'draft report long enough to matter', files: ['a.md'], folder: 'f',
+    createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+  });
+  const out = await runStep(db, 'run-draft');
+  assert.equal(out.ok, true);
+  assert.equal(out.run.status, 'done');
+  const audits = await db.collection('net_audit').find({ type: 'run_done' }).toArray();
+  assert.equal(audits.length, 1);
+  assert.match(String(audits[0].detail), /draft after review/);
+});

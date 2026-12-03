@@ -783,39 +783,15 @@ export async function capabilityNote(db: any): Promise<string> {
   }
 }
 
-/** Build/run outcomes not yet announced in chat (relay-once, same pattern as paidResultsNote):
+/** Build/run outcomes not yet announced (relay-once, same pattern as paidResultsNote):
  *  a run that finished or failed is told to the user on the next turn, briefly, with the real
- *  file list - he never has to ask whether a build finished. Running runs are listed as progress. */
-export interface RunResult {
-  status: string;
-  goal: string;
-  title: string;
-  saved: string;
-  files: string[];
-  report: string;
-  error: string;
-}
-
-/** Finished runs not yet announced, marked announced once collected. The reply payload carries
- *  them as runResults so the CLIENT shows them as visible RUN RESULTS messages - the facts never
- *  depend on the model choosing to relay them. */
-export async function collectRunResults(db: any): Promise<RunResult[]> {
-  try {
-    const done: any[] = await db.collection('runs').find({ status: { $in: ['done', 'failed'] }, announced: { $ne: true } }).sort({ updatedAt: 1 }).limit(3).toArray();
-    if (done.length) await db.collection('runs').updateMany({ _id: { $in: done.map((r) => r._id) } }, { $set: { announced: true } });
-    return done.map((r): RunResult => ({
-      status: String(r.status ?? ''),
-      goal: String(r.project || r.goal || '').slice(0, 90),
-      title: String(r.title ?? '').slice(0, 80),
-      saved: String(r.saved ?? '').slice(0, 120),
-      files: (Array.isArray(r.files) ? r.files.map((f: unknown) => String(f)).slice(0, 12) : []),
-      report: String(r.report ?? '').slice(0, 400),
-      error: String(r.error ?? '').slice(0, 160),
-    }));
-  } catch {
-    return [];
-  }
-}
+ *  file list - he never has to ask whether a build finished. Running runs are listed as progress.
+ *  The collector lives in _lib/run-results and is shared with the proactive run_announce poll:
+ *  whichever channel collects a run first marks it announced, so it is announced exactly once.
+ *  The reply payload carries them as runResults so the CLIENT shows them as visible RUN RESULTS
+ *  messages - the facts never depend on the model choosing to relay them. */
+import { collectRunResults, type RunResult } from './_lib/run-results.js';
+export { collectRunResults, type RunResult } from './_lib/run-results.js';
 
 export async function runsNote(db: any, results: RunResult[]): Promise<string> {
   try {

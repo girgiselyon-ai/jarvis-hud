@@ -244,6 +244,9 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   if (left <= 0 && r.draftReport) {
     const report = `${r.draftReport}\n\n(Note: the self-review pass ran out of steps, so the fixes may be incomplete.)${await verifiedFilesBlock(db, r)}`;
     await col.updateOne({ _id: id }, { $set: { status: 'done', report, title: 'draft after review', saved: `${(r.files ?? []).length} file(s) in Drive JARVIS/projects/${r.folder ?? ''}`, updatedAt: now(), lockUntil: 0 } });
+    // Same completion audit as the normal finish path below - without it the NOTIFY notices
+    // (run_done is a notice type) silently miss every run that ends as a draft after review.
+    await brainAudit(db, 'run_done', 'runner', `${r.agent}: draft after review`.slice(0, 120));
     return { ok: true, run: view({ ...r, status: 'done', report }) };
   }
   if (left <= 0) return fail('step limit reached without a final report');

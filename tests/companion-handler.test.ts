@@ -88,3 +88,16 @@ test('the Drive callback never shows data and redirects to a fixed path', async 
   assert.equal(r.status, 302);
   assert.equal(r.headers['Location'], '/?drive=failed#settings');
 });
+
+test('run_announce announces a recently finished run once, and never runs older than 24h', async () => {
+  const s = await session();
+  const base = { goal: 'g', project: 'p', saved: '1 file(s)', files: ['a.md'], report: '', error: '', status: 'done', steps: [], msgs: [] };
+  await db.collection('runs').insertOne({ ...base, _id: 'run-new', title: 'T', updatedAt: new Date().toISOString() });
+  await db.collection('runs').insertOne({ ...base, _id: 'run-old', title: 'Old', updatedAt: new Date(Date.now() - 48 * 3600 * 1000).toISOString() });
+  const r1 = await call('POST', { action: 'run_announce' }, s);
+  assert.equal(r1.status, 200);
+  assert.equal(r1.json.runResults.length, 1);
+  assert.equal(r1.json.runResults[0].title, 'T');
+  const r2 = await call('POST', { action: 'run_announce' }, s);
+  assert.equal(r2.json.runResults.length, 0);
+});
