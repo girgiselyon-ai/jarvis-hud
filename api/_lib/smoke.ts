@@ -95,7 +95,7 @@ export async function smokeRun(db: any): Promise<Doc> {
     timed('mcp', 'MCP servers', async () => {
       const list = (await mcpList(db)).filter((s: Doc) => s.enabled !== false);
       if (!list.length) return { ok: false, skip: true, detail: 'no MCP server added yet' };
-      const out = await Promise.all(list.slice(0, 5).map(async (s: Doc) => { const r = await mcpTools(db, String(s._id)); return { n: s.name, ok: !!r.ok, e: String(r.error ?? '') }; }));
+      const out = await Promise.all(list.slice(0, 5).map(async (s: Doc) => { const r = await mcpTools(db, String(s._id ?? s.id)); return { n: s.name, ok: !!r.ok, e: String(r.error ?? '') }; }));
       const bad = out.filter((x) => !x.ok);
       return bad.length ? { ok: false, detail: bad.map((x) => `${x.n}: ${x.e.slice(0, 40)}`).join('; ') } : { ok: true, detail: `${out.length} server(s) answered tools/list` };
     }),

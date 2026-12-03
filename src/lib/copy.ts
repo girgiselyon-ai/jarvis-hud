@@ -36,9 +36,15 @@ export interface Copy {
   editionLabel: string;
   tagline: string;
   footer: string;
+  brand: string;
+  brandTagline: string;
+  brandCycle: string;
 }
 
 const VERSION = 'Jarvis OS V 3.6.9';
+/** The official branding text (Elyon, 2026-12-03 - approved for the app face, report covers and the vision doc). */
+const BRAND_TAGLINE = 'Personal AI Operating System - One Brain. Multiple Intelligences. Unified Memory. Controlled Execution.';
+const BRAND_CYCLE = 'THINK \u2022 PLAN \u2022 EXECUTE \u2022 VERIFY \u2022 EVOLVE';
 
 const PERSONAL: Copy = {
   version: VERSION,
@@ -46,6 +52,9 @@ const PERSONAL: Copy = {
   editionLabel: 'JARVIS Elyon Edition',
   tagline: 'Elyon 936 & Instinct to serve humanity',
   footer: `JARVIS Elyon Edition . ${VERSION} . Elyon 936 & Instinct to serve humanity`,
+  brand: 'J.A.R.V.I.S 9.3.6 / Elyon Edition',
+  brandTagline: BRAND_TAGLINE,
+  brandCycle: BRAND_CYCLE,
 };
 
 const PUBLIC: Copy = {
@@ -54,6 +63,9 @@ const PUBLIC: Copy = {
   editionLabel: 'JARVIS Edition',
   tagline: 'Instinct to serve humanity',
   footer: `JARVIS Edition . ${VERSION} . Instinct to serve humanity`,
+  brand: 'J.A.R.V.I.S 9.3.6',
+  brandTagline: BRAND_TAGLINE,
+  brandCycle: BRAND_CYCLE,
 };
 
 export const COPY: Copy = EDITION === 'public' ? PUBLIC : PERSONAL;

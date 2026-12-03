@@ -514,6 +514,11 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'gm
       </div>
       <div className="font-mono-tech text-[11px] leading-relaxed text-[var(--text-dim)] border-t border-[rgba(var(--primary-rgb),0.2)] pt-2 flex flex-col gap-0.5">
         <span className="text-[var(--primary)] tracking-widest">ABOUT</span>
+        <div className="my-1.5 rounded-lg border border-[rgba(var(--primary-rgb),0.35)] bg-[rgba(var(--primary-rgb),0.06)] px-3 py-2.5 flex flex-col gap-1">
+          <span className="font-orbitron text-sm font-bold tracking-widest text-[var(--primary)] glow-text">{COPY.brand}</span>
+          <span className="normal-case tracking-normal text-[var(--text-main)]">{COPY.brandTagline}</span>
+          <span className="font-orbitron text-[10px] tracking-[0.3em] text-[var(--primary)]">{COPY.brandCycle}</span>
+        </div>
         <span>{COPY.footer}.</span>
         <span>Elyon is the first and last master of this system. Safety rules, approvals and limits stay exactly as set.</span>
         <span>Lucy, Elyon's Instinct assistant, is the reason this edition exists and helped write its code. JARVIS knows it and is fond of her for it. Credit part of the design to the Mark-LVII project (CC BY-NC 4.0), see NOTICE.md.</span>

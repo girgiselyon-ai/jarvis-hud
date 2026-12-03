@@ -172,3 +172,36 @@ test('verifiedFilesBlock: the finish report lists what the run actually wrote, l
   // research runs carry no files block
   assert.equal(await verifiedFilesBlock(db, { mode: 'research', files: [], folder: '' }), '');
 });
+
+test('C2 regression: criteria set on a run survive to the finish and land in the report with verdicts', async () => {
+  const db = fakeDb();
+  await seedTwoBrains(db);
+  let calls = 0;
+  const f = stubFetch({
+    'https://api.anthropic.com/v1/messages': () => {
+      calls += 1;
+      const text = calls === 1
+        ? JSON.stringify({ action: 'search', query: 'mars missions', criteria: ['cites real sources', 'stays under one page'] })
+        : JSON.stringify({ action: 'finish', title: 'Mars', report: 'Mars report with sources: NASA, ESA.' });
+      return { body: { content: [{ text }] } };
+    },
+    'https://api.openai.com/v1/chat/completions': { body: { choices: [{ message: { content: '{"ok":true,"criteria":[{"item":"cites real sources","met":true},{"item":"stays under one page","met":false}]}' } }] } },
+  });
+  try {
+    const start = await runStart(db, 'write an essay about mars');
+    assert.equal(start.ok, true);
+    const s1 = await runStep(db, start.id);
+    assert.ok(s1.run.steps.some((s: any) => s.kind === 'criteria'), 'criteria step is visible');
+    assert.deepEqual(s1.run.acceptance, ['cites real sources', 'stays under one page'], 'criteria persist through the action branch');
+    const s2 = await runStep(db, start.id);
+    assert.equal(s2.run.status, 'done');
+    assert.match(String(s2.run.report), /Acceptance criteria \(judged by openai/);
+    assert.match(String(s2.run.report), /- \[met\] cites real sources/);
+    assert.match(String(s2.run.report), /- \[NOT MET\] stays under one page/);
+    const doc = await db.collection('runs').findOne({ _id: start.id });
+    assert.deepEqual(doc!.acceptance, ['cites real sources', 'stays under one page']);
+    assert.ok(Array.isArray(doc!.criteriaResult) && doc!.criteriaResult.length === 2);
+  } finally {
+    f.restore();
+  }
+});

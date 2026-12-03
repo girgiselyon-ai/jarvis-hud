@@ -35,3 +35,14 @@ test('public copy never claims a connection or a live provider', () => {
   const all = [pub.editionLabel, pub.tagline, pub.footer].join(' ').toLowerCase();
   for (const word of ['connected', 'live', 'online', 'subscribed', 'paid']) assert.equal(all.includes(word), false, word);
 });
+
+test('official branding: personal carries Elyon Edition, public drops the name, both keep tagline and cycle', () => {
+  assert.equal(COPY.brand, 'J.A.R.V.I.S 9.3.6 / Elyon Edition');
+  assert.equal(COPY.brandTagline, 'Personal AI Operating System - One Brain. Multiple Intelligences. Unified Memory. Controlled Execution.');
+  assert.equal(COPY.brandCycle, 'THINK \u2022 PLAN \u2022 EXECUTE \u2022 VERIFY \u2022 EVOLVE');
+  const pub = copyFor('public');
+  assert.equal(pub.brand, 'J.A.R.V.I.S 9.3.6');
+  assert.ok(!/Elyon/.test(pub.brand));
+  assert.equal(pub.brandTagline, COPY.brandTagline);
+  assert.equal(pub.brandCycle, COPY.brandCycle);
+});

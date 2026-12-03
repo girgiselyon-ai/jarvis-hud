@@ -306,9 +306,12 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   let extra: Doc = {};
   // Acceptance criteria: captured once from the first reply that carries them, stored on the run
   //  and shown as a visible step, so the reviewer and the finish report judge against them.
+  //  Kept OUT of `extra`: the write/review branches reassign extra wholesale, which once silently
+  //  dropped the criteria on the very step that set them (caught by live verification).
+  const acceptExtra: Doc = {};
   if (p.ok && Array.isArray(p.criteria) && p.criteria.length && !(Array.isArray(r.acceptance) && r.acceptance.length)) {
     steps.push({ n: steps.length + 1, kind: 'criteria', text: `acceptance criteria set: ${p.criteria.map((c, i) => `${i + 1}. ${c}`).join(' ')}`.slice(0, 400), model: out.model, provider: out.provider });
-    extra.acceptance = p.criteria;
+    acceptExtra.acceptance = p.criteria;
   }
   if (!p.ok) {
     // Record WHICH brain produced the invalid reply, with a snippet - an unnamed 'retry' step
@@ -375,7 +378,10 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     // its labeled self-review, research finishes directly. The step line always names the reviewer.
     let qc: Critique = { ok: false };
     // The critic is never the author's own model: another keyed provider first, then another env model.
-    if ((r.reviews ?? 0) < 1 && left > 2) qc = await critiqueDraft(db, r.goal, p.step.report, out.provider, r.taskType ?? runTaskType(r.mode, r.goal), (m, skip) => callBrain(m, skip), out.model, r.acceptance);
+    // Judge against the freshest criteria: normally the stored ones; when the criteria arrive in
+    //  THIS reply (first step is already a finish), this reply's own criteria are what count.
+    const freshAccept = (Array.isArray(r.acceptance) && r.acceptance.length ? r.acceptance : (p.ok && Array.isArray(p.criteria) && p.criteria.length ? p.criteria : undefined)) as string[] | undefined;
+    if ((r.reviews ?? 0) < 1 && left > 2) qc = await critiqueDraft(db, r.goal, p.step.report, out.provider, r.taskType ?? runTaskType(r.mode, r.goal), (m, skip) => callBrain(m, skip), out.model, freshAccept);
     const critExtra: Doc = qc.ok && qc.criteria?.length ? { criteriaResult: qc.criteria, criteriaJudge: `${qc.critic} ${qc.criticModel}` } : {};
     if (qc.ok && !qc.pass) {
       steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic} ${qc.criticModel}): ${qc.issues.length} issue(s): ${qc.issues.join('; ').slice(0, 220)}`, model: qc.criticModel, provider: qc.critic });
@@ -389,7 +395,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     } else {
       if (qc.ok && qc.pass) steps.push({ n: n + 1, kind: 'review', text: `quality review (${qc.critic} ${qc.criticModel}): passed`, model: qc.criticModel, provider: qc.critic });
       const d = dlp(p.step.report);
-    const report = (d.clean ? p.step.report : `[report withheld by DLP: ${d.findings.join(', ')}]`) + criteriaBlock({ ...r, ...critExtra }) + (await verifiedFilesBlock(db, r));
+    const report = (d.clean ? p.step.report : `[report withheld by DLP: ${d.findings.join(', ')}]`) + criteriaBlock({ ...r, acceptance: freshAccept ?? r.acceptance, ...critExtra }) + (await verifiedFilesBlock(db, r));
     let saved = 'kept in the run only';
     const q = r.mode === 'build' ? ({ ok: true as const, id: '', auto: true }) : await queueDriveAction(db, 'write_text', { name: `${fileSlug(p.step.title)}-${id.slice(-4)}.md`, content: report }, 'model').catch(() => ({ ok: false as const, error: 'drive error' }));
     if (r.mode === 'build') saved = `${(r.files ?? []).length} file(s) in Drive JARVIS/projects/${r.folder ?? ''}`;
@@ -402,7 +408,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     }
   }
   steps.slice(n).forEach((s, i) => { s.n = n + i + 1; });
-  await col.updateOne({ _id: id }, { $set: { steps, msgs: msgs.slice(-12), status, updatedAt: now(), lockUntil: 0, ...extra } });
+  await col.updateOne({ _id: id }, { $set: { steps, msgs: msgs.slice(-12), status, updatedAt: now(), lockUntil: 0, ...extra, ...acceptExtra } });
   for (const s of steps.slice(n)) await brainAudit(db, 'run_step', String(id), `${r.agent} . #${s.n} ${s.kind}${s.model ? ' via ' + String(s.model).split('/')[0] : ''}: ${String(s.text ?? '').replace(/\s+/g, ' ').slice(0, 70)}`);
   return { ok: true, run: view({ ...r, steps, status, ...extra }) };
 }
