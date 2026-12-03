@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    width: 840px;
+    background: #070b16;
+    font-family: 'Noto Kufi Arabic', 'DejaVu Sans', sans-serif;
+    color: #dbe4ff;
+    padding: 36px 34px 28px;
+  }
+  .en { font-family: 'DejaVu Sans', sans-serif; direction: ltr; unicode-bidi: embed; }
+  header { text-align: center; margin-bottom: 8px; }
+  h1 {
+    font-size: 34px; font-weight: 700; color: #9d6bff;
+    text-shadow: 0 0 18px rgba(157, 107, 255, .55);
+    letter-spacing: .5px;
+  }
+  h1 .en { color: #c9b3ff; }
+  .sub { font-size: 15px; color: #7f8db3; margin-top: 6px; }
+  .sub .en { color: #9aa8cf; }
+  .stage {
+    border: 1.5px solid rgba(157, 107, 255, .45);
+    border-radius: 14px;
+    background: linear-gradient(180deg, #0d1326, #0a0f1f);
+    padding: 16px 20px 14px;
+    margin: 0 6px;
+    box-shadow: 0 0 24px rgba(157, 107, 255, .08), inset 0 0 30px rgba(157, 107, 255, .04);
+  }
+  .stage h2 { font-size: 21px; color: #b78dff; margin-bottom: 8px; font-weight: 700; }
+  .stage h2 .num {
+    display: inline-block; min-width: 34px; text-align: center;
+    background: rgba(157, 107, 255, .18); border: 1px solid rgba(157, 107, 255, .55);
+    border-radius: 8px; color: #d9c8ff; font-size: 17px; padding: 1px 6px; margin-left: 8px;
+  }
+  ul { list-style: none; }
+  li { font-size: 16.5px; line-height: 1.75; color: #c3cdee; }
+  li::before { content: '◂ '; color: #9d6bff; }
+  li .en { color: #8fe3ff; font-size: 15.5px; }
+  .arrow { text-align: center; color: #9d6bff; font-size: 26px; line-height: 1.15; text-shadow: 0 0 10px rgba(157,107,255,.8); }
+  .cyan h2 { color: #5fd4ff; }
+  .cyan { border-color: rgba(95, 212, 255, .45); box-shadow: 0 0 24px rgba(95, 212, 255, .07), inset 0 0 30px rgba(95, 212, 255, .04); }
+  .cyan h2 .num { background: rgba(95, 212, 255, .14); border-color: rgba(95, 212, 255, .55); color: #bfeaff; }
+  .cyan li::before { color: #5fd4ff; }
+  .green h2 { color: #4be3a4; }
+  .green { border-color: rgba(75, 227, 164, .45); box-shadow: 0 0 24px rgba(75, 227, 164, .07), inset 0 0 30px rgba(75, 227, 164, .04); }
+  .green h2 .num { background: rgba(75, 227, 164, .13); border-color: rgba(75, 227, 164, .55); color: #c9f5e2; }
+  .green li::before { color: #4be3a4; }
+  .green li .en { color: #a5f0cd; }
+  .ladder { list-style: none; counter-reset: step; }
+  .ladder li { counter-increment: step; }
+  .ladder li::before {
+    content: counter(step) ' ';
+    color: #070b16; background: #5fd4ff; border-radius: 6px;
+    font-size: 14px; padding: 0 7px; margin-left: 8px; font-weight: 700;
+  }
+  .note { color: #ffb454; font-size: 15px; }
+  .note::before { content: '◂ '; color: #ffb454; }
+  footer {
+    text-align: center; margin-top: 22px; font-size: 14px; color: #6b7aa3;
+    border-top: 1px solid rgba(157, 107, 255, .25); padding-top: 12px;
+  }
+  footer .en { color: #9d6bff; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>محرك التوجيه <span class="en">· ROUTING ENGINE</span></h1>
+    <div class="sub">رحلة رسالتك جوه <span class="en">JARVIS Elyon Edition</span> — من الكود الفعلي <span class="en">(main @ 5f341ae)</span></div>
+  </header>
+
+  <div class="stage">
+    <h2><span class="num">1</span>الرسالة داخلة</h2>
+    <ul>
+      <li>بتكتب في <span class="en">CHAT</span> أو <span class="en">QUICK EXEC</span> وتدوس <span class="en">EXEC</span></li>
+      <li><span class="en">runTextCommand</span> بتفتح دورة واحدة بـ <span class="en">turnId</span> موحد بيتبع كل الخطوات</li>
+      <li><span class="en">recentTurns</span>: آخر لفات المحادثة · <span class="en">Memory recalled</span>: حقائق المشروع النشط</li>
+    </ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage">
+    <h2><span class="num">2</span>مخ محلي؟</h2>
+    <ul>
+      <li>لو مختار <span class="en">Ollama / LM Studio</span>: الرد <span class="en">browser-direct</span> من جهازك، من غير سيرفر ومن غير تولز</li>
+      <li>لو المخ المحلي مش متاح → تنبيه واضح ونكمل على السلسلة السحابية</li>
+    </ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage">
+    <h2><span class="num">3</span>السيرفر بيجهز السياق <span class="en">POST /api/chat</span></h2>
+    <ul>
+      <li><span class="en">collectRunResults</span>: نتايج الرنات اللي خلصت — بتتجمع مرة واحدة بس</li>
+      <li>ملاحظات حالة حية: <span class="en">connection · capability · runs · decisions · recall</span></li>
+    </ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage">
+    <h2><span class="num">4</span>الروت <span class="en">ROUTE</span> — مين يرد؟</h2>
+    <ul>
+      <li><span class="en">SET</span>: انت ثابتها <span class="en">STANDARD</span> أو <span class="en">DEEP</span> بإيدك</li>
+      <li><span class="en">AUTO</span>: <span class="en">classify()</span> محلية ببلاش — أمر قصير → <span class="en">STANDARD</span> · تقني / كتابة / تحليل / طويل / سؤال مركب → <span class="en">DEEP</span></li>
+      <li>نوع المهمة <span class="en">taskType</span>: <span class="en">quick · code · writing · analysis</span></li>
+    </ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage cyan">
+    <h2><span class="num">5</span>سلّم البروفايدرز — أول شغال يكسب</h2>
+    <ul class="ladder">
+      <li>مخك المختار من <span class="en">ORDER</span> بتاعتك</li>
+      <li>بروفايدرز <span class="en">ORDER</span> الأقوى في نوع المهمة (بمفاتيحك انت)</li>
+      <li><span class="en">Groq</span>: <span class="en">gpt-oss-20b</span> للـ <span class="en">STANDARD</span> · <span class="en">gpt-oss-120b</span> للـ <span class="en">DEEP</span></li>
+      <li>سلسلة <span class="en">env</span> الأخيرة (<span class="en">Gemini / Groq</span>) — الرن ميفشلش أبدا بصمت</li>
+    </ul>
+    <ul><li class="note">لو نزل درجة بيظهر <span class="en">route.reason = "ladder fallback to X"</span> — مفيش fallback مستخبي</li></ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage cyan">
+    <h2><span class="num">6</span>فيه تولز؟ (لحد 3 جولات)</h2>
+    <ul>
+      <li><span class="en">start_build</span> بينطلق رن بناء في الخلفية</li>
+      <li><span class="en">pumpRun</span> بيسوق <span class="en">run_step</span> خطوة خطوة لحد الخلاص — من غير <span class="en">RESUME</span> يدوي</li>
+      <li>الملفات بتنزل <span class="en">Drive · JARVIS/projects/</span> أول بأول</li>
+    </ul>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="stage green">
+    <h2><span class="num">7</span>الرد يظهر</h2>
+    <ul>
+      <li>رسايل <span class="en">[RUN FINISHED] / [RUN FAILED]</span> بتتعرض قبل كلام الموديل — السيرفر بيبعتها والواجهة بترسمها، مش بمزاج الموديل</li>
+      <li><span class="en">honestyPass</span>: فحص <span class="en">CLAIMS</span> — أي ادعاء من غير نتيجة تول مؤكدة بيتعلم</li>
+      <li>التيرمنال بيسجل <span class="en">ROUTE // AUTO|SET &gt; STANDARD|DEEP (model): reason</span></li>
+    </ul>
+  </div>
+
+  <footer>
+    <span class="en">Jarvis OS V 3.6.9</span> · Elyon 936 &amp; <span class="en">Instinct</span> to serve humanity
+  </footer>
+</body>
+</html>
