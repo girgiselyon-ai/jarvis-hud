@@ -1,4 +1,5 @@
 import { reportResult } from './toast';
+import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
 import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
@@ -398,6 +399,7 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
           const j = await r.json();
           if (!r.ok || !j.ok) return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult;
           logTerminal(`BUILD RUN STARTED (${String(j.id)}): ${goal.slice(0, 60)}`, 'info');
+          void pumpRun(String(j.id));
           reportResult('Build started - the Project builder is writing files in the background (progress in the WORK tab).');
           return { status: 'executed', detail: `run ${String(j.id)} STARTED in the background. It has NOT finished and no files exist yet. Files land in Drive JARVIS/projects/ as written; progress is in the WORK tab; the outcome comes back to you as a RUN RESULTS note in a later turn. Say it started, never that it finished.` } as ToolResult;
         })

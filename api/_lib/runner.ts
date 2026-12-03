@@ -79,6 +79,17 @@ export async function runStart(db: any, goalRaw: unknown, agentId?: unknown, mod
   const cap = await getMaxActive(db);
   const active = await db.collection('runs').countDocuments({ status: 'running' });
   if (active >= cap) return { ok: false, error: `${cap} run(s) are already going, wait or stop one (raise MAX PARALLEL in the runner panel if your providers allow it)` };
+  // Dedup: refuse an exact same-goal repeat while it is already running or just finished,
+  //  so a double-click or a repeated chat command never burns the free-brain quota twice.
+  const norm = goal.replace(/\s+/g, ' ').toLowerCase().trim();
+  const recentDone = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+  const recent: Doc[] = await db.collection('runs').find({
+    $or: [{ status: 'running' }, { updatedAt: { $gte: recentDone } }],
+  }, { projection: { goal: 1, status: 1 } }).limit(20).toArray();
+  const dupe = recent.find((r) => String(r.goal ?? '').replace(/\s+/g, ' ').toLowerCase().trim() === norm);
+  if (dupe) {
+    return { ok: false, error: `that exact job is already ${String(dupe.status)} as run ${String(dupe._id)} - watch it in the WORK tab instead of starting a copy` };
+  }
   let prompt = mode === 'build' ? BUILD_PROMPT : DEFAULT_PROMPT;
   let name = mode === 'build' ? 'Project builder' : 'Web researcher';
   let maxSteps = mode === 'build' ? MAX_BUILD_STEPS : 6;

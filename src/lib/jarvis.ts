@@ -184,11 +184,21 @@ export interface HonestyMeta {
   /** Stage 14: the one clarifying question JARVIS stopped at, when it asked one. */
   question?: string | null;
 }
+interface RunResultMsg {
+  status: string;
+  goal: string;
+  title: string;
+  saved: string;
+  files: string[];
+  report: string;
+  error: string;
+}
 interface ChatReply {
   route?: RouteTrace;
   text: string;
   functionCalls: Array<{ id: string; name: string; args: Record<string, unknown> }>;
   honesty?: HonestyMeta;
+  runResults?: RunResultMsg[];
 }
 
 function lastUserText(contents: unknown[]): string {
@@ -239,9 +249,9 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, 
   });
   const ctype = response.headers.get('content-type') ?? '';
   if (!response.ok || !ctype.includes('text/event-stream') || !response.body) {
-    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string; route?: RouteTrace; honesty?: HonestyMeta } = await response.json();
+    const data: { text?: string; functionCalls?: ChatReply['functionCalls']; error?: string; route?: RouteTrace; honesty?: HonestyMeta; runResults?: RunResultMsg[] } = await response.json();
     if (!response.ok) throw new Error(data.error ?? 'text link refused the turn');
-    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [], route: data.route, ...(data.honesty ? { honesty: data.honesty } : {}) };
+    return { text: data.text ?? '', functionCalls: data.functionCalls ?? [], route: data.route, ...(data.honesty ? { honesty: data.honesty } : {}), ...(Array.isArray(data.runResults) ? { runResults: data.runResults } : {}) };
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -258,12 +268,12 @@ async function postChat(contents: unknown[], onDelta?: (soFar: string) => void, 
       buf = buf.slice(idx + 2);
       if (!block.startsWith('data:')) continue;
       try {
-        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls']; route?: RouteTrace; honesty?: HonestyMeta };
+        const j = JSON.parse(block.slice(5).trim()) as { d?: string; done?: boolean; text?: string; functionCalls?: ChatReply['functionCalls']; route?: RouteTrace; honesty?: HonestyMeta; runResults?: RunResultMsg[] };
         if (j.d) {
           soFar += j.d;
           onDelta?.(soFar);
         } else if (j.done) {
-          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [], route: j.route, ...(j.honesty ? { honesty: j.honesty } : {}) };
+          final = { text: j.text ?? soFar, functionCalls: j.functionCalls ?? [], route: j.route, ...(j.honesty ? { honesty: j.honesty } : {}), ...(Array.isArray(j.runResults) ? { runResults: j.runResults } : {}) };
         }
       } catch {
         /* ignore partial */
@@ -404,6 +414,9 @@ async function runTextCommand(raw: string): Promise<void> {
       tintAccentForRoute(getOpMode() === 'automatic', String(route.resolved ?? ''));
     }
 
+    // Run outcomes the server collected for this turn; shown as visible RUN RESULTS messages
+    //  before the model reply, so the facts never depend on the model choosing to relay them.
+    const runResults: RunResultMsg[] = Array.isArray(first.runResults) ? [...first.runResults] : [];
     let calls = first.functionCalls;
     const convo2: Array<{ role: string; parts: unknown[] }> = [...past, { role: 'user', parts: [{ text: raw }] }] as any;
     // A few rounds so JARVIS can look (drive_list) and then act (propose_drive_action). Every action tool still waits for approval.
@@ -428,9 +441,17 @@ async function runTextCommand(raw: string): Promise<void> {
       text = next.text || text;
       route = next.route ?? route;
       if (next.honesty) honesty = next.honesty;
+      if (Array.isArray(next.runResults)) runResults.push(...next.runResults);
       calls = next.functionCalls;
     }
 
+    for (const r of runResults) {
+      const line = r.status === 'done'
+        ? `[RUN FINISHED] ${r.goal}: "${r.title}". ${r.saved}`.trim()
+        : `[RUN FAILED] ${r.goal}: ${r.error || 'unknown error'}`;
+      appendMessage('jarvis', line, 'system');
+      logTerminal(`${r.status === 'done' ? 'RUN FINISHED' : 'RUN FAILED'} // ${r.goal}`, r.status === 'done' ? 'info' : 'alert');
+    }
     if (text) {
       const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
       appendMessage('jarvis', text, routeLabel, honesty);

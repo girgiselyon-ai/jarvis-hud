@@ -786,19 +786,48 @@ export async function capabilityNote(db: any): Promise<string> {
 /** Build/run outcomes not yet announced in chat (relay-once, same pattern as paidResultsNote):
  *  a run that finished or failed is told to the user on the next turn, briefly, with the real
  *  file list - he never has to ask whether a build finished. Running runs are listed as progress. */
-export async function runsNote(db: any): Promise<string> {
+export interface RunResult {
+  status: string;
+  goal: string;
+  title: string;
+  saved: string;
+  files: string[];
+  report: string;
+  error: string;
+}
+
+/** Finished runs not yet announced, marked announced once collected. The reply payload carries
+ *  them as runResults so the CLIENT shows them as visible RUN RESULTS messages - the facts never
+ *  depend on the model choosing to relay them. */
+export async function collectRunResults(db: any): Promise<RunResult[]> {
   try {
     const done: any[] = await db.collection('runs').find({ status: { $in: ['done', 'failed'] }, announced: { $ne: true } }).sort({ updatedAt: 1 }).limit(3).toArray();
-    const running: any[] = await db.collection('runs').find({ status: 'running' }).sort({ updatedAt: -1 }).limit(2).toArray();
     if (done.length) await db.collection('runs').updateMany({ _id: { $in: done.map((r) => r._id) } }, { $set: { announced: true } });
+    return done.map((r): RunResult => ({
+      status: String(r.status ?? ''),
+      goal: String(r.project || r.goal || '').slice(0, 90),
+      title: String(r.title ?? '').slice(0, 80),
+      saved: String(r.saved ?? '').slice(0, 120),
+      files: (Array.isArray(r.files) ? r.files.map((f: unknown) => String(f)).slice(0, 12) : []),
+      report: String(r.report ?? '').slice(0, 400),
+      error: String(r.error ?? '').slice(0, 160),
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function runsNote(db: any, results: RunResult[]): Promise<string> {
+  try {
+    const running: any[] = await db.collection('runs').find({ status: 'running' }).sort({ updatedAt: -1 }).limit(2).toArray();
     const lines: string[] = [];
-    for (const r of done) {
-      if (r.status === 'done') lines.push(`RUN FINISHED (${String(r.project || r.goal).slice(0, 60)}): "${String(r.title ?? '').slice(0, 80)}". ${String(r.saved ?? '').slice(0, 120)}. Files actually written: ${(Array.isArray(r.files) ? r.files.join(', ') : '') || 'none'}. Report excerpt (the model's own words, unverified beyond the file list): ${String(r.report ?? '').slice(0, 400)}`);
-      else lines.push(`RUN FAILED (${String(r.project || r.goal).slice(0, 60)}): ${String(r.error ?? 'unknown').slice(0, 160)}. Say plainly that it failed and why.`);
+    for (const r of results) {
+      if (r.status === 'done') lines.push(`RUN FINISHED (${r.goal.slice(0, 60)}): "${r.title}". ${r.saved}. Files actually written: ${r.files.join(', ') || 'none'} - already shown to him as a RUN RESULTS message; acknowledge in one short line at most, never re-announce at length.`);
+      else lines.push(`RUN FAILED (${r.goal.slice(0, 60)}): ${r.error || 'unknown'} - already shown to him as a RUN RESULTS message; acknowledge in one short line at most.`);
     }
     for (const r of running) lines.push(`RUN IN PROGRESS NOW (${String(r.project || r.goal).slice(0, 60)}): step ${(Array.isArray(r.steps) ? r.steps.length : 0)}/${r.maxSteps ?? '?'} - it has NOT finished; never say it did.`);
     if (!lines.length) return '';
-    return ` RUN RESULTS TO RELAY FIRST, briefly and in his language, then answer his message (these already happened; relay the facts only, never inflate them): ${lines.join(' | ')}`;
+    return ` RUN FACTS (already happened; never inflate them): ${lines.join(' | ')}`;
   } catch {
     return '';
   }
@@ -903,6 +932,7 @@ export default async function handler(req: any, res: any): Promise<void> {
   let dbRef: any = null;
   let coreBlock = '';
   let connNote = '';
+  let runResults: RunResult[] = [];
   const sysP = (project: any): string => systemPrompt(project) + coreBlock + connNote + variationNote(contents) + languageDirective(contents);
   ev('intake', { chars: String(req.body?.query ?? '').length || JSON.stringify(contents).length, images: Array.isArray(req.body?.images) ? cleanImages(req.body.images).length : 0, stream: req.body?.stream === true, round: Number(req.body?.round) || 0 });
   try {
@@ -914,7 +944,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (dbRef) {
       coreBlock = (await coreContext(dbRef)) + (await profileContext(dbRef));
       const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''), 2, String(req.body?.projectId ?? '').slice(0, 80));
-      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
+      runResults = await collectRunResults(dbRef);
+      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });
     }
@@ -1150,7 +1181,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (dbRef && streamUsage) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported: streamUsage }).catch(() => {});
       const q = parseQuestionLine(text.trim());
       const hon = honestyPass(q.text, contents);
-      res.write(`data: ${JSON.stringify({ done: true, text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question } })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) })}\n\n`);
       res.end();
       return;
     }
@@ -1180,7 +1211,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     await flush(true);
     const q = parseQuestionLine(String(message.content ?? '').trim());
     const hon = honestyPass(q.text, contents);
-    res.status(200).json({ text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question } });
+    res.status(200).json({ text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) });
   } catch (error) {
     ev('error', { where: 'handler', ms: Date.now() - t0 });
     await flush(true);

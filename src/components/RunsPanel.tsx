@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { authHeaders, listRegistry, useProjects } from '../lib/projects';
 import { crewSummary } from '../lib/roster';
+import { pumpRun } from '../lib/runPump';
 
 interface Step { n: number; kind: string; text: string; result?: string; model?: string; provider?: string }
 interface Run { project?: string; mode?: string; files?: string[]; folder?: string; id: string; goal: string; agent: string; status: string; maxSteps: number; steps: Step[]; report?: string; title?: string; saved?: string; error?: string; taskType?: string }
@@ -30,13 +31,10 @@ export function RunsPanel() {
     if (loop.current[id]) return;
     loop.current[id] = true;
     try {
-      for (let i = 0; i < 40; i++) {
-        const { j } = await post({ action: 'run_step', id });
-        if (j.run) setRuns((rs) => rs.map((r) => (r.id === id ? j.run : r)));
-        if (j.retryAfter) { setMsg(`${j.note ?? 'Waiting for the shared free brain'}. Waiting ${j.retryAfter}s, then continuing.`); await new Promise((r) => setTimeout(r, j.retryAfter * 1000)); setMsg(''); }
-        else if (j.run && j.run.status !== 'running') break;
-        else await new Promise((r) => setTimeout(r, 1500));
-      }
+      await pumpRun(id, {
+        onUpdate: (run) => setRuns((rs) => rs.map((r) => (r.id === id ? run : r))),
+        onWait: (note) => setMsg(note),
+      });
     } finally { loop.current[id] = false; void refresh(); }
   };
 
