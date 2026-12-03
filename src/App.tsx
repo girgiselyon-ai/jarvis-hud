@@ -40,9 +40,9 @@ import { SecurityPanel } from './components/SecurityPanel';
 import { SonarPanel } from './components/SonarPanel';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
-import { adoptCatalog, loadProjects, seedRegistryDrafts, syncProjects } from './lib/projects';
+import { adoptCatalog, loadProjects, removeRetiredAgents, seedRegistryDrafts, syncBaseLibrary, syncProjects } from './lib/projects';
 import { rosterCatalog } from './lib/roster';
-import { defaultSkills } from './lib/default-skills';
+import { baseLibrary, defaultSkills } from './lib/default-skills';
 import { syncThemeColors } from './lib/runtime';
 import { AgentFilesPanel } from './components/AgentFilesPanel';
 import { CompanionPanel } from './components/CompanionPanel';
@@ -107,6 +107,8 @@ function Shell() {
     void syncProjects().finally(() => {
       seedRegistryDrafts(rosterCatalog());
       adoptCatalog(defaultSkills());
+      removeRetiredAgents();
+      syncBaseLibrary([...baseLibrary(), ...rosterCatalog()]);
     });
     startFrameLoop();
     const stopTelemetry = startTelemetry();

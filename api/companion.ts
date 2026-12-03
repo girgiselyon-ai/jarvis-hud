@@ -110,7 +110,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         const ev = String(b.event ?? '');
         const kind = String(b.kind ?? '').slice(0, 12);
         const name = String(b.name ?? '').slice(0, 60);
-        const allowed: Record<string, string> = { draft_created: 'registry_draft_created', approved: 'registry_approved', disabled: 'registry_disabled', removed: 'registry_removed' };
+        const allowed: Record<string, string> = { draft_created: 'registry_draft_created', approved: 'registry_approved', disabled: 'registry_disabled', removed: 'registry_removed', updated: 'registry_updated' };
         const type = allowed[ev];
         if (!type || !['agent', 'skill', 'plugin'].includes(kind)) { res.status(400).json({ ok: false, error: 'bad registry event' }); return; }
         await audit(db, type, kind, name);

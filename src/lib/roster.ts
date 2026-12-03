@@ -56,6 +56,26 @@ export function planCrew(goal: string): RosterAgent[] {
   return crew;
 }
 
+/**
+ * Retired roster-era agents Elyon ordered deleted on 2026-12-03 (his words: delete them completely).
+ * They come from the 17-agent roster of 2026-12-01, seeded by name (no catalogId), so the match is
+ * kind=agent + exact name, case-insensitive. Never add a name that exists in the live ROSTER above.
+ */
+export const RETIRED_AGENTS: ReadonlyArray<{ id: string; name: string }> = [
+  { id: 'qa-security', name: 'QA and Security Reviewer' },
+  { id: 'marketing-researcher', name: 'Marketing Researcher' },
+  { id: 'seo-analyst', name: 'SEO and Web Research Analyst' },
+  { id: 'paid-ads', name: 'Paid Ads Specialist' },
+  { id: 'image-creator', name: 'Image Creator' },
+  { id: 'video-producer', name: 'Video Producer' },
+  { id: 'product-ux', name: 'Product and UX Researcher' },
+  { id: 'devops-reviewer', name: 'DevOps and Deployment Reviewer' },
+  { id: 'support-responder', name: 'Customer Support Responder' },
+];
+
+export const isRetiredAgent = (kind: string, name: string): boolean =>
+  kind === 'agent' && RETIRED_AGENTS.some((a) => a.name.toLowerCase() === String(name).toLowerCase());
+
 /** One plain line for the UI: what the orchestrator decided and why. */
 export function crewSummary(goal: string): string {
   const crew = planCrew(goal);

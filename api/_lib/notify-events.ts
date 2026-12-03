@@ -22,7 +22,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   // brain
   'brain_fallback', 'brain_changed', 'task_route', 'smoke_test', 'usage_threshold',
   // registry (client-reported agent/skill/plugin lifecycle)
-  'registry_draft_created', 'registry_approved', 'registry_disabled', 'registry_removed',
+  'registry_draft_created', 'registry_approved', 'registry_disabled', 'registry_removed', 'registry_updated',
   // markdown agents
   'agent_saved', 'agent_deleted',
   // github

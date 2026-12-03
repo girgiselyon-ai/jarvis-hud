@@ -3,7 +3,8 @@
  * Everything starts empty and lives in this browser until a storage layer is
  * added; nothing about the user is seeded here.
  */
-import { planAdoption } from './roster';
+import { planAdoption, isRetiredAgent } from './roster';
+import { entryHash, planCatalogSync } from './catalog-sync';
 import { reportResult } from './toast';
 import { useSyncExternalStore } from 'react';
 
@@ -100,6 +101,8 @@ export interface RegistryItem {
   source?: string;
   license?: string;
   needs?: 'mcp' | 'runner';
+  /** Content hash of the catalog entry at import/sync time; a mismatch with the item's own content hash means the user customized their copy. */
+  catalogRev?: string;
   /** Suggested step budget when this agent runs; the runner clamps it to its own limits. */
   maxSteps?: number;
   createdAt: string;
@@ -1005,7 +1008,7 @@ export interface CatalogEntry { catalogId: string; kind: RegistryKind; name: str
 export function importCatalog(entries: CatalogEntry[]): RegistryItem[] {
   const have = new Set(registry.map((i) => i.catalogId).filter(Boolean));
   const now = new Date().toISOString();
-  const added = entries.filter((e) => !have.has(e.catalogId)).map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now }));
+  const added = entries.filter((e) => !have.has(e.catalogId)).map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now, catalogRev: entryHash(e) }));
   if (added.length) { registry = [...registry, ...added]; persist(); emit(); }
   return added;
 }
@@ -1023,12 +1026,12 @@ export function adoptCatalog(entries: CatalogEntry[]): { added: RegistryItem[]; 
     const idx = registry.findIndex((i) => i.kind === e.kind && i.name.toLowerCase() === e.name.toLowerCase() && !i.catalogId);
     if (idx < 0) continue;
     const cur = registry[idx] as RegistryItem;
-    const next: RegistryItem = { ...cur, catalogId: e.catalogId, summary: e.summary, description: e.description, source: e.source, license: e.license, needs: e.needs, status: 'approved', approvedAt: cur.approvedAt ?? now };
+    const next: RegistryItem = { ...cur, catalogId: e.catalogId, summary: e.summary, description: e.description, source: e.source, license: e.license, needs: e.needs, status: 'approved', approvedAt: cur.approvedAt ?? now, catalogRev: entryHash(e) };
     registry = [...registry.slice(0, idx), next, ...registry.slice(idx + 1)];
     adopted.push(next);
     if (cur.status !== 'approved') reportRegistryEvent('approved', next.kind, next.name);
   }
-  const added = add.map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now }));
+  const added = add.map((e): RegistryItem => ({ ...e, id: newId(e.kind.slice(0, 3)), status: 'approved', createdAt: now, approvedAt: now, catalogRev: entryHash(e) }));
   if (added.length) {
     registry = [...registry, ...added];
     for (const a of added) reportRegistryEvent('approved', a.kind, a.name);
@@ -1059,6 +1062,46 @@ export function seedRegistryDrafts(entries: CatalogEntry[]): { added: RegistryIt
     emit();
   }
   return { added };
+}
+
+/**
+ * Deletes the retired roster-era agents Elyon ordered removed on 2026-12-03. Runs once per boot;
+ * idempotent. Matches kind=agent + exact retired name only - a custom agent the user made is never
+ * touched. Each removal is reported to the server audit as registry_removed.
+ */
+export function removeRetiredAgents(): string[] {
+  const gone = registry.filter((i) => isRetiredAgent(i.kind, i.name));
+  if (!gone.length) return [];
+  registry = registry.filter((i) => !isRetiredAgent(i.kind, i.name));
+  for (const g of gone) reportRegistryEvent('removed', g.kind, g.name);
+  persist();
+  emit();
+  return gone.map((g) => g.name);
+}
+
+/**
+ * Standing directive (Elyon, 2026-12-03): the base library always updates to the latest with every
+ * app update - REPLACING outdated entries, never only adding. Runs on every boot: entries whose
+ * content changed are updated in place (id, status and history kept), entries that left the catalog
+ * are removed, and a copy the user customized is left exactly as it is. Every change is audited.
+ */
+export function syncBaseLibrary(entries: CatalogEntry[]): { updated: string[]; removed: string[] } {
+  const plan = planCatalogSync(registry, entries);
+  if (!plan.update.length && !plan.remove.length) return { updated: [], removed: [] };
+  const updates = new Map(plan.update.map((u) => [u.id, u] as const));
+  const removeIds = new Set(plan.remove.map((r) => r.id));
+  registry = registry
+    .filter((i) => !removeIds.has(i.id))
+    .map((i) => {
+      const u = updates.get(i.id);
+      if (!u) return i;
+      return { ...i, name: u.entry.name, summary: u.entry.summary, description: u.entry.description, source: u.entry.source, license: u.entry.license, needs: u.entry.needs, catalogRev: u.rev };
+    });
+  for (const u of plan.update) reportRegistryEvent('updated', u.entry.kind, u.entry.name);
+  for (const r of plan.remove) reportRegistryEvent('removed', r.kind, r.name);
+  persist();
+  emit();
+  return { updated: plan.update.map((u) => u.entry.name), removed: plan.remove.map((r) => r.name) };
 }
 
 export function setItemStatus(id: string, status: RegistryStatus): void {

@@ -11,3 +11,8 @@ import type { CatalogEntry } from './projects';
 export function defaultSkills(): CatalogEntry[] {
   return (catalog as CatalogEntry[]).filter((e) => (e as CatalogEntry & { default?: boolean }).default === true && e.kind === 'skill');
 }
+
+/** The full 55-item base library (skills and agents), for the boot-time sync that keeps it current. */
+export function baseLibrary(): CatalogEntry[] {
+  return catalog as CatalogEntry[];
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption } from '../src/lib/roster.ts';
+import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption, RETIRED_AGENTS, isRetiredAgent } from '../src/lib/roster.ts';
 import { defaultSkills } from '../src/lib/default-skills.ts';
 import { clampMaxActive } from '../api/_lib/runner.ts';
 
@@ -96,4 +96,12 @@ test('the four business agents are on the roster with their honest limits', () =
   assert.match(mkt?.notYet ?? '', /publishes nothing|never spends/i);
   const biz = planCrew('write a business plan and a go to market strategy for my startup');
   assert.ok(biz.some((a) => a.id === 'business-strategist'), 'business goals reach the strategist');
+});
+test('the retired list is exactly the 9 orphans Elyon ordered deleted, and never overlaps the live roster', () => {
+  assert.equal(RETIRED_AGENTS.length, 9);
+  const ids = RETIRED_AGENTS.map((a) => a.id).sort();
+  assert.deepEqual(ids, ['devops-reviewer', 'image-creator', 'marketing-researcher', 'paid-ads', 'product-ux', 'qa-security', 'seo-analyst', 'support-responder', 'video-producer']);
+  for (const live of ROSTER) assert.ok(!isRetiredAgent('agent', live.name), `live roster agent ${live.id} must never match the retired list`);
+  assert.ok(isRetiredAgent('agent', 'qa and security reviewer'), 'match is case-insensitive');
+  assert.ok(!isRetiredAgent('skill', 'QA and Security Reviewer'), 'only agents are removed, never a same-named skill');
 });
