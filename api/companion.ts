@@ -6,6 +6,7 @@ import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
 import { runSheetsNow } from './_lib/gsheets.js';
+import { runDocsNow } from './_lib/gdocs.js';
 import { decideGwAction, gwCallback, gwDisconnect, gwProductDisconnect, gwProductStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
@@ -250,6 +251,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(400).json({ error: 'unknown action' });
         return;
       }
+      if (a === 'docs_run') { const r = await runDocsNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'sheets_run') { const r = await runSheetsNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'web_enable') { await setWebEnabled(db, b.on === true); res.status(200).json(await webStatus(db)); return; }
       if (a.startsWith('gw_')) {

@@ -311,6 +311,18 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
           return { status: 'executed', detail: String(j.modelText ?? j.result ?? 'done') } as ToolResult;
         });
     }
+    case 'docs_run': {
+      let a: unknown = {};
+      try { a = JSON.parse(String(args.args ?? '{}')); } catch { return Promise.resolve({ status: 'failed', detail: 'args must be a JSON object text' } as ToolResult); }
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'docs_run', type: String(args.type ?? ''), args: a, source: 'model' }) })
+        .then(async (r) => {
+          const j: any = await r.json().catch(() => ({}));
+          if (!r.ok || j.ok === false) { logTerminal(`DOCS REFUSED: ${String(j.result ?? j.error ?? 'failed').toUpperCase().slice(0, 120)}`, 'warn'); return { status: 'failed', detail: String(j.result ?? j.error ?? 'failed') } as ToolResult; }
+          logTerminal(`DOCS DONE: ${String(args.type ?? '').toUpperCase()} . ${String(j.result ?? '').toUpperCase().slice(0, 80)}`, 'info');
+          window.dispatchEvent(new CustomEvent('jarvis:gw-result', { detail: { title: `Docs: ${String(args.type ?? '')}`, result: String(j.result ?? ''), data: j.data ?? null } }));
+          return { status: 'executed', detail: String(j.modelText ?? j.result ?? 'done') } as ToolResult;
+        });
+    }
     case 'propose_gw_action': {
       let a: unknown = {};
       try { a = JSON.parse(String(args.args ?? '{}')); } catch { return Promise.resolve({ status: 'failed', detail: 'args must be a JSON object text' } as ToolResult); }
