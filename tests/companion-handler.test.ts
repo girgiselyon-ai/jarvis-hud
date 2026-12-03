@@ -89,7 +89,7 @@ test('the Drive callback never shows data and redirects to a fixed path', async 
   assert.equal(r.headers['Location'], '/?drive=failed#settings');
 });
 
-test('run_announce announces a recently finished run once, and never runs older than 24h', async () => {
+test('run_announce peeks without marking; run_announced confirms; run_unannounce resets', async () => {
   const s = await session();
   const base = { goal: 'g', project: 'p', saved: '1 file(s)', files: ['a.md'], report: '', error: '', status: 'done', steps: [], msgs: [] };
   await db.collection('runs').insertOne({ ...base, _id: 'run-new', title: 'T', updatedAt: new Date().toISOString() });
@@ -97,7 +97,17 @@ test('run_announce announces a recently finished run once, and never runs older 
   const r1 = await call('POST', { action: 'run_announce' }, s);
   assert.equal(r1.status, 200);
   assert.equal(r1.json.runResults.length, 1);
-  assert.equal(r1.json.runResults[0].title, 'T');
+  assert.equal(r1.json.runResults[0].id, 'run-new');
+  // A peek marks nothing: an unconfirmed peek returns the same run again (render may have been lost).
   const r2 = await call('POST', { action: 'run_announce' }, s);
-  assert.equal(r2.json.runResults.length, 0);
+  assert.equal(r2.json.runResults.length, 1);
+  // Confirm: only then is it announced, and the next peek is empty.
+  await call('POST', { action: 'run_announced', ids: ['run-new'] }, s);
+  const r3 = await call('POST', { action: 'run_announce' }, s);
+  assert.equal(r3.json.runResults.length, 0);
+  // Recovery: unannounce brings it back exactly once more.
+  const u = await call('POST', { action: 'run_unannounce', id: 'run-new' }, s);
+  assert.equal(u.json.ok, true);
+  const r4 = await call('POST', { action: 'run_announce' }, s);
+  assert.equal(r4.json.runResults.length, 1);
 });

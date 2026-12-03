@@ -2,7 +2,7 @@ import { reportResult } from '../lib/toast';
 import { publishInbox } from '../lib/inboxStore';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { appendMessage, authHeaders, dueSteps, getActiveProject, listProjects, listRegistry, proposeLearned, subscribeProjects } from '../lib/projects';
+import { appendMessage, authHeaders, dueSteps, getActiveProject, getSyncStatus, listProjects, listRegistry, proposeLearned, subscribeProjects } from '../lib/projects';
 import { usePendingRun } from '../lib/launcher';
 import { continueAfterBrowser, continueAfterDecision, continueAfterGwDecision } from '../lib/jarvis';
 import { logTerminal } from '../lib/store';
@@ -134,6 +134,7 @@ export function NotificationCenter() {
   }, [draftItems]);
 
   const seen = useRef<Set<string> | null>(null);
+  const announcedThisSession = useRef<Set<string>>(new Set());
   const [fresh, setFresh] = useState(false);
   const load = useCallback(async () => {
     try {
@@ -144,20 +145,29 @@ export function NotificationCenter() {
       publishInbox(j.items);
       setErr('');
       // Finished runs announce themselves into chat here, on the same poll: no message from him needed.
-      // Same once-only server collection the chat reply uses, so poll and reply can never both announce.
-      try {
-        const rr = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announce' }) });
-        if (rr.ok) {
-          const { runResults } = (await rr.json()) as { runResults?: Array<{ status: string; goal: string; title: string; saved: string; error: string }> };
-          for (const run of runResults ?? []) {
-            const line = run.status === 'done'
-              ? `[RUN FINISHED] ${run.goal}: "${run.title}". ${run.saved}`.trim()
-              : `[RUN FAILED] ${run.goal}: ${run.error || 'unknown error'}`;
-            appendMessage('jarvis', line, 'system');
-            logTerminal(`${run.status === 'done' ? 'RUN FINISHED' : 'RUN FAILED'} // ${run.goal}`, run.status === 'done' ? 'info' : 'alert');
+      // Two-phase: peek, render, then confirm - so a lost render never loses the announcement.
+      // Gated on 'synced': appending before the chat store's first remote pull would be overwritten
+      // by hydration (that race ate one announcement once).
+      if (getSyncStatus() === 'synced') {
+        try {
+          const rr = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announce' }) });
+          if (rr.ok) {
+            const { runResults } = (await rr.json()) as { runResults?: Array<{ id: string; status: string; goal: string; title: string; saved: string; error: string }> };
+            const fresh = (runResults ?? []).filter((run) => run.id && !announcedThisSession.current.has(run.id));
+            for (const run of fresh) {
+              const line = run.status === 'done'
+                ? `[RUN FINISHED] ${run.goal}: "${run.title}". ${run.saved}`.trim()
+                : `[RUN FAILED] ${run.goal}: ${run.error || 'unknown error'}`;
+              appendMessage('jarvis', line, 'system');
+              logTerminal(`${run.status === 'done' ? 'RUN FINISHED' : 'RUN FAILED'} // ${run.goal}`, run.status === 'done' ? 'info' : 'alert');
+              announcedThisSession.current.add(run.id);
+            }
+            if (fresh.length) {
+              await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announced', ids: fresh.map((run) => run.id) }) });
+            }
           }
-        }
-      } catch { /* inbox above still works; the next poll retries the announcement */ }
+        } catch { /* inbox above still works; an unconfirmed announcement retries on the next poll */ }
+      }
       // New waiting item: one line in the terminal log and a pulse on the bell. The first load only seeds.
       if (seen.current === null) seen.current = readSeen() ?? new Set(j.items.map((i) => i.id));
       let added = 0;

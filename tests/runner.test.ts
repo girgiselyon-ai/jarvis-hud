@@ -47,3 +47,20 @@ test('a run that finishes as draft after review writes the run_done audit like t
   assert.equal(audits.length, 1);
   assert.match(String(audits[0].detail), /draft after review/);
 });
+
+test('trailingRetryCount counts only the newest consecutive retries', async () => {
+  const { trailingRetryCount } = await import('../api/_lib/runner.ts');
+  assert.equal(trailingRetryCount([]), 0);
+  assert.equal(trailingRetryCount([{ kind: 'retry' }, { kind: 'retry' }]), 2);
+  assert.equal(trailingRetryCount([{ kind: 'retry' }, { kind: 'write' }, { kind: 'retry' }]), 1);
+  assert.equal(trailingRetryCount([{ kind: 'write' }]), 0);
+});
+
+test('a build run refuses to start when its project folder cannot be created', async () => {
+  const { fakeDb } = await import('./fakedb.ts');
+  const { runStart } = await import('../api/_lib/runner.ts');
+  const db = fakeDb();
+  const r = await runStart(db, 'build a dog shelter landing page', undefined, 'build', { name: 'dog-shelter' });
+  assert.equal(r.ok, false);
+  assert.match(String(r.error), /project folder/);
+});
