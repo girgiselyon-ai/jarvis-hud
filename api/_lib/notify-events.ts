@@ -74,6 +74,8 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // orchestrator: the pick is covered by run_started; a skipped paid provider already leaves a pending approval in WAITING FOR YOU
   'orchestrator_pick', 'orchestrator_skip',
   'profile_distilled',
+  // Memory Curator: systematic background pass; its proposals surface in WAITING FOR YOU instead
+  'run_curated',
   'promise_added', 'promise_proposed',
   // quality layer: the review verdict is a visible step on the run itself
   'quality_review',

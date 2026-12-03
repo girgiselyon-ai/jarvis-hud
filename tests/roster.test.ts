@@ -3,8 +3,11 @@ import assert from 'node:assert/strict';
 import { ROSTER, planCrew, crewSummary, rosterCatalog, planAdoption, defaultSkills } from '../src/lib/roster.ts';
 import { clampMaxActive } from '../api/_lib/runner.ts';
 
-test('the default roster holds the agreed 10 specialists, honest about today', () => {
-  assert.equal(ROSTER.length, 10, 'the default roster is exactly the approved 10 agents');
+test('the default roster holds the vision-doc specialist set, honest about today', () => {
+  // The doc's 12: coordinator, research, developer, architecture, QA, security, memory curator,
+  // personal assistant + the 4 business agents land separately (their descriptions need Elyon's OK).
+  // Current base: 9 agreed specialists + QA/Security split (2) + Memory Curator = 12.
+  assert.equal(ROSTER.length, 12, 'the default roster is exactly the vision-doc set before the business agents');
   for (const a of ROSTER) {
     assert.ok(a.name && a.role && a.canToday, `${a.id} needs a name, role and honest capability`);
   }
@@ -28,7 +31,8 @@ test('a big build pulls a crew with orchestrator and QA', () => {
   const ids = crew.map((a) => a.id);
   assert.ok(ids.includes('orchestrator'), 'orchestrator leads a multi-specialist job');
   assert.ok(ids.includes('saas-engineer') || ids.includes('developer'));
-  assert.ok(ids.includes('qa-security'), 'QA reviews anything being built');
+  assert.ok(ids.includes('qa-tester'), 'QA reviews anything being built');
+  assert.ok(!ids.includes('qa-security'), 'QA and security are separate agents now');
   assert.ok(ids.includes('graphic-designer'));
   assert.ok(ids.includes('copywriter'));
 });
@@ -69,4 +73,18 @@ test('the concurrency cap is a clamped user setting: 1-11, default 2', () => {
   assert.equal(clampMaxActive(0), 1);
   assert.equal(clampMaxActive(5), 5);
   assert.equal(clampMaxActive(99), 11);
+});
+
+test('the doc split: QA and Security are independent agents, Memory Curator exists, all honest', () => {
+  const ids = ROSTER.map((a) => a.id);
+  assert.ok(ids.includes('qa-tester') && ids.includes('security-reviewer'), 'QA and Security are separate');
+  assert.ok(ids.includes('memory-curator'), 'Memory Curator is on the roster');
+  assert.ok(!ids.includes('qa-security'), 'the combined agent is gone from the roster');
+  const sec = ROSTER.find((a) => a.id === 'security-reviewer')!;
+  assert.match(sec.canToday, /Defensive only/);
+  const qa = planCrew('security audit of permissions and secrets');
+  assert.ok(qa.some((a) => a.id === 'security-reviewer'), 'security words pull the Security Reviewer');
+  assert.ok(!qa.some((a) => a.id === 'qa-tester'), 'security words do not pull QA');
+  const mem = ROSTER.find((a) => a.id === 'memory-curator')!;
+  assert.ok(mem.notYet && /never deletes/i.test(mem.notYet), 'curator never edits approved memory alone');
 });

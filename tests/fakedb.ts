@@ -18,6 +18,7 @@ const match = (d: Doc, q: Doc): boolean =>
     if (v && typeof v === 'object' && '$in' in v) return v.$in.includes(val);
     if (v && typeof v === 'object' && '$nin' in v) return !v.$nin.includes(val);
     if (v && typeof v === 'object' && '$ne' in v) return val !== v.$ne;
+    if (v && typeof v === 'object' && '$exists' in v) return (val !== undefined) === v.$exists;
     if (v && typeof v === 'object' && '$lt' in v) return val < v.$lt;
     if (v && typeof v === 'object' && '$lte' in v) return val <= v.$lte;
     if (v && typeof v === 'object' && '$gt' in v) return val > v.$gt;
