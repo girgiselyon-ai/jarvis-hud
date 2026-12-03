@@ -790,7 +790,7 @@ export async function capabilityNote(db: any): Promise<string> {
  *  whichever channel collects a run first marks it announced, so it is announced exactly once.
  *  The reply payload carries them as runResults so the CLIENT shows them as visible RUN RESULTS
  *  messages - the facts never depend on the model choosing to relay them. */
-import { collectRunResults, type RunResult } from './_lib/run-results.js';
+import { collectRunResults, peekRunResults, type RunResult } from './_lib/run-results.js';
 export { collectRunResults, type RunResult } from './_lib/run-results.js';
 
 export async function runsNote(db: any, results: RunResult[]): Promise<string> {
@@ -920,7 +920,9 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (dbRef) {
       coreBlock = (await coreContext(dbRef)) + (await profileContext(dbRef));
       const recall = await recallPastConvos(dbRef, String(req.body?.query ?? ''), String(req.body?.convoId ?? ''), 2, String(req.body?.projectId ?? '').slice(0, 80));
-      runResults = await collectRunResults(dbRef);
+      // Two-phase like the poll path: peek here, the client renders the RUN RESULTS lines,
+      // then confirms via run_announced. A reply that never renders loses nothing.
+      runResults = await peekRunResults(dbRef);
       connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });

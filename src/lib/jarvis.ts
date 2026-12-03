@@ -185,6 +185,7 @@ export interface HonestyMeta {
   question?: string | null;
 }
 interface RunResultMsg {
+  id?: string;
   status: string;
   goal: string;
   title: string;
@@ -445,12 +446,19 @@ async function runTextCommand(raw: string): Promise<void> {
       calls = next.functionCalls;
     }
 
+    const renderedRunIds: string[] = [];
     for (const r of runResults) {
       const line = r.status === 'done'
         ? `[RUN FINISHED] ${r.goal}: "${r.title}". ${r.saved}`.trim()
         : `[RUN FAILED] ${r.goal}: ${r.error || 'unknown error'}`;
       appendMessage('jarvis', line, 'system');
       logTerminal(`${r.status === 'done' ? 'RUN FINISHED' : 'RUN FAILED'} // ${r.goal}`, r.status === 'done' ? 'info' : 'alert');
+      if (r.id) renderedRunIds.push(String(r.id));
+    }
+    // Two-phase confirm: the server only marks these announced AFTER they actually rendered above.
+    // Same dedupe point as the poll path (announced flag); an unconfirmed run is re-peeked next time.
+    if (renderedRunIds.length) {
+      void fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announced', ids: renderedRunIds }) }).catch(() => {});
     }
     if (text) {
       const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;

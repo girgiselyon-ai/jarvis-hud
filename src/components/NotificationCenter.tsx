@@ -135,6 +135,10 @@ export function NotificationCenter() {
 
   const seen = useRef<Set<string> | null>(null);
   const announcedThisSession = useRef<Set<string>>(new Set());
+  // In-flight guard: two overlapping polls must never render the same peeked run twice
+  //  (seen once on the recovery path - the confirm lands after the render, so the second
+  //  poll peeked the same still-unconfirmed run). One announcement pass at a time.
+  const announceBusy = useRef(false);
   const [fresh, setFresh] = useState(false);
   const load = useCallback(async () => {
     try {
@@ -148,7 +152,8 @@ export function NotificationCenter() {
       // Two-phase: peek, render, then confirm - so a lost render never loses the announcement.
       // Gated on 'synced': appending before the chat store's first remote pull would be overwritten
       // by hydration (that race ate one announcement once).
-      if (getSyncStatus() === 'synced') {
+      if (getSyncStatus() === 'synced' && !announceBusy.current) {
+        announceBusy.current = true;
         try {
           const rr = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announce' }) });
           if (rr.ok) {
@@ -167,6 +172,7 @@ export function NotificationCenter() {
             }
           }
         } catch { /* inbox above still works; an unconfirmed announcement retries on the next poll */ }
+        finally { announceBusy.current = false; }
       }
       // New waiting item: one line in the terminal log and a pulse on the bell. The first load only seeds.
       if (seen.current === null) seen.current = readSeen() ?? new Set(j.items.map((i) => i.id));
