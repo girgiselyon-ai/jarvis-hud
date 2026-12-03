@@ -286,6 +286,7 @@ export function NetworkPanel() {
                   {(p.category !== 'image' && p.category !== 'search') && (
                   <>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).privacyPolicyAccepted} onChange={(e) => editProvider(p, { privacyPolicyAccepted: e.target.checked })} />privacy policy reviewed</label>
+                  <label className="flex items-center gap-1.5" title="On: JARVIS knows what this provider charges (free tier or published prices), so an ordinary call runs without asking and only an estimate above the ASK ABOVE USD limit asks first. Off: EVERY call through this provider waits for your approval."><input type="checkbox" checked={pol(p).pricingKnown} onChange={(e) => editProvider(p, { pricingKnown: e.target.checked })} />pricing known (off = every call asks first)</label>
                   <label className="flex items-center gap-1.5"><input type="checkbox" checked={pol(p).allowAutomaticRouting} onChange={(e) => editProvider(p, { allowAutomaticRouting: e.target.checked })} />allow automatic routing</label>
                   </>
                   )}

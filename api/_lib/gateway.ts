@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
+import { FREE_PRICING_KNOWN } from './provider-records.js';
 
 type Doc = Record<string, any>;
 
@@ -111,8 +112,11 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { findings: d.findings });
 
   const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt);
-  const est = estimateUsd(pol.pricingKnown === true, r.prompt);
-  const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || pol.pricingKnown !== true);
+  // pricingKnown: the stored record wins; with NO record the declared free-tier default applies,
+  //  so a fresh install never pauses free providers for an approval (mirrors the network overview read).
+  const priced = pol ? pol.pricingKnown === true : FREE_PRICING_KNOWN.has(r.provider);
+  const est = estimateUsd(priced, r.prompt);
+  const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || !priced);
   const appr = db.collection('net_approvals');
   if (needsApproval) {
     const rec: Doc | null = r.approvalId ? await appr.findOne({ _id: r.approvalId }) : null;

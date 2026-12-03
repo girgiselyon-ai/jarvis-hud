@@ -76,6 +76,13 @@ export const PROVIDER_QUALITY: Record<string, { quality: number; privacy: Privac
   groq: { quality: 3, privacy: 'cloud' },
   manus: { quality: 3, privacy: 'cloud' },
 };
+/** Builtin providers with a real free tier JARVIS uses by default: their pricing counts as known ($0),
+ *  so automatic calls never pause for an approval (Elyon's product directive 2026-12-03:
+ *  "known free-tier providers come marked pricingKnown by default"). Read as the EFFECTIVE default
+ *  when no policy record exists; an existing record keeps whatever the user set until they toggle it.
+ *  Paid providers (openai, anthropic, manus) stay unpriced-known=false: every call asks first. */
+export const FREE_PRICING_KNOWN: ReadonlySet<string> = new Set(['groq', 'gemini', 'openrouter', 'tavily', 'cloudflare', 'huggingface', 'pollinations']);
+
 /** Task types that prefer the highest declared quality among strength-matched providers. */
 export const QUALITY_ROUTED: ReadonlySet<TaskType> = new Set(['analysis', 'code']);
 

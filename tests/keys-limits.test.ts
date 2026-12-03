@@ -122,3 +122,30 @@ test('C4: limitsView aggregates a 7-day reliability block per provider', async (
   assert.equal(gem.state, 'ok');
   assert.equal(v.reliability.days, 7);
 });
+
+test('C5: free-tier providers default pricingKnown with NO record; existing records keep their stored value', async () => {
+  const { overview } = await import('../api/network.ts');
+  const db = fakeDb();
+  // Elyon's case: a record that exists but predates the flag keeps pricingKnown false until he toggles
+  await db.collection('net_policy').insertOne({ _id: 'groq', enabled: true });
+  const ov = await overview(db);
+  const groq = ov.providers.find((p: any) => p.id === 'groq');
+  assert.equal(groq.policy.pricingKnown, false, 'existing record untouched');
+  // fresh providers (no record): free-tier default ON, paid stays OFF
+  const openrouter = ov.providers.find((p: any) => p.id === 'openrouter');
+  const openai = ov.providers.find((p: any) => p.id === 'openai');
+  assert.equal(openrouter.policy.pricingKnown, true, 'free-tier default on a fresh record');
+  assert.equal(openai.policy.pricingKnown, false, 'paid provider never defaults on');
+});
+
+test('C5: gateway applies the free-tier default when no policy record exists', async () => {
+  const { estimateUsd } = await import('../api/_lib/gateway.ts');
+  const { FREE_PRICING_KNOWN } = await import('../api/_lib/provider-records.ts');
+  // the dispatch read: pol ? pol.pricingKnown === true : FREE_PRICING_KNOWN.has(provider)
+  assert.equal(FREE_PRICING_KNOWN.has('groq'), true);
+  assert.equal(FREE_PRICING_KNOWN.has('gemini'), true);
+  assert.equal(FREE_PRICING_KNOWN.has('openai'), false);
+  assert.equal(FREE_PRICING_KNOWN.has('anthropic'), false);
+  // with pricing known, an ordinary prompt estimates way below the 0.5 ask threshold
+  assert.ok(estimateUsd(true, 'x'.repeat(4000)) < 0.5);
+});

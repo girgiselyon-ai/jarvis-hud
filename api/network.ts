@@ -7,7 +7,7 @@ import { PROVIDERS_META } from './_lib/providers-meta.js';
 import { manusVerify } from './_lib/manus.js';
 import { checkUrl, isPrivateIp } from './_lib/research.js';
 import { searchLadder } from './_lib/web.js';
-import { providerRecords } from './_lib/provider-records.js';
+import { providerRecords, FREE_PRICING_KNOWN } from './_lib/provider-records.js';
 import { usageAlertsScan, usageAlertsOpen } from './_lib/usage-alerts.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
@@ -186,7 +186,10 @@ export async function overview(db: any): Promise<Doc> {
   const spend = { day: budgetRows.filter((r) => r.day === day).reduce((a, r) => a + (r.usd ?? 0), 0), month: budgetRows.reduce((a, r) => a + (r.usd ?? 0), 0) };
   const providers = all.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
-    const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
+    const storedPol = pols.find((x: Doc) => x._id === p.id);
+    // pricingKnown: honest about what is stored - an existing record keeps its value (absent = false);
+    //  only a provider with NO record yet gets the free-tier default.
+    const pol = { ...PROVIDER_DEFAULT, ...(storedPol ?? {}), pricingKnown: storedPol ? storedPol.pricingKnown === true : FREE_PRICING_KNOWN.has(p.id) };
     delete (pol as Doc)._id;
     return {
       id: p.id, name: p.name, category: p.category, docs: p.docs, keyLink: (p as Doc).keyLink ?? '', keyHow: (p as Doc).keyHow ?? '', registry: p.registry, baseUrl: p.baseUrl, model: p.model, local: regLocal.has(p.id),
