@@ -2,6 +2,20 @@
 
 Status: APPROVED as a concept by Elyon. NOT STARTED. No code, no deploy. Build comes after the current plan closes.
 
+## North-star scope (Elyon, Dec 4)
+The dashboard is his main control center: "and from it we can access anything". One front door to everything JARVIS can do, not only a status display.
+
+Constraint, stated plainly: access goes through JARVIS's own permission layer.
+- Whatever JARVIS is permitted to do is reachable from the dashboard.
+- Anything forbidden to JARVIS stays forbidden.
+- Sensitive actions (publishing, payments, deletion) still take his explicit approval, through the same approval cards.
+- The dashboard adds NO new authority, only a unified surface. It has no separate permissions, keys or bypass.
+
+Build order, staged:
+1. Data-only (the concept above).
+2. Actions JARVIS is already permitted to perform, routed through JARVIS's existing tools, gates, DLP and audit.
+No build until the JARVIS redesign lands.
+
 ## 1. Concept
 A fork of the JARVIS codebase that becomes a mission-control center for Elyon and Lucy. It keeps the cosmos / HUD spirit of the neuro-cosmos interface, but the content is OUR shared work, not a live AI brain.
 
