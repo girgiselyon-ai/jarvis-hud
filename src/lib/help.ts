@@ -78,7 +78,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   companion: {
     title: 'COMPANION',
     what: 'Pair a phone or computer so JARVIS can run a fixed list of commands on it.',
-    steps: ['1 DEVICES: PAIR NEW DEVICE gives a one-time code to enter in the companion app.', '2 NEW COMMAND: pick device and command, fill it in, REQUEST. Nothing runs yet.', '3 QUEUE: every command waits for your APPROVE on its exact payload and expires in 2 minutes. The number on the button is how many wait.'],
+    steps: ['1 DEVICES: PAIR NEW DEVICE gives a one-time code to enter in the companion app. COMMANDS on a paired device picks which command types it accepts (all on by default); a switched-off command is refused before the queue and the refusal is audited.', '2 NEW COMMAND: pick device and command, fill it in, REQUEST. Nothing runs yet.', '3 QUEUE: every command waits for your APPROVE on its exact payload and expires in 2 minutes. The number on the button is how many wait.'],
   },
 
   files: {

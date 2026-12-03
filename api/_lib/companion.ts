@@ -197,6 +197,11 @@ export async function queueCommand(db: any, deviceId: string, type: unknown, arg
   if (isCloud && type !== 'browser_read' && type !== 'browser_shot') return { ok: false, error: 'the cloud browser only reads or photographs public web pages' };
   const v = validateCommand(type, args);
   if (!v.ok) return v;
+  // Per-device whitelist: when set, only the listed command types may be queued for this device.
+  if (!isCloud && Array.isArray(dev.allow) && !dev.allow.includes(v.type)) {
+    await audit(db, 'device_command_blocked', deviceId, `${v.type} is switched off for ${String(dev.name).slice(0, 40)}`);
+    return { ok: false, error: `"${v.type}" is switched off for this device. Switch it on under 1 DEVICES > COMMANDS first.` };
+  }
   const pending = (await db.collection('dev_commands').find({ status: 'pending_approval' }).toArray()).length;
   if (pending >= MAX_PENDING) return { ok: false, error: 'too many commands waiting for approval' };
   if (source === 'model') {
@@ -217,6 +222,23 @@ export async function decideCommand(db: any, id: string, approve: boolean, hash 
   const set = approve ? { status: 'approved', approvedAt: new Date().toISOString(), approvedHash: c.hash, approvedUntil: new Date(Date.now() + APPROVAL_SECONDS * 1000).toISOString() } : { status: 'rejected' };
   await db.collection('dev_commands').updateOne({ _id: id }, { $set: set });
   await audit(db, approve ? 'device_command_approved' : 'device_command_rejected', id, c.type);
+  return { ok: true };
+}
+
+/** Per-device command whitelist. types omitted/null resets to the default (every whitelisted command). */
+export async function setDeviceAllow(db: any, id: string, types: unknown): Promise<{ ok: boolean; error?: string }> {
+  const d: Doc | null = await db.collection('dev_devices').findOne({ _id: id });
+  if (!d || d.revoked) return { ok: false, error: 'unknown or revoked device' };
+  if (types === null || types === undefined) {
+    await db.collection('dev_devices').updateOne({ _id: id }, { $unset: { allow: '' } });
+    await audit(db, 'device_allow_updated', id, `${String(d.name).slice(0, 40)}: all commands (default)`);
+    return { ok: true };
+  }
+  if (!Array.isArray(types)) return { ok: false, error: 'types must be a list of command names' };
+  const list = [...new Set(types.map((t) => String(t)))];
+  if (list.some((t) => !Object.hasOwn(WHITELIST, t))) return { ok: false, error: 'only command names from the whitelist' };
+  await db.collection('dev_devices').updateOne({ _id: id }, { $set: { allow: list } });
+  await audit(db, 'device_allow_updated', id, `${String(d.name).slice(0, 40)}: ${list.length} command type(s) on`);
   return { ok: true };
 }
 

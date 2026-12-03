@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
-import { deleteArtifact, listArtifacts, saveArtifact, canon, payloadHash, WHITELIST, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, validateCommand } from '../api/_lib/companion.ts';
+import { deleteArtifact, listArtifacts, saveArtifact, canon, payloadHash, WHITELIST, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, setDeviceAllow, validateCommand } from '../api/_lib/companion.ts';
 
 const approve = async (db: any, id: string) => decideCommand(db, id, true, (await db.collection('dev_commands').findOne({ _id: id })).hash);
 const setup = async () => {
@@ -183,4 +183,41 @@ test('file_write_binary: images JARVIS created only, exact extension, base64 and
   assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: b64, mime: 'text/plain' }).ok, false);
   assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: 'not base64!!', mime: 'image/png' }).ok, false);
   assert.equal(validateCommand('file_write_binary', { path: '/tmp/a.png', contentBase64: 'A'.repeat(900001), mime: 'image/png' }).ok, false);
+});
+
+test('per-device whitelist: off types are refused and audited, on types queue, reset restores default', async () => {
+  const { db, dev } = await setup();
+  // default: everything allowed
+  assert.ok((await queueCommand(db, dev._id, 'ping', {})).ok);
+  // restrict to ping + file_read only
+  const r = await setDeviceAllow(db, dev._id, ['ping', 'file_read']);
+  assert.ok(r.ok);
+  assert.deepEqual((await db.collection('dev_devices').findOne({ _id: dev._id })).allow, ['ping', 'file_read']);
+  // a switched-off type never reaches the queue and the refusal is audited
+  const blocked = await queueCommand(db, dev._id, 'run_command', { command: 'echo hi' });
+  assert.equal(blocked.ok, false);
+  assert.match((blocked as any).error, /switched off/);
+  assert.equal((await db.collection('dev_commands').find({ type: 'run_command' }).toArray()).length, 0);
+  assert.ok((await db.collection('net_audit').find({ type: 'device_command_blocked' }).toArray()).length >= 1);
+  // a switched-on type still queues
+  assert.ok((await queueCommand(db, dev._id, 'ping', {})).ok);
+  assert.ok((await queueCommand(db, dev._id, 'file_read', { path: '/tmp/a.txt' })).ok);
+  // reset to default
+  assert.ok((await setDeviceAllow(db, dev._id, null)).ok);
+  assert.equal((await db.collection('dev_devices').findOne({ _id: dev._id })).allow, undefined);
+  assert.ok((await queueCommand(db, dev._id, 'run_command', { command: 'echo hi' })).ok);
+});
+
+test('per-device whitelist: validation and audit of the change itself', async () => {
+  const { db, dev } = await setup();
+  assert.equal((await setDeviceAllow(db, dev._id, ['ping', 'shell'])).ok, false);
+  assert.equal((await setDeviceAllow(db, dev._id, 'ping')).ok, false);
+  assert.equal((await setDeviceAllow(db, 'no-such-device', ['ping'])).ok, false);
+  // an empty list is a real state: everything off
+  assert.ok((await setDeviceAllow(db, dev._id, [])).ok);
+  assert.equal((await queueCommand(db, dev._id, 'ping', {})).ok, false);
+  assert.ok((await db.collection('net_audit').find({ type: 'device_allow_updated' }).toArray()).length >= 1);
+  // revoked devices cannot be reconfigured
+  await revokeDevice(db, dev._id);
+  assert.equal((await setDeviceAllow(db, dev._id, ['ping'])).ok, false);
 });

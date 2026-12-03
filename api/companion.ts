@@ -30,7 +30,7 @@ import { markRunsAnnounced, peekRunResults, unannounceRun } from './_lib/run-res
 import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
 import { webFetch, webSearch, webStatus, setWebEnabled, mapsSearch, mapsStatus, cfSourceSearch } from './_lib/web.js';
 import { proposePaidTool, decidePaidTool } from './_lib/paid-tools.js';
-import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
+import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, setDeviceAllow, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
 
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
@@ -310,6 +310,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'approve') { const c: any = await db.collection('dev_commands').findOne({ _id: String(b.id ?? '') }); if (c?.deviceId === CLOUD_ID) await runCloudCommand(db, c._id); }
       } else if (a === 'revoke') {
         if (!(await revokeDevice(db, String(b.id ?? '')))) { res.status(400).json({ error: 'unknown device' }); return; }
+      } else if (a === 'device_allow') {
+        const r = await setDeviceAllow(db, String(b.id ?? ''), b.types);
+        if (!r.ok) { res.status(400).json({ error: r.error }); return; }
       } else {
         res.status(400).json({ error: 'unknown action' });
         return;
@@ -392,7 +395,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(405).json({ error: 'method not allowed' });
       return;
     }
-    const devices = [...(await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked })), { id: CLOUD_ID, name: CLOUD_NAME, createdAt: null, lastSeen: null, revoked: false, cloud: true }];
+    const devices = [...(await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked, allow: Array.isArray(d.allow) ? d.allow : null })), { id: CLOUD_ID, name: CLOUD_NAME, createdAt: null, lastSeen: null, revoked: false, cloud: true }];
     const commands = (await db.collection('dev_commands').find({}).sort({ createdAt: -1 }).limit(20).toArray()).map((c: any) => ({ id: c._id, deviceId: c.deviceId, type: c.type, args: c.args, status: c.status, source: c.source ?? 'user', hash: c.hash ?? '', hasImage: !!c.image, createdAt: c.createdAt, approvedUntil: c.approvedUntil ?? null, result: c.result ?? null }));
     res.status(200).json({ devices, commands, whitelist: WHITELIST, approvalSeconds: APPROVAL_SECONDS });
   } catch {

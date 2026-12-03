@@ -58,6 +58,7 @@ class Col {
       return { modifiedCount: 0 };
     }
     for (const [k, v] of Object.entries(u.$inc ?? {})) d[k] = (d[k] ?? 0) + (v as number);
+    for (const k of Object.keys(u.$unset ?? {})) delete d[k];
     Object.assign(d, u.$set ?? {});
     return { modifiedCount: 1 };
   }

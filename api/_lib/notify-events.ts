@@ -37,7 +37,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'media_job_failed', 'media_provider_fallback', 'media_saved', 'media_save_failed',
   // security
   'kill_switch_activated', 'kill_switch_deactivated',
-  'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch',
+  'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch', 'device_command_blocked',
   'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied',
   'selfscan_report',
   // a due reminder must reach him
@@ -66,7 +66,7 @@ export const SKIP_TYPES: ReadonlySet<string> = new Set([
   // routine success noise
   'mcp_call', 'web_search', 'web_fetch', 'maps_search', 'cf_search', 'paid_tool_proposed', 'paid_tool_approved', 'paid_tool_rejected', 'paid_tool_done', 'manus_task_started', 'manus_task_done', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
   // user-initiated confirmations (the click itself is the feedback)
-  'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'drive_upload_started',
+  'task_pause', 'task_resume', 'task_stop', 'task_steer', 'task_deleted', 'tasks_cleared', 'device_pair_code', 'device_allow_updated', 'drive_upload_started',
   'learning_switch', 'drive_auto_mkdir', 'learn_project_routed', 'drive_project_folder', 'drive_mock_file', 'drive_auto_create_setting', 'web_setting',
   'drive_connect_started', 'gw_connect_started', 'local_check', 'gw_auto_done', 'gw_watch_saved', 'gw_watch_queued',
   // reminder management clicks are their own feedback

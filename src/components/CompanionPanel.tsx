@@ -6,7 +6,7 @@ import { continueAfterBrowser, continueAfterDecision } from '../lib/jarvis';
 import { SectionBar } from './TabFrame';
 import { ApprovalCard } from './ApprovalCard';
 
-interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean; cloud?: boolean }
+interface Dev { id: string; name: string; lastSeen: string | null; revoked: boolean; cloud?: boolean; allow: string[] | null }
 interface Cmd { id: string; deviceId: string; type: string; args: Record<string, any>; status: string; source: string; hash: string; hasImage: boolean; approvedUntil: string | null; result: string | null }
 interface WL { risk: 'low' | 'read' | 'high'; desc: string }
 const FIELDS: Record<string, Array<{ k: string; ph: string; area?: boolean }>> = {
@@ -52,6 +52,8 @@ export function CompanionPanel() {
   const [err, setErr] = useState('');
   const [sec, setSec] = useState<'devices' | 'queue' | 'new'>('devices');
   const [f, setF] = useState<{ deviceId: string; type: string; v: Record<string, string> }>({ deviceId: '', type: 'ping', v: {} });
+  const [allowOpen, setAllowOpen] = useState<string | null>(null);
+  const [allowPick, setAllowPick] = useState<Record<string, string[]>>({});
 
   const apply = (j: any) => {
     setDevices(j.devices ?? []);
@@ -127,9 +129,33 @@ export function CompanionPanel() {
         <div className="flex flex-col gap-1.5">
           {realActive.length === 0 && <div className="font-mono-tech text-[11px] text-[var(--text-dim)]">no PC paired. The cloud browser below still works for public web pages.</div>}
           {devices.map((d) => (
-            <div key={d.id} className="flex items-center justify-between gap-2 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
-              <span>{d.name} . {d.cloud ? 'ALWAYS AVAILABLE . only reads or photographs public web pages' : d.revoked ? 'REVOKED' : d.lastSeen && Date.now() - Date.parse(d.lastSeen) < 30000 ? 'ONLINE' : 'OFFLINE'}</span>
-              {!d.revoked && !d.cloud && <button className={btn} onClick={() => { if (window.confirm('Revoke this device? It must be paired again with a new code.')) void post({ action: 'revoke', id: d.id }); }}>REVOKE</button>}
+            <div key={d.id} className="flex flex-col gap-1.5 font-mono-tech text-[11px] border border-[rgba(var(--primary-rgb),0.15)] rounded-lg px-2 py-1">
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span>{d.name} . {d.cloud ? 'ALWAYS AVAILABLE . only reads or photographs public web pages' : d.revoked ? 'REVOKED' : d.lastSeen && Date.now() - Date.parse(d.lastSeen) < 30000 ? 'ONLINE' : 'OFFLINE'}
+                  {!d.cloud && !d.revoked && <span className="text-[var(--text-dim)]"> . {Array.isArray(d.allow) ? `${d.allow.length}/${Object.keys(types).length} commands on` : 'all commands on (default)'}</span>}
+                </span>
+                <span className="flex gap-1.5">
+                  {!d.revoked && !d.cloud && <button className={btn} onClick={() => { setAllowOpen(allowOpen === d.id ? null : d.id); setAllowPick((p) => ({ ...p, [d.id]: Array.isArray(d.allow) ? d.allow : Object.keys(types) })); }}>COMMANDS</button>}
+                  {!d.revoked && !d.cloud && <button className={btn} onClick={() => { if (window.confirm('Revoke this device? It must be paired again with a new code.')) void post({ action: 'revoke', id: d.id }); }}>REVOKE</button>}
+                </span>
+              </div>
+              {allowOpen === d.id && !d.cloud && (
+                <div className="flex flex-col gap-1 border-t border-[rgba(var(--primary-rgb),0.15)] pt-1.5">
+                  <span className="text-[var(--text-dim)]">Which commands this device accepts. Anything switched off is refused before it ever reaches the queue (refusals are audited). Every command still waits for your APPROVE on its exact payload.</span>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-3">
+                    {Object.keys(types).map((t) => (
+                      <label key={t} className="flex gap-1.5 items-center">
+                        <input type="checkbox" checked={(allowPick[d.id] ?? []).includes(t)} onChange={(e) => setAllowPick((p) => ({ ...p, [d.id]: e.target.checked ? [...(p[d.id] ?? []), t] : (p[d.id] ?? []).filter((x) => x !== t) }))} />
+                        <span className={RISK_CLASS[types[t]?.risk ?? 'low']}>{t}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <span className="flex gap-1.5">
+                    <button className={btn} onClick={() => void post({ action: 'device_allow', id: d.id, types: allowPick[d.id] ?? [] }).then((j) => { if (j) { reportResult(`Command whitelist saved for ${d.name} (audited).`); setAllowOpen(null); } })}>SAVE WHITELIST</button>
+                    <button className={btn} onClick={() => void post({ action: 'device_allow', id: d.id, types: null }).then((j) => { if (j) { reportResult(`${d.name} back to all commands (audited).`); setAllowOpen(null); } })}>RESET TO ALL</button>
+                  </span>
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -144,7 +170,7 @@ export function CompanionPanel() {
             {active.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <select className={input} value={f.type} onChange={(e) => setF({ ...f, type: e.target.value, v: {} })}>
-            {Object.keys(types).map((t) => <option key={t} value={t}>{t}</option>)}
+            {Object.keys(types).filter((t) => { const dd = devices.find((x) => x.id === dev); return !dd || dd.cloud ? true : !Array.isArray(dd.allow) || dd.allow.includes(t); }).map((t) => <option key={t} value={t}>{t}</option>)}
           </select>
           {(FIELDS[f.type] ?? []).map((fd) => fd.area
             ? <textarea key={fd.k} className={input + ' w-full min-h-[60px]'} placeholder={fd.ph} value={f.v[fd.k] ?? ''} onChange={(e) => setF({ ...f, v: { ...f.v, [fd.k]: e.target.value } })} />
