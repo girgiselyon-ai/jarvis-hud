@@ -8,7 +8,7 @@ import { driveReadText } from './_lib/drive.js';
 import { runSheetsNow } from './_lib/gsheets.js';
 import { runDocsNow } from './_lib/gdocs.js';
 import { runTasksNow } from './_lib/gtasks.js';
-import { decideGwAction, gwCallback, gwDisconnect, gwProductDisconnect, gwProductStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
+import { decideGwAction, gwCallback, gwDisconnect, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
@@ -259,6 +259,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a.startsWith('gw_')) {
         const host = String(req.headers.host);
         if (a === 'gw_start') { const r = await gwStart(db, host); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gw_products_start') { const r = await gwProductsStart(db, host, b.selection); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_product_start') { const r = await gwProductStart(db, host, b.product, b.level); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_product_disconnect') { const r = await gwProductDisconnect(db, b.product); res.status(r.ok ? 200 : 400).json({ ...r, products: await gwProductsStatus(db) }); return; }
         if (a === 'gw_disconnect') { res.status(200).json({ ...(await gwDisconnect(db)), status: await gwStatus(db) }); return; }

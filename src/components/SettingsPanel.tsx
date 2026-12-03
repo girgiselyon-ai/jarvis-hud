@@ -264,17 +264,17 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
       setGwNote(r.j.error ?? 'could not start the connection');
     }
     const appliedProducts: string[] = [];
-    let connectNext: { id: string; level: 'read' | 'write' } | null = null;
+    const connectAll: { product: string; level: 'read' | 'write' }[] = [];
     for (const [pid, d] of Object.entries(dGwp)) {
       if (!d) continue;
       const cur = gw?.products?.find((x) => x.id === pid);
       if (!d.on && cur?.connected) { await driveCall('gw_product_disconnect', { product: pid }); changed.push(`${pid}=off`); appliedProducts.push(pid); }
-      else if (d.on && (!cur?.connected || (cur.level ?? 'read') !== d.level)) { connectNext = connectNext ?? { id: pid, level: d.level }; }
+      else if (d.on && (!cur?.connected || (cur.level ?? 'read') !== d.level)) { connectAll.push({ product: pid, level: d.level }); }
       else appliedProducts.push(pid);
     }
-    if (connectNext) {
-      const r = await driveCall('gw_product_start', { product: connectNext.id, level: connectNext.level });
-      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `${connectNext.id}=connect requested(${connectNext.level})`].join(' ') }); window.location.href = r.j.url; return; }
+    if (connectAll.length) {
+      const r = await driveCall('gw_products_start', { selection: connectAll });
+      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `google combined consent requested: ${connectAll.map((x) => `${x.product}(${x.level})`).join(',')}`].join(' ') }); window.location.href = r.j.url; return; }
       setGwNote(r.j.error ?? 'could not start the connection');
     }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
@@ -404,7 +404,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
       )}
       {sec === 'google' && (
         <>
-          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Your Google products in one place. Each product has its own switch, its own permission level and its own Google consent screen, one at a time. The consent you give at connect time covers what that product may do at that level: JARVIS never asks again for a permission a connection already granted, and anything beyond the level waits until you raise it here.</div>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Your Google products in one place. Each product has its own switch, its own permission level. Tick the ones you want, pick levels, press SAVE once: ONE Google consent screen covers them all. The consent you give at connect time covers what that product may do at that level: JARVIS never asks again for a permission a connection already granted, and anything beyond the level waits until you raise it here.</div>
       <div className="flex flex-col gap-1">
         <div className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
           <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
@@ -462,7 +462,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
             </div>
           );
         })}
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Turning a product on, or raising its level, opens Google's consent for exactly that product when you press SAVE (one consent at a time: if several are waiting, SAVE starts the first, then press SAVE again for the next). Turning one off revokes its access at Google and deletes the saved token.</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Turning a product on, or raising its level, opens Google's consent for exactly that product when you press SAVE (ONE Google consent screen covers everything you ticked, each product at the level you chose). Turning one off revokes its access at Google and deletes the saved token.</span>
       </div>
         </>
       )}

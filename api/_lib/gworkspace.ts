@@ -120,6 +120,19 @@ export async function gwCallback(db: any, host: string, code: string, state: str
   const j: any = await r.json().catch(() => ({}));
   if (!r.ok || !j.refresh_token) { await audit(db, 'gw_connect_failed', 'gworkspace', `token exchange ${r.status}`); return { ok: false, error: 'token' }; }
   const granted = new Set(String(j.scope ?? '').split(/\s+/).filter(Boolean));
+  // Combined flow: ONE consent for several products. The granted set must be EXACTLY the selected scopes together.
+  if (Array.isArray(st.selection)) {
+    const sel: { product: string; level: string }[] = st.selection;
+    const want = new Set<string>();
+    for (const x of sel) { const sc = gwProductScope(x.product, x.level); if (sc) want.add(sc); }
+    if (!sel.length || want.size !== sel.length) { await audit(db, 'gw_product_connect_failed', 'gworkspace', 'combined selection invalid, refused'); return { ok: false, error: 'scope' }; }
+    if (granted.size !== want.size || ![...want].every((x) => granted.has(x))) { await audit(db, 'gw_product_connect_failed', 'gworkspace', `combined consent: granted scopes do not match the ${want.size} selected exactly, refused`); return { ok: false, error: 'scope' }; }
+    const grp = crypto.randomBytes(8).toString('hex');
+    const since = new Date().toISOString();
+    for (const x of sel) await db.collection('gw_products').updateOne({ _id: x.product }, { $set: { ...seal(j.refresh_token, key), level: x.level === 'write' ? 'write' : 'read', since, grp } }, { upsert: true });
+    await audit(db, 'gw_product_connected', 'gworkspace', `combined consent: ${sel.map((x) => `${x.product} ${x.level === 'write' ? 'read+write+edit' : 'read-only'}`).join(', ')}`.slice(0, 150));
+    return { ok: true };
+  }
   // Per-product flow: the granted set must be EXACTLY the one scope this product+level asked for.
   if (typeof st.product === 'string') {
     const scope = gwProductScope(st.product, st.level);
@@ -176,6 +189,29 @@ export async function gwProductStart(db: any, host: string, product: unknown, le
   return { ok: true, url: `https://accounts.google.com/o/oauth2/v2/auth?${p}` };
 }
 
+/** Start ONE Google consent screen for several products at once (each with its own level). */
+export async function gwProductsStart(db: any, host: string, selection: unknown): Promise<{ ok: true; url: string; count: number } | { ok: false; error: string }> {
+  if (!Array.isArray(selection) || !selection.length || selection.length > Object.keys(GW_PRODUCTS).length) return { ok: false, error: 'pick at least one Google product' };
+  const seen = new Set<string>();
+  const sel: { product: string; level: string }[] = [];
+  for (const x of selection) {
+    const product = String((x as Doc)?.product ?? ''); const level = String((x as Doc)?.level ?? '');
+    if (seen.has(product) || !gwProductScope(product, level)) return { ok: false, error: 'unknown Google product or permission level' };
+    seen.add(product); sel.push({ product, level });
+  }
+  if (!gwConfigured()) return { ok: false, error: 'Google OAuth is not set up on the server yet (needs the Google client id and secret).' };
+  const state = crypto.randomBytes(24).toString('hex');
+  await db.collection('gw_state').deleteMany({});
+  await db.collection('gw_state').insertOne({ _id: state, at: Date.now(), selection: sel });
+  const scope = sel.map((x) => gwProductScope(x.product, x.level) as string).join(' ');
+  const p = new URLSearchParams({
+    client_id: process.env.GOOGLE_CLIENT_ID as string, redirect_uri: gwRedirectUri(host), response_type: 'code', scope,
+    access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state,
+  });
+  await audit(db, 'gw_product_connect_started', 'gworkspace', `combined consent for ${sel.length}: ${sel.map((x) => `${x.product}(${x.level})`).join(', ')}`.slice(0, 150));
+  return { ok: true, url: `https://accounts.google.com/o/oauth2/v2/auth?${p}`, count: sel.length };
+}
+
 /** Disconnect one product: revoke its token at Google, delete the sealed local copy. */
 export async function gwProductDisconnect(db: any, product: unknown): Promise<{ ok: boolean; revoked: boolean }> {
   const id = String(product ?? '');
@@ -184,7 +220,9 @@ export async function gwProductDisconnect(db: any, product: unknown): Promise<{ 
   const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
   let revoked = false;
   const key = masterKey();
-  if (c?.ct && key) {
+  // Products connected in one combined consent share one Google token: revoke it only when the last of them goes.
+  const shared = c?.grp ? (await db.collection('gw_products').find({ grp: c.grp }).toArray()).some((x: Doc) => String(x._id) !== id) : false;
+  if (c?.ct && key && !shared) {
     try {
       const rt = open(c, key);
       const r = await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: rt }) });
@@ -192,7 +230,7 @@ export async function gwProductDisconnect(db: any, product: unknown): Promise<{ 
     } catch { /* we still delete our copy below */ }
   }
   await db.collection('gw_products').deleteOne({ _id: id });
-  await audit(db, 'gw_product_disconnected', 'gworkspace', `${meta.label}: ${revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)'}`);
+  await audit(db, 'gw_product_disconnected', 'gworkspace', `${meta.label}: ${shared ? 'local copy deleted (the Google token is shared with other connected products, so it stays until the last one is switched off)' : revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)'}`);
   return { ok: true, revoked };
 }
 

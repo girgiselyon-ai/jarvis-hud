@@ -132,3 +132,51 @@ test('a product access token refreshes from that product own sealed grant', asyn
   assert.equal(t, 'at-p2');
   assert.equal(await gwProductToken(db, 'bogus'), null);
 });
+
+import { gwProductsStart } from '../api/_lib/gworkspace';
+test('combined consent: one URL carries every selected scope, callback needs the exact set, products share one token group', async () => {
+  const db = fakeDb();
+  const r: any = await gwProductsStart(db, 'h.example', [{ product: 'sheets', level: 'write' }, { product: 'docs', level: 'read' }, { product: 'youtube', level: 'read' }]);
+  assert.equal(r.ok, true);
+  const sc = new URL(r.url).searchParams.get('scope')!.split(' ').sort();
+  assert.deepEqual(sc, [GW_PRODUCTS.docs.levels.read, GW_PRODUCTS.sheets.levels.write, GW_PRODUCTS.youtube.levels.read].sort());
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = sc.join(' ');
+  const ok = await gwCallback(db, 'h.example', 'code', st._id);
+  assert.equal(ok.ok, true);
+  const a: any = await db.collection('gw_products').findOne({ _id: 'sheets' });
+  const b: any = await db.collection('gw_products').findOne({ _id: 'docs' });
+  assert.equal(a.level, 'write'); assert.equal(b.level, 'read'); assert.equal(a.grp, b.grp);
+  // a grant missing one scope is refused and stores nothing new
+  const db2 = fakeDb();
+  await gwProductsStart(db2, 'h.example', [{ product: 'sheets', level: 'write' }, { product: 'docs', level: 'read' }]);
+  const st2: any = (await db2.collection('gw_state').find({}).toArray())[0];
+  grantedScope = GW_PRODUCTS.sheets.levels.write;
+  assert.equal((await gwCallback(db2, 'h.example', 'code', st2._id)).ok, false);
+  assert.equal(await db2.collection('gw_products').findOne({ _id: 'sheets' }), null);
+  // extra scope refused too
+  await gwProductsStart(db2, 'h.example', [{ product: 'sheets', level: 'write' }]);
+  const st3: any = (await db2.collection('gw_state').find({}).toArray())[0];
+  grantedScope = `${GW_PRODUCTS.sheets.levels.write} ${GW_PRODUCTS.docs.levels.write}`;
+  assert.equal((await gwCallback(db2, 'h.example', 'code', st3._id)).ok, false);
+});
+
+test('combined consent rejects bad selections', async () => {
+  const db = fakeDb();
+  assert.equal((await gwProductsStart(db, 'h', [])).ok, false);
+  assert.equal((await gwProductsStart(db, 'h', [{ product: 'youtube', level: 'write' }])).ok, false);
+  assert.equal((await gwProductsStart(db, 'h', [{ product: 'sheets', level: 'read' }, { product: 'sheets', level: 'write' }])).ok, false);
+});
+
+test('disconnecting one of a combined group keeps the shared Google token until the last one', async () => {
+  const db = fakeDb();
+  await gwProductsStart(db, 'h', [{ product: 'sheets', level: 'read' }, { product: 'docs', level: 'read' }]);
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = `${GW_PRODUCTS.sheets.levels.read} ${GW_PRODUCTS.docs.levels.read}`;
+  await gwCallback(db, 'h', 'code', st._id);
+  calls.length = 0;
+  await gwProductDisconnect(db, 'sheets');
+  assert.ok(!calls.some((c) => c.includes('revoke')));
+  await gwProductDisconnect(db, 'docs');
+  assert.ok(calls.some((c) => c.includes('revoke')));
+});
