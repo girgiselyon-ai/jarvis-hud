@@ -13,6 +13,9 @@ access. The API_NOT_ENABLED message (exact API, project, direct link) is the fir
 the model's guidance. JARVIS never asks for secrets in chat and never grants itself access: the user presses Connect and
 completes consent themselves.
 
+## Capability list addition: reverse engineering (Elyon, Dec 4)
+Reverse engineering with evidence is a required JARVIS capability (web/JS targets without REA; native, binary, firmware and Android targets via runner-class tooling; REA is one deferred engine). Full text, scope rules and the untrusted-content rule: docs/stage-rea-optional.md. As a default capability it ships with help, guide and capability-note text.
+
 ## Final stage: CLEAN-BIRTH DEPLOY
 Status: APPROVED, triggered ONLY by Elyon's explicit instruction at that time. Never started on inference.
 At the end of the plan, when he gives the word, we wipe all JARVIS user data and redeploy as if he were a brand-new user,
