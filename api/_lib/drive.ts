@@ -572,3 +572,16 @@ export async function driveProjectFolder(db: any, projectName: unknown): Promise
   await audit(db, 'drive_project_folder', nm, 'created by the user from the project FILES tab');
   return { ok: true, id: r.id, name: nm };
 }
+
+/** Open one file inside the JARVIS folder as a stream, for a server-side hand-off (e.g. a YouTube upload). Reads only. */
+export async function driveOpenStream(db: any, fileId: string): Promise<{ ok: true; name: string; mime: string; size: number; body: ReadableStream<Uint8Array> } | { ok: false; error: string }> {
+  const c = await ctx(db);
+  if (!c) return { ok: false, error: 'Drive is not connected (Settings > Drive)' };
+  if (!/^[\w-]{10,80}$/.test(fileId)) return { ok: false, error: 'not a valid Drive file id' };
+  if (!(await inTree(c.token, c.root, fileId))) return { ok: false, error: 'that file is not in the JARVIS folder' };
+  const m: any = await (await fetch(`${API}/${encodeURIComponent(fileId)}?fields=name,mimeType,size`, { headers: hdr(c.token) })).json().catch(() => ({}));
+  if (!m?.name || !m.size) return { ok: false, error: 'could not read that file (is it a Google Doc type, or empty?)' };
+  const r = await fetch(`${API}/${encodeURIComponent(fileId)}?alt=media`, { headers: hdr(c.token) });
+  if (!r.ok || !r.body) return { ok: false, error: `Drive said ${r.status}` };
+  return { ok: true, name: String(m.name), mime: String(m.mimeType ?? 'video/*'), size: Number(m.size), body: r.body as ReadableStream<Uint8Array> };
+}

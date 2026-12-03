@@ -27,15 +27,15 @@ export const GW_SCOPES = Object.freeze([
  *  consent screen, its own ON/OFF and its own permission level (read-only vs read+write+edit), granted
  *  ONE product at a time. The Gmail/Calendar connection above stays exactly as it is. Each product's
  *  refresh token is sealed with the master key and never leaves the server, and the granted scope set
- *  must match the request EXACTLY or the connection is refused. Analytics and YouTube are read-only
- *  by design: no write level exists for them here at all. */
+ *  must match the request EXACTLY or the connection is refused. Analytics is read-only by design.
+ *  YouTube has a write level (upload and edit; never delete, never comments) since 2026-12-03. */
 export type GwLevel = 'read' | 'write';
 export const GW_PRODUCTS = Object.freeze({
   sheets: Object.freeze({ label: 'Google Sheets', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/spreadsheets.readonly', write: 'https://www.googleapis.com/auth/spreadsheets' }) }),
   docs: Object.freeze({ label: 'Google Docs', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/documents.readonly', write: 'https://www.googleapis.com/auth/documents' }) }),
   tasks: Object.freeze({ label: 'Google Tasks', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/tasks.readonly', write: 'https://www.googleapis.com/auth/tasks' }) }),
   analytics: Object.freeze({ label: 'Google Analytics (GA4)', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/analytics.readonly' }) }),
-  youtube: Object.freeze({ label: 'YouTube', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/youtube.readonly' }) }),
+  youtube: Object.freeze({ label: 'YouTube', levels: Object.freeze({ read: 'https://www.googleapis.com/auth/youtube.readonly', write: 'https://www.googleapis.com/auth/youtube' }) }),
 } as const);
 export type GwProductId = keyof typeof GW_PRODUCTS;
 
@@ -314,6 +314,7 @@ export const GW_ACTIONS = {
   cal_create: { risk: 'medium', desc: 'create an event on your primary calendar' },
   cal_update: { risk: 'medium', desc: 'change an event on your primary calendar' },
   cal_delete: { risk: 'high', desc: 'delete an event from your primary calendar' },
+  yt_publish: { risk: 'high', desc: 'make ONE YouTube video PUBLIC (visible to everyone)' },
 } as const;
 type GwType = keyof typeof GW_ACTIONS;
 /** Run without a per-action approval once Google is connected. Everything not listed here stays queued. */
@@ -335,6 +336,10 @@ function isoTime(v: unknown): string | null {
 function validateGw(type: unknown, a: Doc): { ok: true; type: GwType; args: Doc } | { ok: false; error: string } {
   const t = String(type ?? '') as GwType;
   if (!(t in GW_ACTIONS)) return { ok: false, error: `unknown gmail/calendar action "${String(type)}" (note: there is no permanent email delete, trash only)` };
+  if (t === 'yt_publish') {
+    const id = typeof a.videoId === 'string' && /^[\w-]{6,20}$/.test(a.videoId) ? a.videoId : null;
+    return id ? { ok: true, type: t, args: { videoId: id } } : { ok: false, error: 'yt_publish needs a valid videoId (from youtube_upload or youtube_videos)' };
+  }
   if (t === 'gmail_list') {
     const query = typeof a.query === 'string' ? a.query.slice(0, 200) : '';
     const max = Math.min(Math.max(Math.trunc(Number(a.max)) || 10, 1), 20);
@@ -414,7 +419,8 @@ async function gmailReplyCtx(token: string, id: string): Promise<Doc | null> {
 
 export async function queueGwAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string; deduped?: boolean } | { ok: false; error: string }> {
   let rawArgs = (args && typeof args === 'object' ? args : {}) as Doc;
-  const token = await accessToken(db);
+  const isYt = String(type) === 'yt_publish';
+  const token = isYt ? 'yt' : await accessToken(db);
   if (!token) return { ok: false, error: 'Gmail/Calendar is not connected' };
   if (String(type) === 'gmail_send' && typeof rawArgs.replyToMessageId === 'string' && MSG_ID_RE.test(rawArgs.replyToMessageId)) {
     const ctx = await gmailReplyCtx(token, rawArgs.replyToMessageId);
@@ -450,6 +456,13 @@ export async function queueGwAction(db: any, type: unknown, args: unknown, sourc
     const e = await calEvent(token, String(v.args.eventId));
     if (!e) return { ok: false, error: 'no event with that id on the primary calendar' };
     labels.event = { summary: e.summary, start: e.start, end: e.end };
+  }
+  if (v.type === 'yt_publish') {
+    const { ytVideoInfo } = await import('./gmedia.js');
+    const info = await ytVideoInfo(db, String(v.args.videoId));
+    if (!info.ok) return { ok: false, error: info.error };
+    if (info.privacy === 'public') return { ok: false, error: 'that video is already public' };
+    labels.video = { title: info.title, privacy: info.privacy };
   }
   if (v.type === 'gmail_send') labels.send = { to: v.args.to, subject: v.args.subject, ...(v.args.threadId ? { replyOnSameThread: true } : {}), bodyChars: String(v.args.body).length, bodySha256: crypto.createHash('sha256').update(String(v.args.body)).digest('hex').slice(0, 16) };
   const id = 'gwa-' + crypto.randomBytes(6).toString('hex');
@@ -492,6 +505,7 @@ function googleFail(who: string, status: number, j: any): string {
 }
 
 async function runGw(db: any, type: GwType, a: Doc): Promise<{ ok: boolean; result: string; data?: Doc }> {
+  if (type === 'yt_publish') { const { ytPublish } = await import('./gmedia.js'); return ytPublish(db, String(a.videoId)); }
   const token = await accessToken(db);
   if (!token) return { ok: false, result: 'Gmail/Calendar is not connected' };
   if (type === 'gmail_list') {

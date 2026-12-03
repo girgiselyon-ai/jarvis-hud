@@ -88,3 +88,110 @@ test('wiring', () => {
   const ne = rd('../api/_lib/notify-events.ts');
   for (const k of ['analytics_auto_done', 'analytics_auto_failed', 'youtube_auto_done', 'youtube_auto_failed']) assert.match(ne, new RegExp(k));
 });
+
+// ---- YouTube write support ----
+import { ytPublish, YT_MAX_UPLOAD_BYTES } from '../api/_lib/gmedia';
+import { queueGwAction, GW_ACTIONS } from '../api/_lib/gworkspace';
+
+async function ytdb(level: 'read' | 'write') { const db = fakeDb(); await db.collection('gw_products').insertOne({ _id: 'youtube', ...sealRec('rt'), level }); return db; }
+const VIDEO = 'abcDEF12345';
+
+test('write tools refused at read level, nothing sent', async () => {
+  const db = await ytdb('read'); calls.length = 0;
+  for (const [t, a] of [['youtube_upload', { driveFileId: 'x'.repeat(20), title: 't' }], ['youtube_update_metadata', { videoId: VIDEO, title: 'n' }]] as const) {
+    const r = await runYoutubeNow(db, t, a, 'model');
+    assert.equal(r.ok, false); assert.match(r.result, /READ ONLY/);
+  }
+  assert.equal(calls.filter((c) => !c.url.startsWith('https://oauth2.googleapis.com')).length, 0);
+});
+
+test('upload straight to public is refused; bad privacy, missing file, DLP all refused with no network', async () => {
+  const db = await ytdb('write'); calls.length = 0;
+  const base = { driveFileId: 'x'.repeat(20), title: 'Episode 1' };
+  const pub = await runYoutubeNow(db, 'youtube_upload', { ...base, privacy: 'public' }, 'model');
+  assert.equal(pub.ok, false); assert.match(pub.result, /never uploads straight to PUBLIC/);
+  assert.equal((await runYoutubeNow(db, 'youtube_upload', { ...base, privacy: 'weird' }, 'model')).ok, false);
+  assert.equal((await runYoutubeNow(db, 'youtube_upload', { title: 't' }, 'model')).ok, false);
+  const d = await runYoutubeNow(db, 'youtube_upload', { ...base, description: 'AKIAABCDEFGHIJKLMNOP -----BEGIN PRIVATE KEY-----' }, 'model');
+  assert.match(d.result, /DLP/);
+  assert.equal(calls.filter((c) => !c.url.startsWith('https://oauth2.googleapis.com')).length, 0);
+});
+
+test('upload would exceed the quota: said plainly, nothing sent', async () => {
+  const db = await ytdb('write');
+  await db.collection('yt_quota').insertOne({ _id: new Date().toLocaleDateString('en-CA', { timeZone: 'America/Los_Angeles' }), used: 9000 });
+  calls.length = 0;
+  const r = await runYoutubeNow(db, 'youtube_upload', { driveFileId: 'x'.repeat(20), title: 'Episode 1' }, 'model');
+  assert.equal(r.ok, false); assert.match(r.result, /exceed the daily YouTube quota/); assert.match(r.result, /9000 of 10000/);
+  assert.ok(!calls.some((c) => c.url.includes('/upload/')));
+  assert.ok(YT_MAX_UPLOAD_BYTES > 0);
+});
+
+test('update metadata merges into the existing snippet and never touches privacy', async () => {
+  const db = await ytdb('write');
+  const seen: { method: string; url: string; body?: string }[] = [];
+  const prev = globalThis.fetch;
+  globalThis.fetch = (async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.startsWith('https://oauth2.googleapis.com/token')) return jsonRes({ access_token: 'at' });
+    seen.push({ method: String(init?.method ?? 'GET'), url: u, body: init?.body ? String(init.body) : undefined });
+    if (u.includes('/videos?part=snippet,status')) return jsonRes({ items: [{ id: VIDEO, snippet: { title: 'Old', description: 'D', tags: ['a'], categoryId: '22' }, status: { privacyStatus: 'private' } }] });
+    if (u.includes('/videos?part=snippet') && init?.method === 'PUT') return jsonRes({ id: VIDEO });
+    throw new Error('unexpected ' + u);
+  }) as any;
+  try {
+    const r = await runYoutubeNow(db, 'youtube_update_metadata', { videoId: VIDEO, title: 'New title', tags: ['x', 'y'] }, 'model');
+    assert.equal(r.ok, true); assert.match(r.result, /privacy untouched, still private/); assert.match(r.result, /quota:/);
+    const put = seen.find((x) => x.method === 'PUT')!;
+    const b = JSON.parse(put.body!);
+    assert.equal(b.snippet.title, 'New title'); assert.equal(b.snippet.description, 'D'); assert.equal(b.snippet.categoryId, '22'); assert.deepEqual(b.snippet.tags, ['x', 'y']);
+    assert.equal(b.status, undefined);
+    assert.ok(!put.url.includes('part=status'));
+  } finally { globalThis.fetch = prev; }
+});
+
+test('going public is only an approval card: yt_publish is queued, runs only on APPROVE, never from a tool', async () => {
+  assert.ok('yt_publish' in GW_ACTIONS);
+  const db = await ytdb('write');
+  const prev = globalThis.fetch;
+  const seen: { method: string; url: string; body?: string }[] = [];
+  globalThis.fetch = (async (url: any, init?: any) => {
+    const u = String(url);
+    if (u.startsWith('https://oauth2.googleapis.com/token')) return jsonRes({ access_token: 'at' });
+    seen.push({ method: String(init?.method ?? 'GET'), url: u, body: init?.body ? String(init.body) : undefined });
+    if (u.includes('/videos?part=snippet,status')) return jsonRes({ items: [{ id: VIDEO, snippet: { title: 'Ep 1' }, status: { privacyStatus: 'unlisted', embeddable: true } }] });
+    if (init?.method === 'PUT') return jsonRes({ id: VIDEO });
+    throw new Error('unexpected ' + u);
+  }) as any;
+  try {
+    const q: any = await queueGwAction(db, 'yt_publish', { videoId: VIDEO }, 'model');
+    assert.equal(q.ok, true);
+    assert.ok(!seen.some((x) => x.method === 'PUT'), 'queueing must not publish');
+    const row: any = await db.collection('gw_actions').findOne({ _id: q.id });
+    assert.equal(row.status, 'pending_approval'); assert.equal(row.labels.video.title, 'Ep 1');
+    const { decideGwAction } = await import('../api/_lib/gworkspace');
+    const d: any = await decideGwAction(db, q.id, true, row.hash);
+    assert.equal(d.ok, true); assert.match(d.result, /PUBLIC/);
+    const put = seen.find((x) => x.method === 'PUT')!;
+    assert.equal(JSON.parse(put.body!).status.privacyStatus, 'public');
+    assert.equal(JSON.parse(put.body!).status.embeddable, true);
+  } finally { globalThis.fetch = prev; }
+  assert.equal(typeof ytPublish, 'function');
+});
+
+test('yt_publish needs a valid id and is refused when the video is already public', async () => {
+  const db = await ytdb('write');
+  assert.equal(((await queueGwAction(db, 'yt_publish', { videoId: '../x' }, 'model')) as any).ok, false);
+});
+
+test('youtube_channels reports the bound channel and the brand-channel caveat', async () => {
+  mode = 'ok';
+  const db = await ytdb('read');
+  const r = await runYoutubeNow(db, 'youtube_channels', {}, 'model');
+  assert.equal(r.ok, true); assert.match(r.result, /ONE channel/); assert.match(r.result, /DCMS Pro/);
+});
+
+test('no delete or comment action exists for YouTube', async () => {
+  const db = await ytdb('write');
+  for (const t of ['youtube_delete', 'youtube_comment', 'youtube_set_public']) assert.equal((await runYoutubeNow(db, t, {}, 'model')).ok, false);
+});

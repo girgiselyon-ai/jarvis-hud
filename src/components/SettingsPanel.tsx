@@ -50,6 +50,7 @@ function GwApprovals() {
   };
   const label = (x: GwActionRow): string => {
     if (x.labels?.message) return `"${x.labels.message.subject}" from ${x.labels.message.from} (${x.labels.message.date})`;
+    if (x.labels?.video) return `PUBLISH to everyone: "${x.labels.video.title}" (now ${x.labels.video.privacy}), video id ${x.args?.videoId}`;
     if (x.labels?.event) return `"${x.labels.event.summary}" (${x.labels.event.start})`;
     if (x.labels?.send) return `to ${(x.labels.send.to ?? []).join(', ')}, subject "${x.labels.send.subject}", ${x.labels.send.bodyChars} chars, body sha256 ${x.labels.send.bodySha256}`;
     if (x.type === 'gmail_list') return x.args?.query ? `search "${x.args.query}", up to ${x.args.max}` : `inbox, up to ${x.args?.max ?? 10}`;

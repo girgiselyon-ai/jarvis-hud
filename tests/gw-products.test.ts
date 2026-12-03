@@ -45,11 +45,11 @@ test('registry: the five approved products, each with its own consent scope', ()
   assert.equal(GW_PRODUCTS.youtube.levels.read, 'https://www.googleapis.com/auth/youtube.readonly');
 });
 
-test('analytics and youtube are read only by design: no write level exists at all', () => {
+test('analytics is read only by design; youtube has a write level (upload and edit)', () => {
   assert.equal('write' in GW_PRODUCTS.analytics.levels, false);
-  assert.equal('write' in GW_PRODUCTS.youtube.levels, false);
+  assert.equal(GW_PRODUCTS.youtube.levels.write, 'https://www.googleapis.com/auth/youtube');
   assert.equal(gwProductScope('analytics', 'write'), null);
-  assert.equal(gwProductScope('youtube', 'write'), null);
+  assert.equal(gwProductScope('youtube', 'write'), 'https://www.googleapis.com/auth/youtube');
   assert.equal(gwProductScope('sheets', 'write'), GW_PRODUCTS.sheets.levels.write);
   assert.equal(gwProductScope('sheets', 'read'), GW_PRODUCTS.sheets.levels.read);
   assert.equal(gwProductScope('bogus', 'read'), null);
@@ -111,7 +111,7 @@ test('status reports each product with its live level, scope and available level
   const yt = rows.find((x) => x.id === 'youtube');
   assert.equal(yt.connected, false);
   assert.equal(yt.level, null);
-  assert.deepEqual(yt.levels, ['read']);
+  assert.deepEqual(yt.levels, ['read', 'write']);
 });
 
 test('disconnect revokes at Google and deletes the sealed copy; unknown product is a no-op failure', async () => {
@@ -164,7 +164,7 @@ test('combined consent: one URL carries every selected scope, callback needs the
 test('combined consent rejects bad selections', async () => {
   const db = fakeDb();
   assert.equal((await gwProductsStart(db, 'h', [])).ok, false);
-  assert.equal((await gwProductsStart(db, 'h', [{ product: 'youtube', level: 'write' }])).ok, false);
+  assert.equal((await gwProductsStart(db, 'h', [{ product: 'analytics', level: 'write' }])).ok, false);
   assert.equal((await gwProductsStart(db, 'h', [{ product: 'sheets', level: 'read' }, { product: 'sheets', level: 'write' }])).ok, false);
 });
 
