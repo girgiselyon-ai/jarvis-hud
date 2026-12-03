@@ -3,7 +3,7 @@
 // actually appear in the conversation.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseSourceLine, toolNamesIn, auditClaims, honestyPass, UNCERTAINTY_RULE } from '../api/_lib/honesty.ts';
+import { parseSourceLine, toolNamesIn, executedToolNamesIn, auditClaims, honestyPass, UNCERTAINTY_RULE } from '../api/_lib/honesty.ts';
 
 test('the trailing SOURCE line is extracted and stripped from the visible text', () => {
   const r = parseSourceLine('The sky is blue because of Rayleigh scattering.\nSOURCE: general knowledge, not verified');
@@ -44,6 +44,22 @@ test('an action claim with no confirming tool result is flagged; a backed claim 
   assert.deepEqual(auditClaims('The answer is 42.', []), []);
   // Uncertainty is never flagged.
   assert.deepEqual(auditClaims('مش متأكد، مفيش عندي معلومة مؤكدة', []), []);
+});
+
+test('a Drive create claim is backed only when propose_drive_action actually executed', () => {
+  const claim = 'I created the price list file inside your notes folder on Google Drive.';
+  const withContents = (status: string) => [
+    { role: 'user', parts: [{ functionResponse: { name: 'propose_drive_action', response: { status } } }] },
+  ];
+  // Executed auto-lane create: the claim is true, no flag.
+  assert.deepEqual(executedToolNamesIn(withContents('executed')), ['propose_drive_action']);
+  assert.deepEqual(auditClaims(claim, toolNamesIn(withContents('executed')), executedToolNamesIn(withContents('executed'))), []);
+  assert.deepEqual(honestyPass(claim, withContents('executed')).flags, []);
+  // Queued for approval or failed: nothing was created, the claim is still flagged.
+  assert.equal(honestyPass(claim, withContents('awaiting_confirmation')).flags.length, 1);
+  assert.equal(honestyPass(claim, withContents('failed')).flags.length, 1);
+  // Non-executed statuses never enter the executed list.
+  assert.deepEqual(executedToolNamesIn(withContents('awaiting_confirmation')), []);
 });
 
 test('honestyPass combines source extraction and the claim audit', () => {

@@ -388,6 +388,19 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         })
         .catch(() => ({ status: 'failed', detail: 'Drive link unavailable' } as ToolResult));
     }
+    case 'propose_image': {
+      const prompt = String(args.prompt ?? '').trim();
+      if (!prompt) return { status: 'failed', detail: 'empty image prompt' } as ToolResult;
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'media_propose', capabilityId: 'free-image', prompt }) })
+        .then(async (r) => {
+          const j = await r.json();
+          if (!r.ok) return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult;
+          logTerminal(`IMAGE PROPOSED: WAITING FOR YOUR APPROVE IN MEDIA (${String(j.job?.id ?? '')})`, 'warn');
+          reportResult('Image card is waiting for your approval (MEDIA tab, and WAITING FOR YOU on HOME).');
+          return { status: 'awaiting_confirmation', outcome: 'pending', detail: 'queued. No image exists until the user presses APPROVE on the card in the MEDIA tab. Say it is waiting for approval, never that it was created.' } as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: 'image chain unavailable' } as ToolResult));
+    }
     default:
       return { status: 'failed', detail: `unregistered tool "${name}"` };
   }

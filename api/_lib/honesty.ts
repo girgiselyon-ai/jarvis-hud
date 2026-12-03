@@ -48,12 +48,35 @@ export function toolNamesIn(contents: unknown[]): string[] {
 }
 
 /**
+ * Names of tools whose result in this conversation actually reports an
+ * executed action (functionResponse.response.status === 'executed'). A tool
+ * that was only called is not proof the action happened: propose_drive_action,
+ * for example, also returns 'awaiting_confirmation' (queued for approval) and
+ * 'failed'. Claims that name an executed-only tool are backed only when the
+ * executed list contains it.
+ */
+export function executedToolNamesIn(contents: unknown[]): string[] {
+  const names: string[] = [];
+  for (const c of Array.isArray(contents) ? contents : []) {
+    const parts = (c as { parts?: unknown[] })?.parts;
+    for (const p of Array.isArray(parts) ? parts : []) {
+      const fr = (p as { functionResponse?: { name?: unknown; response?: unknown } })?.functionResponse;
+      const n = typeof fr?.name === 'string' ? fr.name.toLowerCase() : '';
+      if (!n) continue;
+      const r = fr?.response as { status?: unknown } | undefined;
+      if (r && typeof r === 'object' && r.status === 'executed') names.push(n);
+    }
+  }
+  return names;
+}
+
+/**
  * Action-claim phrases and the tool-name keywords that could back them.
  * A claim is flagged only when NONE of the backing keywords appears in any
  * tool that ran in this conversation. Matching is deliberately generous:
  * a false flag is a visible note, a false pass is an invented success.
  */
-const CLAIMS: Array<{ re: RegExp; backedBy: string[]; label: string }> = [
+const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[]; label: string }> = [
   {
     re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote)\b|حفظت|اتحفظ|سجلت|اتسجل/i,
     backedBy: ['save', 'write', 'store', 'drive', 'file_write', 'mcp_call'],
@@ -72,6 +95,10 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; label: string }> = [
   {
     re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(created|added|made)\b[^.\n]{0,40}\b(file|folder|event|note|task|reminder|page)\b|أنشأت|اتعمل|اتضاف|عملت/i,
     backedBy: ['create', 'add', 'new', 'file_write', 'promise_add', 'mcp_call'],
+    // Drive creates run through propose_drive_action (auto lane executes at
+    // once inside the JARVIS folder) - its name carries no create keyword, so
+    // it backs the claim only when its own result says executed.
+    backedByExecuted: ['propose_drive_action'],
     label: 'a create/add claim',
   },
   {
@@ -87,11 +114,13 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; label: string }> = [
 ];
 
 /** Finds action claims in a reply that no tool result in the conversation backs. */
-export function auditClaims(text: string, toolNames: string[]): string[] {
+export function auditClaims(text: string, toolNames: string[], executedToolNames: string[] = []): string[] {
   const flags: string[] = [];
   const joined = toolNames.join(' ');
+  const joinedExecuted = executedToolNames.join(' ');
   for (const c of CLAIMS) {
-    if (c.re.test(text) && !c.backedBy.some((k) => joined.includes(k))) flags.push(c.label);
+    const backed = c.backedBy.some((k) => joined.includes(k)) || (c.backedByExecuted ?? []).some((k) => joinedExecuted.includes(k));
+    if (c.re.test(text) && !backed) flags.push(c.label);
   }
   return flags;
 }
@@ -99,6 +128,6 @@ export function auditClaims(text: string, toolNames: string[]): string[] {
 /** Server-side post-processing for one reply: source extraction + claim audit. */
 export function honestyPass(text: string, contents: unknown[]): HonestyResult {
   const { text: clean, source } = parseSourceLine(text);
-  const flags = auditClaims(clean, toolNamesIn(contents));
+  const flags = auditClaims(clean, toolNamesIn(contents), executedToolNamesIn(contents));
   return { text: clean, source, flags };
 }
