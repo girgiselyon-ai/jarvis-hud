@@ -280,7 +280,8 @@ export const DRIVE_ACTIONS = {
   mkdir: { risk: 'low', desc: 'create a folder' },
   write_text: { risk: 'low', desc: 'create a new text file' },
   overwrite_text: { risk: 'high', desc: 'replace the content of an existing text file' },
-  move: { risk: 'high', desc: 'move a file or folder' },
+  move: { risk: 'low', desc: 'move a file or folder' },
+  rename: { risk: 'low', desc: 'rename a file or folder' },
   trash: { risk: 'high', desc: 'move a file or folder to the Drive trash' },
 } as const;
 type DriveType = keyof typeof DRIVE_ACTIONS;
@@ -288,7 +289,7 @@ const MAX_TEXT = 100_000;
 
 export const driveHash = (id: string, type: string, args: Doc): string => crypto.createHash('sha256').update(canon({ id, type, args })).digest('hex');
 
-function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args: Doc } | { ok: false; error: string } {
+export function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args: Doc } | { ok: false; error: string } {
   const t = String(type ?? '') as DriveType;
   if (!(t in DRIVE_ACTIONS)) return { ok: false, error: `unknown drive action "${String(type)}"` };
   const id = (k: string): string | null => (typeof a[k] === 'string' && /^[\w-]{10,120}$/.test(a[k]) ? a[k] : null);
@@ -298,6 +299,7 @@ function validateDrive(type: unknown, a: Doc): { ok: true; type: DriveType; args
   if (t === 'write_text') { const n = nm('name'); const c = text('content'); return n && c !== null ? { ok: true, type: t, args: { parentId: a.parentId ? id('parentId') ?? '' : '', name: n, content: c } } : { ok: false, error: 'write_text needs a name and content up to 100 KB' }; }
   if (t === 'overwrite_text') { const f = id('fileId'); const c = text('content'); return f && c !== null ? { ok: true, type: t, args: { fileId: f, content: c } } : { ok: false, error: 'overwrite_text needs a fileId and content up to 100 KB' }; }
   if (t === 'move') { const f = id('fileId'); const d = id('toFolderId'); return f && d ? { ok: true, type: t, args: { fileId: f, toFolderId: d } } : { ok: false, error: 'move needs fileId and toFolderId' }; }
+  if (t === 'rename') { const f = id('fileId'); const n = nm('name'); return f && n ? { ok: true, type: t, args: { fileId: f, name: n } } : { ok: false, error: 'rename needs a fileId and a name' }; }
   const f = id('fileId');
   return f ? { ok: true, type: t, args: { fileId: f } } : { ok: false, error: 'trash needs a fileId' };
 }
@@ -383,6 +385,22 @@ export async function queueDriveAction(db: any, type: unknown, args: unknown, so
   const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
   // His policy: creating a new file or folder inside JARVIS is R2 and runs without a card, so the owner's
   // own switch no longer gates it. Nothing is ever overwritten, moved or deleted here.
+  // His policy: renaming or moving something inside JARVIS is R2 and runs without a card; trashing still asks.
+  if ((v.type === 'rename' || v.type === 'move') && source === 'model') {
+    const inside = v.type === 'move'
+      ? (await inTree(c.token, c.root, String(v.args.fileId))) && (await inTree(c.token, c.root, String(v.args.toFolderId), true))
+      : await inTree(c.token, c.root, String(v.args.fileId));
+    if (inside) {
+      const h = driveHash(id, v.type, v.args);
+      await db.collection('drive_actions').insertOne({ _id: id, type: v.type, args: v.args, labels, hash: h, status: 'approved', auto: true, source, createdAt: now, approvedAt: now });
+      await audit(db, 'drive_action_auto', id, `${v.type} by ${source}, auto-allowed (inside JARVIS)`);
+      let ok = false; let result = '';
+      try { const r = await runDrive(db, v.type, v.args); ok = r.ok; result = r.result; } catch { result = 'failed'; }
+      await db.collection('drive_actions').updateOne({ _id: id }, { $set: { status: ok ? 'done' : 'failed', result: result.slice(0, 300), finishedAt: new Date().toISOString() } });
+      await audit(db, ok ? 'drive_action_done' : 'drive_action_failed', id, `${v.type}: ${result}`);
+      return ok ? { ok: true, id, auto: true, result } : { ok: false, error: result };
+    }
+  }
   if ((v.type === 'mkdir' || v.type === 'write_text') && (await inTree(c.token, c.root, String(v.args.parentId), true))) {
     // Auto lane: only creates something new, only inside JARVIS (checked strictly, even with full access), never over an existing name. DLP already passed above.
     if (await nameTaken(c, String(v.args.parentId), String(v.args.name))) return { ok: false, error: `"${v.args.name}" already exists there. JARVIS never overwrites by creating. Pick another name, or propose an overwrite (needs approval).` };
@@ -444,6 +462,10 @@ async function runDrive(db: any, type: DriveType, a: Doc): Promise<{ ok: boolean
     if (!String(m.mimeType ?? '').startsWith('text/') && m.mimeType !== 'application/json') return { ok: false, result: 'only text files can be overwritten' };
     const r = await fetch(`https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(a.fileId)}?uploadType=media`, { method: 'PATCH', headers: { ...hdr(c.token), 'content-type': m.mimeType }, body: a.content });
     return { ok: r.ok, result: r.ok ? 'file content replaced' : `Drive said ${r.status}` };
+  }
+  if (type === 'rename') {
+    const r = await fetch(`${API}/${encodeURIComponent(a.fileId)}`, { method: 'PATCH', headers: jh, body: JSON.stringify({ name: a.name }) });
+    return { ok: r.ok, result: r.ok ? `renamed to "${a.name}"` : `Drive said ${r.status}` };
   }
   if (type === 'move') {
     const m: any = await (await fetch(`${API}/${encodeURIComponent(a.fileId)}?fields=parents`, { headers: hdr(c.token) })).json().catch(() => ({}));
