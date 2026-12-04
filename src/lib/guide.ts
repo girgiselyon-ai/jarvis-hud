@@ -167,6 +167,15 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'reply', title: 'Suggesting a reply to an email', tags: 'reply suggestion email gmail approve send thread draft',
+    lines: [
+      'GOOGLE -> REPLY SUGGESTION takes the id of the email you are answering and the words you want to say. It builds the reply from those words only and shows the exact recipient, subject and body back to you.',
+      'The basis line says it plainly: your words, answered on the same thread. JARVIS does not write sentences for you here.',
+      'A suggestion is never sent. It becomes a send that waits in WAITING FOR YOU, and it leaves your account only when you press APPROVE on that card.',
+      'The thread headers are read from the message itself, so the reply lands on the same conversation instead of starting a new one.',
+    ],
+  },
+  {
     id: 'crm', title: 'Contacts, deals and the pipeline total', tags: 'crm contact deal pipeline stage amount currency lead qualified proposal won lost',
     lines: [
       'A contact is a name you recorded, with a company, email, phone and notes if you want them. Nothing is filled in from your mail.',

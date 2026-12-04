@@ -603,6 +603,43 @@ async function gmailReplyCtx(token: string, id: string): Promise<Doc | null> {
   return { to: addr, subject: /^re:/i.test(subj) ? subj : `Re: ${subj}`, threadId: String(m.threadId), inReplyTo: msgId, references: refs };
 }
 
+/** The reply suggestion itself, built only from the message it answers and the words the owner gave.
+ *  Pure: no network, no send. An empty body is refused rather than filled in by a model. */
+export function composeReply(b: Doc, ctx: Doc): { ok: true; suggestion: Doc } | { ok: false; error: string } {
+  const id = String(b?.messageId ?? '').trim();
+  if (!MSG_ID_RE.test(id)) return { ok: false, error: 'a reply needs the id of the message it answers' };
+  const text = String(b?.text ?? '').trim();
+  if (!text) return { ok: false, error: 'tell me what the reply should say: the suggestion is built from your words, never invented' };
+  if (text.length > 20_000) return { ok: false, error: 'that reply is too long (20 KB at most)' };
+  if (!ctx || !ctx.to || !ctx.subject) return { ok: false, error: 'cannot reply: that email was not found or has no usable address' };
+  return {
+    ok: true,
+    suggestion: {
+      messageId: id,
+      to: ctx.to,
+      subject: ctx.subject,
+      body: text,
+      threadId: ctx.threadId ?? null,
+      basis: 'your words, answered on the same thread. No sentence was written by JARVIS.',
+    },
+  };
+}
+
+/** A reply suggestion is never sent here: it becomes a queued gmail_send that waits for the owner to APPROVE it. */
+export async function draftReply(db: any, b: Doc): Promise<Doc> {
+  const pre = composeReply(b, { to: 'x', subject: 'x' });
+  if (!pre.ok) return pre;
+  const token = await accessToken(db);
+  if (!token) return { ok: false, error: 'Gmail + Calendar is not connected' };
+  const ctx = await gmailReplyCtx(token, String(b.messageId).trim());
+  if (!ctx) return { ok: false, error: 'cannot reply: that email was not found or has no usable Message-ID' };
+  const made = composeReply(b, ctx);
+  if (!made.ok) return made;
+  const q = await queueGwAction(db, 'gmail_send', { replyToMessageId: String(b.messageId).trim(), body: String(b.text).trim() }, 'user');
+  if (!q.ok) return { ok: false, error: q.error, suggestion: made.suggestion };
+  return { ok: true, suggestion: made.suggestion, queued: q.id, note: 'Nothing was sent. The reply waits in WAITING FOR YOU until you press APPROVE.' };
+}
+
 export async function queueGwAction(db: any, type: unknown, args: unknown, source: 'user' | 'model'): Promise<{ ok: true; id: string; deduped?: boolean } | { ok: false; error: string }> {
   let rawArgs = (args && typeof args === 'object' ? args : {}) as Doc;
   const isYt = String(type) === 'yt_publish';

@@ -54,6 +54,7 @@ import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { GoalsPanel } from './components/GoalsPanel';
 import { CrmPanel } from './components/CrmPanel';
+import { ReplyDraftPanel } from './components/ReplyDraftPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
@@ -234,7 +235,14 @@ function Shell() {
         {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
         {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
         {secId === 'audit' && <TabFrame id="audit"><SecurityPanel /></TabFrame>}
-        {secId === 'google' && <TabFrame id="google"><SettingsPanel initial="google" /></TabFrame>}
+        {secId === 'google' && (
+          <TabFrame id="google">
+            <SubTabs name="google" items={[
+              { id: 'google', label: 'PRODUCTS & ACCESS', hint: 'Connect each Google product with its own switch and permission level.', node: <SettingsPanel initial="google" /> },
+              { id: 'reply', label: 'REPLY SUGGESTION', hint: 'Draft a reply from your own words. Nothing is sent before you approve it.', node: <ReplyDraftPanel /> },
+            ]} />
+          </TabFrame>
+        )}
         {secId === 'prefs' && <TabFrame id="prefs"><SettingsPanel /></TabFrame>}
         {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
     </>

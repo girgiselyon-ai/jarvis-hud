@@ -14,6 +14,7 @@ import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, 
 import { ghDecide, ghList, ghPropose, ghReview, ghSaveRepos } from './_lib/gitpr.js';
 import { goalAdd, goalLink, goalList, goalProgress, goalReview, goalStatus } from './_lib/goals.js';
 import { contactAdd, contactList, dealAdd, dealList, dealStage } from './_lib/crm.js';
+import { draftReply } from './_lib/gworkspace.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
@@ -278,6 +279,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(r.ok ? 200 : 400).json(r);
         return;
       }
+      if (a === 'gw_reply_draft') { const r = await draftReply(db, b); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a.startsWith('crm_')) {
         let r: any;
         if (a === 'crm_contacts') r = { ok: true, ...(await contactList(db)) };
