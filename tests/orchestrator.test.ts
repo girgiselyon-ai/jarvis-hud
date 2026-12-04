@@ -64,6 +64,7 @@ test('orchestratorChain: strength-matched first, the rest in the user ORDER exac
 test('callOrchestrated: a saved-key strong provider answers through the gateway and is recorded', async () => {
   const db = fakeDb();
   await seedNetwork(db, { pricingKnown: true });
+  await db.collection('agent_limits').insertOne({ _id: 'builtin-researcher', riskCeiling: 'R4', runBudgetUsd: 1, monthlyBudgetUsd: 5 }); // the runner's monthly ceiling starts at 0; this test uses a priced provider, so it grants one
   await db.collection('net_credentials').insertOne({ _id: 'anthropic', ...seal('anthropic', 'sk-ant-test'), status: 'ok' });
   const f = stubFetch({ 'https://api.anthropic.com/v1/messages': { body: { content: [{ text: 'hello from claude' }] } } });
   try {
@@ -81,6 +82,7 @@ test('callOrchestrated: a saved-key strong provider answers through the gateway 
 test('callOrchestrated: an approval-requiring provider is skipped with a note, the env chain answers', async () => {
   const db = fakeDb();
   await seedNetwork(db, { pricingKnown: false }); // unpriced call -> approval required
+  await db.collection('agent_limits').insertOne({ _id: 'builtin-researcher', riskCeiling: 'R4', runBudgetUsd: 1, monthlyBudgetUsd: 5 }); // the runner's monthly ceiling starts at 0; this test uses a priced provider, so it grants one
   await db.collection('net_credentials').insertOne({ _id: 'anthropic', ...seal('anthropic', 'sk-ant-test'), status: 'ok' });
   const f = stubFetch({});
   try {
@@ -103,6 +105,7 @@ test('callOrchestrated: an approval-requiring provider is skipped with a note, t
 test('runner: runStart stores the task type, a step through the orchestrator records the provider', async () => {
   const db = fakeDb();
   await seedNetwork(db, { pricingKnown: true });
+  await db.collection('agent_limits').insertOne({ _id: 'builtin-researcher', riskCeiling: 'R4', runBudgetUsd: 1, monthlyBudgetUsd: 5 }); // the runner's monthly ceiling starts at 0; this test uses a priced provider, so it grants one
   await db.collection('net_credentials').insertOne({ _id: 'anthropic', ...seal('anthropic', 'sk-ant-test'), status: 'ok' });
   const f = stubFetch({ 'https://api.anthropic.com/v1/messages': { body: { content: [{ text: '{"action":"finish","title":"Mars essay","report":"A sourced essay about mars exploration."}' }] } } });
   try {

@@ -41,7 +41,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       res.status(200).json({
-        ...(await dispatch(db, { provider: pid, model: agent.model ? String(agent.model) : undefined, sensitivity: String(b.sensitivity ?? 'internal'), prompt: String(b.prompt ?? ''), approvalId: b.approvalId ? String(b.approvalId) : undefined })),
+        ...(await dispatch(db, { provider: pid, model: agent.model ? String(agent.model) : undefined, sensitivity: String(b.sensitivity ?? 'internal'), prompt: String(b.prompt ?? ''), approvalId: b.approvalId ? String(b.approvalId) : undefined, agentId: String(agent.id ?? agent.name ?? '') })),
         agent: agent.name,
       });
       return;

@@ -42,6 +42,8 @@ const seedTwoBrains = async (db: any) => {
     await db.collection('net_policy').insertOne({ _id: id, enabled: true, privacyPolicyAccepted: true, pricingKnown: true, monthlySpendLimitUsd: 100 });
     await db.collection('net_credentials').insertOne({ _id: id, ...seal(id, `sk-${id}-test`), status: 'ok' });
   }
+  // The runner's monthly ceiling starts at $0; these tests use priced providers, so they grant one.
+  await db.collection('agent_limits').insertOne({ _id: 'builtin-researcher', riskCeiling: 'R4', runBudgetUsd: 1, monthlyBudgetUsd: 100 });
 };
 
 test('parseCritique: clear verdicts parse, junk does not, issues are capped and sliced', () => {

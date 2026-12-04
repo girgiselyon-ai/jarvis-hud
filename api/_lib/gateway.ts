@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
 import { FREE_PRICING_KNOWN } from './provider-records.js';
-import { closeHold, reserveHold } from './budget.js';
+import { closeHold, reserveHold, spentMonthByAgent } from './budget.js';
+import { agentCatalog, ceilingRefusal, findAgent } from './data/agent-catalog.js';
 import { screenText } from './guard.js';
 import { classifyFault, withRetry, MAX_ATTEMPTS } from './fault.js';
 import { readPolicies, readGlobalPolicy } from './data/policy.js';
@@ -79,6 +80,8 @@ interface Request {
   sensitivity: string;
   prompt: string;
   approvalId?: string;
+  /** Which agent placed this call, when the caller knows it; recorded on the budget row. */
+  agentId?: string;
 }
 
 /** Full pipeline: policy, DLP, budget reserve, approval, execute, settle. */
@@ -141,7 +144,16 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   //  after HOLD_MINUTES instead of counting against the budget for ever.
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
   // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
-  const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0) });
+  // The agent's own monthly ceiling binds here, at the reservation, beside the provider limit: an attributed
+  //  call that would take the agent over its cap is refused before it runs, the same shape as a provider block.
+  if (r.agentId) {
+    const cat = findAgent(await agentCatalog(db), r.agentId);
+    if (cat) {
+      const no = ceilingRefusal(cat, { runUsd: est, spentMonthUsd: await spentMonthByAgent(db, cat.id) });
+      if (no) return deny(no.reason, { code: no.code });
+    }
+  }
+  const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0), agentId: r.agentId });
   if (!held.ok) return deny(held.reason, { code: held.code });
   const resId = held.id;
   // In-flight registry: the kill switch and the panel can see what is running right now, across instances.

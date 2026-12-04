@@ -187,3 +187,24 @@ test('brain selection: stored selection drives the plan; real plans and logged f
   assert.match(p.fallback, /no key/);
   assert.ok(audits(db).filter((t: string) => t === 'brain_fallback').length >= 2);
 });
+
+test('a dispatch that names its agent records that agent id on the budget row', async () => {
+  const db = await setup();
+  await db.collection('agent_limits').insertOne({ _id: 'developer', riskCeiling: 'R4', runBudgetUsd: 1, monthlyBudgetUsd: 5 });
+  // The provider call itself cannot reach the network here; the budget hold is written before it runs.
+  await dispatch(db, req({ agentId: 'developer' })).catch(() => ({}));
+  const rows = db.collection('net_budget').rows;
+  assert.ok(rows.length >= 1, 'a hold was reserved');
+  assert.equal(rows[0].agentId, 'developer');
+});
+
+test('an attributed call that would cross the agent monthly ceiling is refused before it runs', async () => {
+  const db = await setup();
+  // Default monthly ceiling is $0, so any priced call attributed to the agent is over it.
+  const r = await dispatch(db, req({ agentId: 'developer' }));
+  assert.equal(r.status, 'denied');
+  assert.equal(r.code, 'agent_budget_month');
+  assert.match(r.reason, /monthly ceiling/);
+  assert.equal(db.collection('net_budget').rows.length, 0);
+  assert.ok(audits(db).includes('dispatch_denied'));
+});

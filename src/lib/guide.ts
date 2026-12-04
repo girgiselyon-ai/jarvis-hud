@@ -97,7 +97,7 @@ export const SECTIONS: GuideSection[] = [
       'Each item shows a hash of the exact payload. Approving sends that payload and nothing else; if the item changed after you looked at it, the server refuses and asks again.',
       'The NOTIFY bell lists all of them in one place, grouped by type, with OPEN, APPROVE and REJECT. Approving from there sends exactly what the owning panel would send.',
       'Creating a new file inside the JARVIS folder is the one automatic lane, and only when auto-create is on; it never overwrites.',
-      'Agent signals sit under the ceilings: per agent, runs and outcomes and refusals read straight from the run and audit records, never from counters kept beside them. Agent ceilings sit above every approval: each agent in AGENTS declares the highest risk it may reach (R0 read to R4 money, deletion, permissions) and its budget per run and per month. An approval cannot lift a ceiling. Defaults restrict nothing you use today; you lower a ceiling yourself, and a refused action stops with the reason written in ACTIVITY.',
+      'Agent signals sit under the ceilings: per agent, runs and outcomes and refusals read straight from the run and audit records, never from counters kept beside them. Agent ceilings sit above every approval: each agent in AGENTS declares the highest risk it may reach (R0 read to R4 money, deletion, permissions) and its budget per run and per month. An approval cannot lift a ceiling. A paid call that an agent places records that agent on the budget row, so its monthly number is the sum of what its own calls actually spent. Defaults restrict nothing you use today; you lower a ceiling yourself, and a refused action stops with the reason written in ACTIVITY.',
     ],
   },
   {

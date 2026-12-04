@@ -165,7 +165,7 @@ export async function tick(db: any, id: string): Promise<Doc> {
       step = { n: k + 1, title: `Read ${url}`, result: `Could not read: ${got.error}`, url, error: got.error, verified: [], unverified: [], at: now() };
     } else {
       const text = got.page.text;
-      const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Research goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}Below is the saved text of one web page. Copy up to 3 sentences from it WORD FOR WORD that best help the goal. Output each on its own line, starting with QUOTE: and nothing else. If nothing helps, output NONE.\n\nPAGE (${got.page.url}):\n${text.slice(0, 6000)}` });
+      const r = await dispatch(db, { provider: t.provider, agentId: t.agentName ? String(t.agentName) : undefined, sensitivity: 'internal', prompt: `${role}Research goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}Below is the saved text of one web page. Copy up to 3 sentences from it WORD FOR WORD that best help the goal. Output each on its own line, starting with QUOTE: and nothing else. If nothing helps, output NONE.\n\nPAGE (${got.page.url}):\n${text.slice(0, 6000)}` });
       if (r.status !== 'ok') {
         step = { n: k + 1, title: got.page.title, result: `Page saved, model step skipped: ${r.status} ${r.reason ?? ''}`.slice(0, 200), url: got.page.url, error: r.reason ?? r.status, verified: [], unverified: [], at: now() };
       } else {
@@ -180,7 +180,7 @@ export async function tick(db: any, id: string): Promise<Doc> {
   }
 
   if (t.phase === 'plan') {
-    const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Break this goal into at most ${t.maxSteps} short numbered steps, one per line, nothing else.\nGoal: ${t.goal}\n${notes ? `Steering notes:\n${notes}` : ''}` });
+    const r = await dispatch(db, { provider: t.provider, agentId: t.agentName ? String(t.agentName) : undefined, sensitivity: 'internal', prompt: `${role}Break this goal into at most ${t.maxSteps} short numbered steps, one per line, nothing else.\nGoal: ${t.goal}\n${notes ? `Steering notes:\n${notes}` : ''}` });
     if (r.status !== 'ok') return finish({ status: 'failed', error: `plan: ${r.status} ${r.reason ?? ''}`.slice(0, 200) });
     let plan = parsePlan(String(r.text), t.maxSteps);
     if (!plan.length) plan = ['Understand the goal', 'Work on it', 'Summarize the result'].slice(0, t.maxSteps);
@@ -193,7 +193,7 @@ export async function tick(db: any, id: string): Promise<Doc> {
   }
   if (t.usedUsd >= t.maxUsd) return finish({ status: 'failed', error: 'task budget exhausted' });
   const title = t.plan[idx];
-  const r = await dispatch(db, { provider: t.provider, sensitivity: 'internal', prompt: `${role}Goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}${prior ? `Done so far:\n${prior}\n` : ''}Now do step ${idx + 1} of ${t.plan.length}: ${title}\nAnswer in under 120 words.` });
+  const r = await dispatch(db, { provider: t.provider, agentId: t.agentName ? String(t.agentName) : undefined, sensitivity: 'internal', prompt: `${role}Goal: ${t.goal}\n${notes ? `Steering notes:\n${notes}\n` : ''}${prior ? `Done so far:\n${prior}\n` : ''}Now do step ${idx + 1} of ${t.plan.length}: ${title}\nAnswer in under 120 words.` });
   if (r.status !== 'ok') return finish({ status: 'failed', error: `step ${idx + 1}: ${r.status} ${r.reason ?? ''}`.slice(0, 200) });
   const step = { n: idx + 1, title, result: clip(String(r.text), 1500), model: r.model, costUsd: r.costUsd ?? 0, at: now() };
   const steps = [...(t.steps ?? []), step];

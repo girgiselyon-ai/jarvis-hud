@@ -56,6 +56,7 @@ export async function callOrchestrated(
   msgs: ChatMsg[],
   envFallback: () => Promise<{ ok: true; text: string; model: string } | { ok: false; error: string; retryAfter?: number }>,
   exclude?: string,
+  agentId?: string,
 ): Promise<BrainOut & { notes?: string[] }> {
   const chain = await orchestratorChain(db, type, exclude);
   const notes: string[] = [];
@@ -63,7 +64,7 @@ export async function callOrchestrated(
     const cred: Record<string, any> | null = await db.collection('net_credentials').findOne({ _id: cand.id });
     if (!cred?.ct || cred.status === 'failed') continue; // no saved key: the env fallback covers Gemini/Groq
     const prompt = msgs.map((m) => String(m.content ?? '')).join('\n---\n').slice(0, 7900);
-    const r = await dispatch(db, { provider: cand.id, sensitivity: 'internal', prompt });
+    const r = await dispatch(db, { provider: cand.id, sensitivity: 'internal', prompt, agentId });
     if (r.status === 'ok') return { ok: true, text: String(r.text ?? ''), model: String(r.model ?? cand.id), provider: cand.id, notes };
     if (r.status === 'approval_required') {
       notes.push(`${cand.id}: needs approval, skipped`);

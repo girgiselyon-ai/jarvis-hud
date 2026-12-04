@@ -348,7 +348,7 @@ export async function runStep(db: any, id: string): Promise<Doc> {
   const mcpLine = allowed.length ? `{"action":"mcp","server":"id","tool":"name","args":{}}  (allowed: ${allowed.map((x: Doc) => `${x.id}: ${x.allow.join(', ')}`).join(' | ').slice(0, 300)})\n` : '';
   const stepMsgs = [{ role: 'system', content: SYSTEM(r.prompt, left, r.mode, mcpLine) }, { role: 'user', content: `Goal: ${r.goal}` }, ...history];
   // Stage 9: the orchestrator walks the user's brain chain (strength-matched first); the env Gemini/Groq chain stays the final fallback.
-  const out = await callOrchestrated(db, r.taskType ?? runTaskType(r.mode, r.goal), stepMsgs, () => callBrain(stepMsgs));
+  const out = await callOrchestrated(db, r.taskType ?? runTaskType(r.mode, r.goal), stepMsgs, () => callBrain(stepMsgs), undefined, r.agent);
   if (!out.ok) {
     await col.updateOne({ _id: id }, { $set: { lockUntil: out.retryAfter ? Date.now() + out.retryAfter * 1000 : 0, updatedAt: now() } });
     return { ok: true, retryAfter: out.retryAfter, note: out.error, run: view(r) };
@@ -367,9 +367,10 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     steps.push({ n: steps.length + 1, kind: 'criteria', text: `acceptance criteria set: ${p.criteria.map((c, i) => `${i + 1}. ${c}`).join(' ')}`.slice(0, 400), model: out.model, provider: out.provider });
     acceptExtra.acceptance = p.criteria;
   }
-  // The agent's ceiling is checked at the action, not only at the door. A refusal stops the run with the
-  //  reason on the step line; the approval gates still sit on top of this cap, and cannot lift it.
-  const gate: Doc = p.ok ? await checkAgentCeiling(db, r.agent, { risk: riskOfAction(p.step.action), spentMonthUsd: await spentMonthByAgent(db, r.agent), what: `${r.agent} ${p.step.action}` }) : { ok: true };
+  // The agent's risk ceiling is checked at the action, not only at the door. A refusal stops the run with the
+  //  reason on the step line; the approval gates still sit on top of this cap, and cannot lift it. The budget
+  //  ceilings bind where the spend is reserved (the gateway), so this call's own hold is never counted twice.
+  const gate: Doc = p.ok ? await checkAgentCeiling(db, r.agent, { risk: riskOfAction(p.step.action), what: `${r.agent} ${p.step.action}` }) : { ok: true };
   if (p.ok && !gate.ok) {
     steps.push({ n: n + 1, kind: 'refused', text: `REFUSED by the agent ceiling: ${gate.reason}`.slice(0, 300) });
     status = 'stopped';
