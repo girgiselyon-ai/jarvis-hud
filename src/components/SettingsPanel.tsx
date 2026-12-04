@@ -425,6 +425,16 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
         <>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every Google product in ONE checklist, Gmail and Calendar included. Tick what you want, pick a level for each, press SAVE once: ONE Google consent screen covers everything you ticked, at the level you chose. The consent covers that row at that level, so JARVIS never asks again for a permission a connection already granted. After every connect the screen checks each row against Google for real and shows the answer per row.</div>
       <div className="flex flex-col gap-2">
+        {drive && (
+          <div className="flex flex-col gap-1 border-t border-[var(--panel-border)] pt-1.5">
+            <label className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
+              <span>Google Drive{drive.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
+              <input type="checkbox" aria-label="Google Drive on off" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
+            </label>
+            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Its own Google permission: the JARVIS folder by default, the whole Drive only if you pressed GRANT FULL DRIVE ACCESS. It is a separate consent, so SAVE opens Google twice when Drive and another row both change.</span>
+            {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+          </div>
+        )}
         {(gw?.products ?? []).map((p) => {
           const d = dGwp[p.id];
           const on = d?.on ?? p.connected;
@@ -482,7 +492,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
         </div>
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
         {gw && !gw.configured && <span className="font-mono-tech text-[10px] text-[var(--alert)]">Server setup is still missing (Google client id and secret), so connecting is not possible yet.</span>}
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Switching a row off deletes its saved access here. When several rows came from the same Google consent they share one grant, so nothing is revoked at Google until the last row sharing it is switched off. Google's own rule: revoking one token cancels every token the project holds for that account, which is exactly why JARVIS now shares one consent instead of revoking one row and killing the rest.</span>
+        <span className="font-mono-tech text-[10px]" style={{ color: 'var(--alert)' }}>WARNING: disconnecting any ONE row can cancel Google access for the whole project, Drive and mail included. That is Google own rule (revoking one token cancels every token the project holds for that account). So switching a row off here deletes its saved access and does NOT revoke at Google while any other Google connection still lives; JARVIS revokes only when the last one is switched off. To remove JARVIS completely, remove it in your Google account permissions.</span>
         {gw?.connected && <GwApprovals />}
         {gw?.connected && <GwWatch />}
       </div>

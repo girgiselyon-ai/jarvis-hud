@@ -265,3 +265,14 @@ test('a READ ONLY Gmail + Calendar connection refuses to send or trash instead o
   assert.equal(trash.ok, false);
   assert.match(String((trash as any).error), /READ ONLY/);
 });
+
+test('nothing is revoked at Google while the Drive connection still lives on the same project', async () => {
+  const db = fakeDb();
+  await db.collection('drive_conn').insertOne({ _id: 'main', ...sealRec('rt-drive'), folderId: 'f1' });
+  await db.collection('gw_products').insertOne({ _id: 'youtube', ...sealRec('rt-y'), level: 'read', since: 'now' });
+  await db.collection('gw_conn').insertOne({ _id: 'main', ...sealRec('rt-g'), scopes: 'https://www.googleapis.com/auth/gmail.readonly', since: 'now' });
+  calls.length = 0;
+  await gwProductDisconnect(db, 'youtube');
+  await gwProductDisconnect(db, 'gmailcal');
+  assert.ok(!calls.some((c) => c.includes('revoke')), 'revoking here would cancel the Drive grant too');
+});

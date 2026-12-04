@@ -272,7 +272,8 @@ export async function gwDisconnect(db: any): Promise<{ ok: boolean; revoked: boo
   // Google's revoke endpoint kills EVERY token for the whole Cloud project, not just this one (see
   // https://developers.google.com/identity/protocols/oauth2/native-app: "Revocation removes all OAuth 2.0 scopes
   // previously granted to a project"). So when other connected products share this consent, only the local copy goes.
-  const shared = c?.grp ? (await db.collection('gw_products').find({ grp: c.grp }).toArray()).length > 0 : false;
+  const driveOther = !!(await db.collection('drive_conn').findOne({ _id: 'main' }))?.ct;
+  const shared = driveOther || (c?.grp ? (await db.collection('gw_products').find({ grp: c.grp }).toArray()).length > 0 : false);
   if (c?.ct && key && !shared) {
     try {
       const rt = open(c, key);
@@ -330,7 +331,8 @@ export async function gwProductDisconnect(db: any, product: unknown): Promise<{ 
   const key = masterKey();
   if (id === GW_GMAILCAL.id) {
     const gc: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
-    const shared = gc?.grp ? (await db.collection('gw_products').find({ grp: gc.grp }).toArray()).length > 0 : false;
+    const driveOther = !!(await db.collection('drive_conn').findOne({ _id: 'main' }))?.ct;
+    const shared = driveOther || (gc?.grp ? (await db.collection('gw_products').find({ grp: gc.grp }).toArray()).length > 0 : false);
     let revoked = false;
     if (gc?.ct && key && !shared) {
       try {
@@ -348,7 +350,7 @@ export async function gwProductDisconnect(db: any, product: unknown): Promise<{ 
   let revoked = false;
   // Products connected in one combined consent share one Google token: revoke it only when the last of them goes.
   // The Gmail + Calendar connection can share that same consent, so it counts too.
-  let shared = false;
+  let shared = !!(await db.collection('drive_conn').findOne({ _id: 'main' }))?.ct;
   if (c?.grp) {
     const same = (await db.collection('gw_products').find({ grp: c.grp }).toArray()).filter((x: Doc) => String(x._id) !== id);
     const gcRow: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
