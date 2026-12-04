@@ -3,6 +3,7 @@ import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
 import { FREE_PRICING_KNOWN } from './provider-records.js';
 import { closeHold, reserveHold } from './budget.js';
+import { screenText } from './guard.js';
 
 type Doc = Record<string, any>;
 
@@ -70,6 +71,8 @@ export const estimateUsd = (pricingKnown: boolean, prompt: string): number =>
 interface Request {
   provider: string;
   model?: string;
+  /** A level a caller already decided (R0-R4). It can only raise the screening result, never lower it. */
+  riskLevel?: string;
   sensitivity: string;
   prompt: string;
   approvalId?: string;
@@ -102,6 +105,13 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   if (Array.isArray(pol.allowedModels) && pol.allowedModels.length && !pol.allowedModels.includes(model)) return deny('model not allowed');
   const d = dlp(r.prompt);
   if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { findings: d.findings });
+  // Text that tries to take over the agent is stopped here, before any provider sees it, and the reason is
+  //  written down. The risk level the text carries travels with the audit line.
+  const screen = screenText(r.prompt, r.riskLevel);
+  if (screen.blocked) {
+    await brainAudit(db, 'injection_blocked', r.provider, `${screen.score}/100 ${screen.hits.join(', ')}`);
+    return deny(`injection guard: ${screen.hits.join(', ')}`, { score: screen.score, hits: screen.hits });
+  }
 
   // pricingKnown: the stored record wins; with NO record the declared free-tier default applies,
   //  so a fresh install never pauses free providers for an approval (mirrors the network overview read).
@@ -173,7 +183,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   }
   await closeHold(db, resId, 'settled');
   if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
-  await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est}`);
+  await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est} risk ${screen.risk}`);
   return { status: 'ok', provider: r.provider, model, text, costUsd: est, fingerprint: fp };
 }
 
