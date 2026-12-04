@@ -2,8 +2,9 @@ import { reportResult } from './toast';
 import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, deleteFactById, forgetFacts, type MemoryCategory } from './projects';
+import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, deleteFactById, forgetFacts, listAllFacts, rememberFact, type MemoryCategory } from './projects';
 import { forgetMatches } from '../../api/_lib/data/forget';
+import { findConflicts } from '../../api/_lib/data/memory-conflicts';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
 import { deleteProject, draftPlan, proposeDecision, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
@@ -163,11 +164,17 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         importance: args.importance as number | undefined,
         tags: Array.isArray(args.tags) ? (args.tags as string[]) : undefined,
       };
-      const r = captureFromBrain(String(args.text ?? ''), args.project ? String(args.project) : undefined, meta);
-      if (r.outcome === 'refused') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to add it in the Memory panel' };
-      if (r.outcome === 'failed') return { status: 'failed', detail: 'no project selected or empty fact' };
-      logTerminal(r.outcome === 'saved' ? `MEMORY SAVED: ${r.text}` : `MEMORY PROPOSED (AWAITING YOUR APPROVAL): ${r.text}`, 'info');
-      return { status: 'executed', fact: r.text, detail: r.outcome === 'saved' ? 'saved and undoable' : 'proposed only; saved after the user approves it' };
+      // His policy: saving a fact inside JARVIS is R1, so it runs without a card. A conflict with something
+      // already saved is reported in plain words and never refuses, blocks or overwrites either entry.
+      // MANUAL mode still refuses, because that mode is him saying he adds memory himself.
+      if (getCaptureMode() === 'manual_only') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to add it in the Memory panel' };
+      const prior = listAllFacts().map(({ fact }) => ({ _id: fact.id, text: fact.text, category: fact.category }));
+      const fact = rememberFact(String(args.text ?? ''), args.project ? String(args.project) : undefined, meta, 'jarvis_auto');
+      if (!fact) return { status: 'failed', detail: 'no project selected or empty fact' };
+      const conflicts = findConflicts(prior, { text: fact.text, category: fact.category });
+      const tension = conflicts.length ? ` IN TENSION WITH ${conflicts.map((c) => `"${c.text}" (${c.why})`).join('; ')}. Say that plainly in your reply with both entries, and do not resolve or overwrite either.` : '';
+      logTerminal(`MEMORY SAVED: ${fact.text}${conflicts.length ? ' . TENSION FLAGGED' : ''}`, conflicts.length ? 'warn' : 'info');
+      return { status: 'executed', fact: fact.text, detail: `saved and undoable.${tension}` };
     }
     case 'search_memory': {
       const results = searchMemory(String(args.query ?? ''));

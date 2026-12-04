@@ -11,7 +11,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   projects: {
     title: 'PROJECTS',
     what: 'Folders of work. The open project is the one JARVIS uses while you chat.',
-    steps: ['Left: type a name and + ADD, then click a project to open it.', 'Right, MEMORY: what JARVIS remembers for this project. Add or forget entries.', 'Right, DETAILS: status, description, context, stack and goals.', 'Memory proposals from JARVIS wait in the strip on top for your APPROVE.', 'FILES tab: CREATE FOLDER makes JARVIS/<project> on your Drive, CHOOSE FILE then UPLOAD (you confirm each upload, any size), INDEX proposes a memory entry you approve.'],
+    steps: ['Left: type a name and + ADD, then click a project to open it.', 'Right, MEMORY: what JARVIS remembers for this project. Add or forget entries.', 'Right, DETAILS: status, description, context, stack and goals.', 'When you ask JARVIS to remember something, it saves the fact straight away (R1, undoable); if the new fact contradicts something already saved it says so on the spot and shows both entries, and it never overwrites and never refuses.', 'FILES tab: CREATE FOLDER makes JARVIS/<project> on your Drive, CHOOSE FILE then UPLOAD (you confirm each upload, any size), INDEX proposes a memory entry you approve.'],
     note: 'Your projects are yours; JARVIS only stores what you put here.',
   },
 
