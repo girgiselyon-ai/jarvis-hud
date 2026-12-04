@@ -11,6 +11,7 @@ import { providerRecords, FREE_PRICING_KNOWN } from './_lib/provider-records.js'
 import { usageAlertsScan, usageAlertsOpen } from './_lib/usage-alerts.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { countedFilter } from './_lib/budget.js';
 
 /** A provider URL is "local" when its host is on the user's own machine or LAN; the cloud can never reach it. */
 async function detectLocal(raw: string): Promise<boolean> {
@@ -178,7 +179,7 @@ export async function overview(db: any): Promise<Doc> {
   const ladderIds = [...BRAIN_IDS, ...regs.map((r) => String(r._id))];
   const all = [...PROVIDERS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...KEY_ROWS.map((p) => ({ ...p, registry: false as boolean, baseUrl: '' as string, model: '' as string })), ...regs.map((r) => ({ id: r._id as string, name: String(r.name), category: 'openai_compatible', docs: String(r.baseUrl), registry: true as boolean, baseUrl: String(r.baseUrl), model: String(r.model) }))];
   const day = new Date().toISOString().slice(0, 10);
-  const budgetRows: Doc[] = await db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month: day.slice(0, 7) }).toArray();
+  const budgetRows: Doc[] = await db.collection('net_budget').find({ ...countedFilter(), month: day.slice(0, 7) }).toArray();
   const mediaRows: Doc[] = await db.collection('media_jobs').find({ createdAt: { $gte: day + 'T00:00:00.000Z' } }).toArray();
   const dayUsd = new Map<string, number>();
   for (const r of budgetRows.filter((x) => x.day === day)) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + (r.usd ?? 0)).toFixed(4)));

@@ -3,6 +3,7 @@
 // threshold per month. The alert stays open (WAITING FOR YOU, NOTIFY, the 6s red flash) until the user
 // acknowledges it. The monthly limit itself stays the hard stop enforced elsewhere; these alerts never block.
 import { PROVIDERS_META } from './providers-meta.js';
+import { countedFilter } from './_lib/budget.js';
 
 type Doc = Record<string, any>;
 export const USAGE_THRESHOLDS = [25, 50, 75, 90, 99];
@@ -12,7 +13,7 @@ export async function usageAlertsScan(db: any): Promise<void> {
   const month = new Date().toISOString().slice(0, 7);
   const [pols, budget, media] = await Promise.all([
     db.collection('net_policy').find({ monthlySpendLimitUsd: { $gt: 0 } }).toArray(),
-    db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] }, month }).toArray(),
+    db.collection('net_budget').find({ ...countedFilter(), month }).toArray(),
     db.collection('media_jobs').find({ createdAt: { $gte: `${month}-01T00:00:00.000Z` } }).toArray(),
   ]);
   const spent = new Map<string, number>();

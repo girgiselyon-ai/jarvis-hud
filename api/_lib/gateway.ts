@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
 import { FREE_PRICING_KNOWN } from './provider-records.js';
+import { closeHold, reserveHold } from './budget.js';
 
 type Doc = Record<string, any>;
 
@@ -59,18 +60,6 @@ export const fingerprint = (provider: string, model: string, sensitivity: string
 
 const dayKey = () => new Date().toISOString().slice(0, 10);
 const monthKey = () => new Date().toISOString().slice(0, 7);
-
-async function spent(db: any, provider: string | null): Promise<{ day: number; month: number }> {
-  const rows: Doc[] = await db
-    .collection('net_budget')
-    .find({ status: { $in: ['reserved', 'settled'] }, month: monthKey(), ...(provider ? { provider } : {}) })
-    .toArray();
-  const t = dayKey();
-  return {
-    day: rows.filter((r) => r.day === t).reduce((a, r) => a + (r.usd ?? 0), 0),
-    month: rows.reduce((a, r) => a + (r.usd ?? 0), 0),
-  };
-}
 
 export const estimateUsd = (pricingKnown: boolean, prompt: string): number =>
   pricingKnown ? Math.round((prompt.length / 4 / 1000) * 0.002 * 10000) / 10000 + 0.002 : 0.05;
@@ -130,13 +119,14 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     if (!claimed.modifiedCount) return deny('approval already used');
   }
 
-  // Budget: reserve before the call, settle after.
-  const pSpent = await spent(db, r.provider);
+  // Budget: reserve before the call, settle after. The check and the insert happen under one lease, so two
+  //  calls running at the same time can no longer both pass the cap; a hold left by a dead process expires
+  //  after HOLD_MINUTES instead of counting against the budget for ever.
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
   // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
-  if (pSpent.month + est > lim(pol.monthlySpendLimitUsd, 0)) return deny('provider budget exceeded (monthly limit)');
-  const resId = crypto.randomUUID();
-  await db.collection('net_budget').insertOne({ _id: resId, provider: r.provider, day: dayKey(), month: monthKey(), usd: est, status: 'reserved', at: new Date().toISOString() });
+  const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0) });
+  if (!held.ok) return deny(held.reason);
+  const resId = held.id;
 
   let text = '';
   let reported: ReportedUsage | null = null;
@@ -170,12 +160,12 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       }
     }
   } catch (e: any) {
-    await db.collection('net_budget').updateOne({ _id: resId }, { $set: { status: 'released', usd: 0 } });
+    await closeHold(db, resId, 'released');
     const aborted = e?.name === 'AbortError';
     await brainAudit(db, aborted ? 'dispatch_aborted' : 'dispatch_failed', r.provider, aborted ? 'kill switch or timeout' : String(e?.message ?? e));
     return { status: aborted ? 'aborted' : 'failed', reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
-  await db.collection('net_budget').updateOne({ _id: resId }, { $set: { status: 'settled', settledAt: new Date().toISOString() } });
+  await closeHold(db, resId, 'settled');
   if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
   await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est}`);
   return { status: 'ok', provider: r.provider, model, text, costUsd: est, fingerprint: fp };

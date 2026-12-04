@@ -11,6 +11,7 @@
  *  not_offered — the company has no such offering
  */
 import { PROVIDERS_META } from './providers-meta.js';
+import { countedFilter } from './_lib/budget.js';
 
 type Doc = Record<string, any>;
 
@@ -116,7 +117,7 @@ export async function providerRecords(db: any): Promise<ProviderRecord[]> {
     db.collection('net_policy').find({}).toArray(),
     db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray(),
     db.collection('net_policy').findOne({ _id: 'ladder' }),
-    db.collection('net_budget').find({ status: { $in: ['reserved', 'settled'] } }).toArray(),
+    db.collection('net_budget').find(countedFilter()).toArray(),
     db.collection('media_jobs').find({}).toArray(),
   ]);
   const day = new Date().toISOString().slice(0, 10);
