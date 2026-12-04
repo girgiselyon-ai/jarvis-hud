@@ -16,6 +16,7 @@ import { goalAdd, goalLink, goalList, goalProgress, goalReview, goalStatus } fro
 import { contactAdd, contactList, dealAdd, dealList, dealStage } from './_lib/crm.js';
 import { draftReply } from './_lib/gworkspace.js';
 import { tgDecide, tgInbox, tgInbound, tgSend, tgStatus } from './_lib/telegram.js';
+import { semanticSearch } from './_lib/memory-search.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
@@ -110,6 +111,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (!db) { res.status(503).json({ error: 'Store not configured' }); return; }
     if (req.method === 'POST') {
       const a = String(b.action ?? '');
+      if (a === 'memory_ask') { const r = await semanticSearch(db, b); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'tg_status') { res.status(200).json({ ok: true, ...(await tgInbox(db)) }); return; }
       if (a === 'tg_send') { const r = await tgSend(db, b.text); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'tg_decide') { const r = await tgDecide(db, b.id, b.approve === true); res.status(r.ok ? 200 : 400).json(r); return; }

@@ -483,6 +483,12 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'memory_ask',
+    description:
+      'Search YOUR OWN memory, knowledge and past conversations by meaning when the user asks about something from before. Free and inside the app: it matches by word form, a small synonym list (English and Arabic) and spelling closeness, and it returns each hit with its source and a score. If it finds nothing it says so - repeat that honestly and never fill the gap with a guess.',
+    parameters: { type: 'OBJECT' as const, properties: { query: { type: 'STRING' as const, description: 'What to look for, in the user own words or the key nouns.' } }, required: ['query'] },
+  },
+  {
     name: 'start_build',
     description:
       'START a real project build run (the Project builder runner) when the user asks to build, finish or continue an app or project. This actually launches the run: the result status executed means it STARTED in the background - say it started and where to watch (WORK tab), NEVER say it finished or that files exist yet. Files land in Drive JARVIS/projects/<folder> as they are written; the outcome (done or failed, with the real file list) comes back to you as a RUN RESULTS note in a later turn - relay it then. Give the full goal, enriched with every requirement from this conversation.',
@@ -990,6 +996,7 @@ export async function capabilityNote(db: any): Promise<string> {
     const freeImg = caps.find((c) => c.id === 'free-image');
     if (freeImg?.availability === 'AVAILABLE') lines.push(`IMAGE GENERATION: AVAILABLE right now through your approval chain (${(freeImg.chain ?? []).join(' then ')}) at $0. When the user asks for an image, picture or drawing - in any language, e.g. Arabic "اعمل صورة" or "ارسم" - you CAN do it: call propose_image with a detailed prompt. The tool only queues an approval card (MEDIA tab and WAITING FOR YOU); the image exists only after the user approves, so say it is waiting for approval, never that it was made.`);
     else lines.push('IMAGE GENERATION: the feature exists (propose_image) but no provider in the image chain is ready right now. If the user asks for an image, do NOT say you cannot create images - say the image chain has no ready provider and point to SETTINGS > PROVIDERS > ORDER (IMAGES).');
+    lines.push('MEMORY BY MEANING: the memory_ask tool searches saved facts, knowledge and past conversations by word form, a small synonym list (English and Arabic) and spelling closeness, free and inside the app. Use it when the user asks about something from before instead of guessing; if it finds nothing it says so, and you must repeat that honestly.');
     lines.push('PROJECT BUILDS: AVAILABLE anytime through the start_build tool. When the user asks to build, finish or continue an app or project, you CAN do it: call start_build with the full goal - it starts a real background run that writes the files to Drive. Never answer a build request with a description, a folder listing, or a claim that you set something up - start the run.');
     const paidImg = caps.filter((c) => c.kind === 'image' && c.id !== 'free-image' && c.availability === 'AVAILABLE');
     if (paidImg.length) lines.push(`PAID IMAGE MODELS also available as priced cards: ${paidImg.map((c) => c.label).join(', ')} - they run only after the user approves the exact shown price.`);

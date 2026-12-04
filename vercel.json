@@ -27,7 +27,7 @@
   ],
   "git": {
     "deploymentEnabled": {
-      "work": true
+      "work": false
     }
   },
   "headers": [
