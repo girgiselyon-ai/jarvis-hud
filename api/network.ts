@@ -199,6 +199,12 @@ export async function overview(db: any): Promise<Doc> {
   return {
     masterKey: { configured: !!masterKey() },
     vault: rotationLine(await rotationFlag(db), knownKeys()[0]?.version ?? 1),
+    active: await (async () => {
+      // What is running right now. Expired entries are ignored, so a dead process cannot look active.
+      const now = new Date().toISOString();
+      const rows = (await db.collection('net_active').find({}).limit(50).toArray()) as Doc[];
+      return rows.filter((x) => String(x.expiresAt ?? '') > now).map((x) => ({ provider: x.provider, at: x.at }));
+    })(),
     brain: BRAIN_IDS.includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
     ladder: (() => { const l = normalizeLadder(ladderDoc?.order, ladderIds); for (const r of regs) { const id = String(r._id); if (!l.includes(id) && l.length < 10) l.push(id); } return l; })(),
     gemini: { models: geminiModels(), search: geminiSearchModels() },
@@ -272,10 +278,14 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
     if (action === 'kill_switch') {
-      const active = b.active === true;
-      const reason = String(b.reason ?? '').slice(0, 120);
+      const active = !!req.body?.active;
+      const reason = String(req.body?.reason ?? '').slice(0, 120);
       await policies.updateOne({ _id: 'global' }, { $set: { killSwitch: { active, at: new Date().toISOString(), reason } } }, { upsert: true });
-      await audit(db, active ? 'kill_switch_activated' : 'kill_switch_deactivated', 'global', reason);
+      await brainAudit(db, active ? 'kill_switch_activated' : 'kill_switch_deactivated', 'global', reason);
+      // What is in flight right now, so the answer says what the switch is stopping rather than only that it is on.
+      const running = active ? (await db.collection('net_active').find({}).limit(50).toArray() as Doc[]).filter((x) => String(x.expiresAt ?? '') > new Date().toISOString()) : [];
+      res.status(200).json({ ok: true, killSwitch: { active, reason }, running: running.map((x) => x.provider) });
+      return;
     } else if (action === 'log_settings_save') {
       await audit(db, 'settings_saved', String(b.scope ?? 'settings').slice(0, 20), String(b.detail ?? ''));
     } else if (action === 'set_brain') {

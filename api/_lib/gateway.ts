@@ -145,6 +145,21 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0) });
   if (!held.ok) return deny(held.reason, { code: held.code });
   const resId = held.id;
+  // In-flight registry: the kill switch and the panel can see what is running right now, across instances.
+  // An entry carries its own expiry, so a process that dies mid-call leaves nothing stuck.
+  const activeId = crypto.randomUUID();
+  try {
+    await db.collection('net_active').insertOne({ _id: activeId, provider: r.provider, at: new Date().toISOString(), expiresAt: new Date(Date.now() + 90000).toISOString() });
+  } catch {
+    /* the registry must never block a call */
+  }
+  const leaveActive = async (): Promise<void> => {
+    try {
+      await db.collection('net_active').deleteOne({ _id: activeId });
+    } catch {
+      /* the expiry clears it */
+    }
+  };
 
   let text = '';
   let reported: ReportedUsage | null = null;
@@ -193,12 +208,14 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       }
     }
   } catch (e: any) {
+    await leaveActive();
     await closeHold(db, resId, 'released');
     const fault = classifyFault(e);
     const aborted = fault.code === 'aborted';
     await brainAudit(db, aborted ? 'dispatch_aborted' : 'dispatch_failed', r.provider, aborted ? 'kill switch or timeout' : `${fault.code}: ${fault.message}`, { code: fault.code });
     return { status: aborted ? 'aborted' : 'failed', code: fault.code, retryable: fault.retryable, reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
+  await leaveActive();
   await closeHold(db, resId, 'settled');
   if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
   await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est} risk ${screen.risk}`);

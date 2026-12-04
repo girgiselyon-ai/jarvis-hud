@@ -20,6 +20,8 @@ import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
 import { mediaCatalog, mediaQuote, mediaRun } from './_lib/media-jobs.js';
+import { withLock } from './_lib/locks.js';
+import { withIdempotency } from './_lib/idempotency.js';
 import { mediaCatalogLive, mediaChain, mediaChainSave, mediaDecide, mediaList, mediaOption, mediaPropose, mediaResult, mediaSaveToDevice, providerStates } from './_lib/media-service.js';
 import { saveDestinations, savePlanAction, saveRunAction } from './_lib/save-plan.js';
 import { inbox } from './_lib/inbox.js';
@@ -102,16 +104,37 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? (r.job.result?.kind === 'audio' ? `voice note ready, ${r.job.result.size} bytes${r.job.result.saved?.where === 'drive' ? `, saved to Drive ${r.job.result.saved.path}` : ''}, recorded cost $${r.job.spentUsd}${r.job.spentNote ? ` (${r.job.spentNote})` : ''}` : `${r.job.result?.text ?? ''}`.slice(0, 500) + ` (real cost $${r.job.spentUsd})`) : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r);
         return;
       }
-      if (a === 'media_decide') { const r = await mediaDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? `${r.job.provider} image, ${r.job.size} bytes${r.job.saved ? `, ${r.job.saved.where === 'drive' ? `saved to Drive ${r.job.saved.path}` : r.job.saved.note}` : ''}` : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r); return; }
+      if (a === 'media_decide') {
+        // One decision at a time per job: a double tap cannot run the same approved job twice.
+        const locked = await withLock(db, `media_decide:${String(b.id ?? '')}`, 120000, async () => mediaDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')));
+        if (!locked.ok) { res.status(409).json({ ok: false, error: 'This job is already being decided. Nothing was run twice.' }); return; }
+        const r = locked.value;
+        res.status(r.ok ? 200 : 400).json(r.ok ? { ...r, result: r.job.state === 'SUCCEEDED' ? `${r.job.provider} image, ${r.job.size} bytes${r.job.saved ? `, ${r.job.saved.where === 'drive' ? `saved to Drive ${r.job.saved.path}` : r.job.saved.note}` : ''}` : r.job.state === 'CANCELLED' ? 'cancelled' : r.job.error ?? r.job.state } : r);
+        return;
+      }
       if (a === 'usage_get') { const { usageQuery } = await import('./_lib/usage.js'); const rows = await usageQuery(db, Number(b.from) || 0, Number(b.to) || Date.now()); res.status(200).json({ ok: true, rows }); return; }
       if (a === 'usage_ack') { const { usageAlertAck } = await import('./_lib/usage-alerts.js'); const r = await usageAlertAck(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'media_option') { const r = await mediaOption(db, String(b.id ?? ''), b.on === true); res.status(r.ok ? 200 : 400).json(r); return; }
-      if (a === 'media_save_device') { const r = await mediaSaveToDevice(db, String(b.jobId ?? ''), String(b.deviceId ?? ''), String(b.path ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
+      if (a === 'media_save_device') {
+        // The same file saved to the same place for the same job is the same write: a retry gets the first answer.
+        const key = `${String(b.jobId ?? '')}|${String(b.deviceId ?? '')}|${String(b.path ?? '')}`;
+        const run = await withIdempotency(db, { scope: 'media_save_device', key }, async () => mediaSaveToDevice(db, String(b.jobId ?? ''), String(b.deviceId ?? ''), String(b.path ?? '')));
+        if (run.busy) { res.status(409).json({ ok: false, error: 'That save is already running.' }); return; }
+        res.status(run.result?.ok ? 200 : 400).json(run.replayed ? { ...run.result, replayed: true } : run.result);
+        return;
+      }
       if (a === 'media_chain_save') { const r = await mediaChainSave(db, b.order); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'media_result') { const r = await mediaResult(db, String(b.id ?? '')); res.status(r.ok ? 200 : 404).json(r); return; }
       if (a === 'media_catalog') { res.status(200).json({ ok: true, items: mediaCatalog() }); return; }
       if (a === 'media_quote') { const r = mediaQuote(String(b.capabilityId ?? ''), b.params ?? {}); res.status(r.ok ? 200 : 400).json(r); return; }
-      if (a === 'media_run') { const r = await mediaRun('session', String(b.capabilityId ?? ''), b.params ?? {}, String(b.approvedHash ?? ''), Number(b.ceilingUsd)); res.status(r.ok ? 200 : 400).json(r); return; }
+      if (a === 'media_run') {
+        // The approved hash names one exact run. The lock makes a double submit wait instead of charging twice.
+        const hash = String(b.approvedHash ?? '');
+        const locked = await withLock(db, `media_run:${String(b.capabilityId ?? '')}:${hash}`, 180000, async () => mediaRun('session', String(b.capabilityId ?? ''), b.params ?? {}, hash, Number(b.ceilingUsd)));
+        if (!locked.ok) { res.status(409).json({ ok: false, error: 'This exact run is already in progress. Nothing was charged twice.' }); return; }
+        res.status(locked.value.ok ? 200 : 400).json(locked.value);
+        return;
+      }
       if (a === 'selfscan_run') { const host = String(req.headers?.host ?? '').toLowerCase() || null; const report = await runSelfScan({ host, env: process.env as any }); const findings = Array.isArray((report as any).findings) ? (report as any).findings.length : Array.isArray((report as any).checks) ? (report as any).checks.length : 0; const overall = String((report as any).overall ?? (report as any).status ?? 'done'); await audit(db, 'selfscan_report', host ?? 'local', `${overall}: ${findings} check(s)`); res.status(200).json({ ok: true, report }); return; }
       if (a === 'registry_event') {
         const ev = String(b.event ?? '');
