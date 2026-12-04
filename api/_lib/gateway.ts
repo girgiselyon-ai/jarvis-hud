@@ -4,6 +4,7 @@ import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js'
 import { FREE_PRICING_KNOWN } from './provider-records.js';
 import { closeHold, reserveHold } from './budget.js';
 import { screenText } from './guard.js';
+import { classifyFault, withRetry, MAX_ATTEMPTS } from './fault.js';
 
 type Doc = Record<string, any>;
 
@@ -163,14 +164,29 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       }, 1000);
       const timer = setTimeout(() => ctl.abort(), 30000);
       try {
-        const resp =
-          ad.kind === 'anthropic'
-            ? await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-api-key': secret, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) })
-            : await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) });
-        if (!resp.ok) throw new Error(`provider returned ${resp.status}`);
-        const j: any = await resp.json();
-        reported = parseReportedUsage(ad.kind, j);
-        text = String(ad.kind === 'anthropic' ? j?.content?.[0]?.text ?? '' : j?.choices?.[0]?.message?.content ?? '').trim();
+        // Bounded self-healing: a rate limit, a dropped connection or a provider 5xx gets at most three tries
+        //  with the 369 backoff. A bad key, a bad request or a kill-switch abort stops on the first one.
+        const out = await withRetry<string>(async () => {
+          const resp =
+            ad.kind === 'anthropic'
+              ? await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', 'x-api-key': secret, 'anthropic-version': '2023-06-01' }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) })
+              : await fetch(ad.url, { method: 'POST', signal: ctl.signal, headers: { 'content-type': 'application/json', Authorization: `Bearer ${secret}` }, body: JSON.stringify({ model, max_tokens: 4000, messages: [{ role: 'user', content: r.prompt }] }) });
+          if (!resp.ok) throw new Error(`provider returned ${resp.status}`);
+          const j: any = await resp.json();
+          reported = parseReportedUsage(ad.kind, j);
+          return String(ad.kind === 'anthropic' ? j?.content?.[0]?.text ?? '' : j?.choices?.[0]?.message?.content ?? '').trim();
+        }, {
+          maxAttempts: MAX_ATTEMPTS,
+          shouldStop: async () => {
+            const g: Doc | null = await db.collection('net_policy').findOne({ _id: 'global' });
+            return !!g?.killSwitch?.active;
+          },
+          onAttempt: async (fault, attempt) => {
+            await brainAudit(db, 'dispatch_retry', r.provider, `attempt ${attempt} ${fault.code}`);
+          },
+        });
+        if (!out.ok) throw Object.assign(new Error(out.fault.message || 'provider call failed'), { faultCode: out.fault.code });
+        text = out.value ?? '';
       } finally {
         clearInterval(watch);
         clearTimeout(timer);
@@ -178,9 +194,10 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     }
   } catch (e: any) {
     await closeHold(db, resId, 'released');
-    const aborted = e?.name === 'AbortError';
-    await brainAudit(db, aborted ? 'dispatch_aborted' : 'dispatch_failed', r.provider, aborted ? 'kill switch or timeout' : String(e?.message ?? e));
-    return { status: aborted ? 'aborted' : 'failed', reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
+    const fault = classifyFault(e);
+    const aborted = fault.code === 'aborted';
+    await brainAudit(db, aborted ? 'dispatch_aborted' : 'dispatch_failed', r.provider, aborted ? 'kill switch or timeout' : `${fault.code}: ${fault.message}`, { code: fault.code });
+    return { status: aborted ? 'aborted' : 'failed', code: fault.code, retryable: fault.retryable, reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
   await closeHold(db, resId, 'settled');
   if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });

@@ -40,7 +40,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   // security
   'kill_switch_activated', 'kill_switch_deactivated',
   'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch', 'device_command_blocked',
-  'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied', 'injection_blocked',
+  'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied', 'injection_blocked', 'dispatch_retry',
   'selfscan_report',
   // a due reminder must reach him
   'reminder_due',

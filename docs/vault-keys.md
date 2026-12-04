@@ -41,4 +41,6 @@ Removing `JARVIS_MASTER_KEY_NEXT` returns the app to the single old key: every r
 
 ## State log
 
-- 2026-12-04: `JARVIS_MASTER_KEY_NEXT` written (Production, secret). Rotation pending the deployment that carries it.
+- 2026-12-04: `JARVIS_MASTER_KEY_NEXT` written (Production, secret), rotation ran, gate read 16/16 on the new key alone.
+- 2026-12-04: `JARVIS_MASTER_KEY_VERSION=2` set; the switch is live. **Verified end to end by the owner himself** -
+  he opened JARVIS and ran the smoke test, and it came back green. Do not ask him to repeat that check.
