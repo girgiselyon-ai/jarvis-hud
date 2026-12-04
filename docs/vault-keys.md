@@ -38,3 +38,7 @@ re-seals nor fails.
 
 Removing `JARVIS_MASTER_KEY_NEXT` returns the app to the single old key: every record still opens through its
 `prev` seal, and nothing was destroyed. Do it only while the status line says every record is on the newest key.
+
+## State log
+
+- 2026-12-04: `JARVIS_MASTER_KEY_NEXT` written (Production, secret). Rotation pending the deployment that carries it.
