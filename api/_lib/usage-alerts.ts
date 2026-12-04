@@ -3,7 +3,7 @@
 // threshold per month. The alert stays open (WAITING FOR YOU, NOTIFY, the 6s red flash) until the user
 // acknowledges it. The monthly limit itself stays the hard stop enforced elsewhere; these alerts never block.
 import { PROVIDERS_META } from './providers-meta.js';
-import { countedFilter } from './_lib/budget.js';
+import { countedFilter } from './budget.js';
 
 type Doc = Record<string, any>;
 export const USAGE_THRESHOLDS = [25, 50, 75, 90, 99];

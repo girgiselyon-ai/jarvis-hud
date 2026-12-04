@@ -31,8 +31,10 @@ const dayOf = (t: number): string => new Date(t).toISOString().slice(0, 10);
 export const staleCutoff = (now: number = Date.now()): string => new Date(now - HOLD_MINUTES * 60_000).toISOString();
 
 /** Filter for the rows that count against a budget: settled rows always, holds only while they are live.
- *  Read paths use this so a hold left by a dead process stops inflating the HUD before the next sweep. */
-export const countedFilter = (now: number = Date.now()): Doc => ({ $or: [{ status: 'settled' }, { status: 'reserved', at: { $gte: staleCutoff(now) } }] });
+ *  Read paths use this so a hold left by a dead process stops inflating the HUD before the next sweep.
+ *  A reserved row with no timestamp at all cannot be dated, so it keeps counting: over-counting blocks a
+ *  call, under-counting would overspend. Every hold this code writes carries `at`. */
+export const countedFilter = (now: number = Date.now()): Doc => ({ $or: [{ status: 'settled' }, { status: 'reserved', $or: [{ at: { $gte: staleCutoff(now) } }, { at: { $exists: false } }] }] });
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 

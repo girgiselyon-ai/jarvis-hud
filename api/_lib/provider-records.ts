@@ -11,7 +11,7 @@
  *  not_offered — the company has no such offering
  */
 import { PROVIDERS_META } from './providers-meta.js';
-import { countedFilter } from './_lib/budget.js';
+import { countedFilter } from './budget.js';
 
 type Doc = Record<string, any>;
 
