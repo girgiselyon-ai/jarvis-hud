@@ -2,7 +2,7 @@ import { reportResult } from './toast';
 import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, editFact, deleteFactById, forgetFacts, listAllFacts, rememberFact, type MemoryCategory } from './projects';
+import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, editFact, deleteFactById, forgetFacts, listAllFacts, rememberFact, canUndo, undoLast, type MemoryCategory } from './projects';
 import { forgetMatches } from '../../api/_lib/data/forget';
 import { findConflicts } from '../../api/_lib/data/memory-conflicts';
 import { requestConfirm } from './confirm';
@@ -240,6 +240,14 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       });
       return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} The card lists: ${lines.join(' | ')}` } : { status: 'failed', detail: r.say };
       })();
+    case 'undo_last': {
+      // Only what the existing UNDO can reverse: the same stack the button uses, nothing invented.
+      const label = canUndo();
+      if (!label) return { status: 'failed', detail: 'nothing to undo: no change is waiting for an undo. Say plainly that nothing was undone.' };
+      const ok = undoLast();
+      logTerminal(ok ? `UNDO: ${label}` : 'UNDO FAILED', ok ? 'info' : 'warn');
+      return ok ? { status: 'executed', detail: `undone: ${label}. Nothing else was touched.` } : { status: 'failed', detail: 'the undo could not be applied' };
+    }
     case 'edit_scheduled':
     case 'cancel_scheduled': {
       // A reminder or an open promise, found by id or by a snippet of its text. Changing or cancelling one

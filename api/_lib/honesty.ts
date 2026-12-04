@@ -93,6 +93,13 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
     label: 'a kept/safe claim',
   },
   {
+    // "I reverted it" is a claim about a change that happened: only an executed undo can back it.
+    re: /\b(undone|reverted|rolled back|put back)\b|رجّعت|رجعته|اترجّع/i,
+    backedBy: [],
+    backedByExecuted: ['undo_last', 'undo'],
+    label: 'an undo claim',
+  },
+  {
     re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(sent|emailed|mailed|forwarded)\b|بعت|اتبعت|أرسلت|ابعت/i,
     backedBy: ['send', 'mail', 'gmail', 'smtp', 'mcp_call'],
     label: 'a send/email claim',

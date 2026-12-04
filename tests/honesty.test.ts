@@ -167,3 +167,13 @@ test('SOURCE "your words" is only kept when the reply is mostly made of his word
   // Any other source is untouched.
   assert.equal(honestyPass('The sky is blue.\nSOURCE: general knowledge, not verified', his('i hate coffe')).source, 'general knowledge, not verified');
 });
+
+test('an undo claim needs an executed undo behind it', () => {
+  const claim = 'I reverted that for you.';
+  assert.equal(honestyPass(claim, []).flags.length, 1);
+  assert.match(honestyPass(claim, []).flags[0], /undo/);
+  const ran = [{ role: 'user', parts: [{ functionResponse: { name: 'undo_last', response: { status: 'executed' } } }] }];
+  assert.deepEqual(honestyPass(claim, ran).flags, []);
+  // "nothing to undo" is honest and never flagged.
+  assert.deepEqual(honestyPass('There is nothing to undo.', []).flags, []);
+});

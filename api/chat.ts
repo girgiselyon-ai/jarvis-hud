@@ -264,6 +264,12 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'undo_last',
+    description:
+      'Undo the last change JARVIS made inside JARVIS that has an undo step: a memory fact added, edited or removed, or a project deleted or edited. Only what the UNDO button can reverse is reversible here. Say plainly what was undone; when the result says there is nothing to undo, say that nothing was undone and do not imply otherwise.',
+    parameters: { type: 'OBJECT' as const, properties: {}, required: [] as string[] },
+  },
+  {
     name: 'edit_scheduled',
     description:
       'Change a reminder or an open promise: its text, or its time. Found by id or by a snippet of its text. This runs directly (a change inside JARVIS needs no approval), and the reply must say exactly what changed; if several entries match, the result lists them and you ask which one.',
