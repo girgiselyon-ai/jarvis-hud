@@ -14,6 +14,7 @@ import dns from 'node:dns/promises';
 import net from 'node:net';
 import { countedFilter } from './_lib/budget.js';
 import { providerBlockReason } from './_lib/block-reason.js';
+import { healthOfRows } from './_lib/health.js';
 
 /** A provider URL is "local" when its host is on the user's own machine or LAN; the cloud can never reach it. */
 async function detectLocal(raw: string): Promise<boolean> {
@@ -157,21 +158,7 @@ export async function overview(db: any): Promise<Doc> {
     db.collection('net_audit').find({}).sort({ at: -1 }).limit(200).toArray(),
   ]);
   const since = Date.now() - 24 * 3600 * 1000;
-  const healthOf = (id: string) => {
-    const rows = (auditRows as Doc[]).filter((a) => a.target === id);
-    const okT = ['dispatch_ok', 'dispatch_mock', 'credential_verified', 'mock_reply'];
-    const badT = ['dispatch_failed', 'dispatch_aborted', 'brain_fallback', 'credential_verification_failed'];
-    const lastOk = rows.find((a) => okT.includes(a.type));
-    const lastErr = rows.find((a) => badT.includes(a.type));
-    const recent = rows.filter((a) => new Date(a.at).getTime() >= since);
-    return {
-      lastSeen: rows[0]?.at ?? null,
-      lastOk: lastOk?.at ?? null,
-      lastError: lastErr ? { at: lastErr.at, detail: lastErr.detail } : null,
-      ok24h: recent.filter((a) => okT.includes(a.type)).length,
-      fail24h: recent.filter((a) => badT.includes(a.type)).length,
-    };
-  };
+  const healthOf = (id: string) => healthOfRows(auditRows as Doc[], id, since);
   const regs: Doc[] = await db.collection('net_registry').find({}).sort({ createdAt: 1 }).limit(10).toArray();
   const regLocal = new Set(regs.filter((r) => r.local === true).map((r) => String(r._id)));
   const ladderDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'ladder' });

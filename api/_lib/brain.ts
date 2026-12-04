@@ -60,9 +60,9 @@ export async function geminiServerKey(): Promise<string> {
   }
 }
 
-export async function brainAudit(db: any, type: string, target: string, detail = ''): Promise<void> {
+export async function brainAudit(db: any, type: string, target: string, detail = '', extra: Doc = {}): Promise<void> {
   try {
-    await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160) });
+    await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160), ...extra });
   } catch {
     /* audit must never break a chat */
   }

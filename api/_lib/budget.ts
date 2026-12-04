@@ -69,7 +69,9 @@ async function acquireLease(db: any, now: number): Promise<boolean> {
   }
 }
 
-export type ReserveResult = { ok: true; id: string; used: number } | { ok: false; reason: string; used: number };
+/** `code` is the machine-readable reason a hold was refused, so a refusal at the monthly limit is never counted
+ *  as a provider error anywhere downstream. */
+export type ReserveResult = { ok: true; id: string; used: number } | { ok: false; reason: string; code: 'budget_exhausted' | 'budget_busy'; used: number };
 
 /** Reserve `usd` against the provider's monthly limit, atomically. Inserts the hold only if it fits. */
 export async function reserveHold(db: any, input: { provider: string; usd: number; limitUsd: number; now?: number; tries?: number }): Promise<ReserveResult> {
@@ -83,7 +85,7 @@ export async function reserveHold(db: any, input: { provider: string; usd: numbe
     if (!got) { await sleep(15 + Math.floor(Math.random() * 35)); continue; }
     try {
       const used = await spentMonth(db, input.provider, now);
-      if (used + usd > limit) return { ok: false, reason: 'provider budget exceeded (monthly limit)', used };
+      if (used + usd > limit) return { ok: false, reason: 'provider budget exceeded (monthly limit)', code: 'budget_exhausted', used };
       const id = crypto.randomUUID();
       await db.collection('net_budget').insertOne({ _id: id, provider: input.provider, day: dayOf(now), month: monthOf(now), usd, status: 'reserved', at: new Date(now).toISOString() });
       return { ok: true, id, used };
@@ -91,7 +93,7 @@ export async function reserveHold(db: any, input: { provider: string; usd: numbe
       await db.collection('net_budget').deleteOne({ _id: LOCK_ID });
     }
   }
-  return { ok: false, reason: 'budget is busy, try again', used: await spentMonth(db, input.provider, now) };
+  return { ok: false, reason: 'budget is busy, try again', code: 'budget_busy', used: await spentMonth(db, input.provider, now) };
 }
 
 /** Close a hold: settled keeps counting, released drops to zero. */

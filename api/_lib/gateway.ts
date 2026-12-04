@@ -81,7 +81,8 @@ interface Request {
 /** Full pipeline: policy, DLP, budget reserve, approval, execute, settle. */
 export async function dispatch(db: any, r: Request): Promise<Doc> {
   const deny = async (reason: string, extra: Doc = {}): Promise<Doc> => {
-    await brainAudit(db, 'dispatch_denied', r.provider, reason);
+    // A refusal carries its machine-readable code into the audit, so a budget block is never read as an error.
+    await brainAudit(db, 'dispatch_denied', r.provider, reason, extra.code ? { code: String(extra.code) } : {});
     return { status: 'denied', reason, ...extra };
   };
   const ad = ADAPTERS[r.provider];
@@ -141,7 +142,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
   // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
   const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0) });
-  if (!held.ok) return deny(held.reason);
+  if (!held.ok) return deny(held.reason, { code: held.code });
   const resId = held.id;
 
   let text = '';
