@@ -5,6 +5,14 @@
   "outputDirectory": "dist",
   "rewrites": [
     {
+      "source": "/api/stt",
+      "destination": "/api/voice?mode=stt"
+    },
+    {
+      "source": "/api/tts",
+      "destination": "/api/voice?mode=tts"
+    },
+    {
       "source": "/oauth/drive",
       "destination": "/api/companion?drive=callback"
     },

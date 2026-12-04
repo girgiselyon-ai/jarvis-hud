@@ -12,7 +12,7 @@ import { rmSync } from 'node:fs';
  * This test bundles and loads each function the same way, so that class of
  * failure shows up here instead of in production.
  */
-const FUNCTIONS = ['companion', 'chat', 'status', 'tasks', 'memory', 'network'];
+const FUNCTIONS = ['companion', 'chat', 'status', 'tasks', 'memory', 'network', 'voice', 'webhook'];
 
 test('every api function loads after being bundled to CommonJS like Vercel does', () => {
   for (const fn of FUNCTIONS) {
