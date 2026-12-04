@@ -3,6 +3,7 @@ import { dlp } from './gateway.js';
 import { brainAudit } from './brain.js';
 import { learnState } from './learn.js';
 import { observeDecision } from './profile.js';
+import { describeMemory, kindForSource, kindOf, trustForSource, trustOf } from './data/memory.js';
 
 type Doc = Record<string, any>;
 
@@ -39,7 +40,7 @@ function validate(b: Doc): { ok: true; text: string; category: string; importanc
   return { ok: true, text, category, importance };
 }
 
-const view = (x: Doc): Doc => ({ id: x._id, text: x.text, category: x.category, importance: x.importance, sensitive: x.sensitive, share: x.share, at: x.at, updatedAt: x.updatedAt, source: x.source });
+const view = (x: Doc): Doc => ({ id: x._id, text: x.text, category: x.category, importance: x.importance, sensitive: x.sensitive, share: x.share, at: x.at, updatedAt: x.updatedAt, source: x.source, kind: kindOf(x), trust: trustOf(x) });
 
 export async function coreList(db: any): Promise<Doc> {
   const rows: Doc[] = await db.collection('core_memory').find({}).toArray();
@@ -64,7 +65,9 @@ export async function coreAdd(db: any, b: Doc, source = 'user'): Promise<Doc> {
   const id = 'core-' + crypto.randomBytes(6).toString('hex');
   const now = new Date().toISOString();
   // Sensitive entries start NOT shared with the model. Elyon can switch sharing on for himself.
-  await col.insertOne({ _id: id, text: v.text, category: v.category, importance: v.importance, sensitive: why.length > 0, share: why.length === 0, at: now, updatedAt: now, source });
+  // What it is and where it came from are recorded with it: only something he stated himself can ever be
+  //  treated as an instruction, and the model's own inference is never stored as a fact.
+  await col.insertOne({ _id: id, text: v.text, category: v.category, importance: v.importance, sensitive: why.length > 0, share: why.length === 0, at: now, updatedAt: now, source, kind: kindForSource(source, b.kind), trust: trustForSource(source) });
   await brainAudit(db, 'core_added', id, `${v.category}${why.length ? ' (sensitive, not shared)' : ''}`);
   return { ok: true, id, sensitive: why, shared: why.length === 0 };
 }
@@ -136,7 +139,7 @@ export async function coreContext(db: any): Promise<string> {
     let out = '';
     for (const r of use) {
       if (!dlp(r.text).clean) continue;
-      const line = `- [${r.category}] ${r.text}\n`;
+      const line = `- [${r.category}/${describeMemory(r)}] ${r.text}\n`;
       if (out.length + line.length > CONTEXT_CHARS) break;
       out += line;
     }

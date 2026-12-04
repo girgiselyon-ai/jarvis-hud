@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { continueAfterDecision } from '../lib/jarvis';
 
-interface Entry { id: string; text: string; category: 'personal' | 'preference' | 'general'; importance: number; sensitive: boolean; share: boolean; updatedAt: string; at?: string; source?: string }
+interface Entry { id: string; text: string; category: 'personal' | 'preference' | 'general'; importance: number; sensitive: boolean; share: boolean; updatedAt: string; at?: string; source?: string; kind?: string; trust?: string }
 interface Prop { id: string; kind: string; text: string; category: string; targetText: string | null; sensitive: boolean; source?: string; evidence?: string }
 interface PFact { id: string; text: string; kind: string; evidence?: string; at?: string }
 interface PProp { id: string; text: string; kind: string; evidence?: string; createdAt?: string }
@@ -14,6 +14,9 @@ const box = 'bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded p
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 const LABEL = { personal: 'PERSONAL', preference: 'PREFERENCES', general: 'GENERAL INFO' } as const;
 const SRC: Record<string, string> = { user: 'YOU WROTE IT', learned: 'LEARNED, YOU APPROVED', jarvis: 'JARVIS PROPOSED, YOU APPROVED' };
+// What the entry is, and where it came from. Only your own words can ever be read as an instruction.
+const KIND: Record<string, string> = { fact: 'FACT', preference: 'PREFERENCE', instruction: 'INSTRUCTION', observation: 'OBSERVATION', inference: 'JARVIS GUESSED' };
+const TRUST: Record<string, string> = { user: 'YOUR OWN WORDS', system: 'JARVIS DERIVED', untrusted: 'OUTSIDE SOURCE, DATA ONLY' };
 
 export function CoreMemoryPanel() {
   const [entries, setEntries] = useState<Entry[]>([]);
@@ -85,6 +88,7 @@ export function CoreMemoryPanel() {
           ) : <span className="text-[var(--text-main)]">{e.text}</span>}
           <div className="flex gap-3 flex-wrap items-center text-[var(--text-dim)]">
             <span>importance {e.importance}</span>
+            <span className={e.trust === 'untrusted' ? 'text-[var(--alert)]' : undefined}>{KIND[e.kind ?? 'fact'] ?? 'FACT'} . {TRUST[e.trust ?? 'user'] ?? 'YOUR OWN WORDS'}</span>
             <span>{SRC[e.source ?? 'user'] ?? 'YOU WROTE IT'}{e.at ? ` . ${e.at.slice(0, 10)}` : ''}</span>
             {e.sensitive && <span className="text-[var(--alert)]">SENSITIVE</span>}
             <label className="flex items-center gap-1"><input type="checkbox" checked={e.share} onChange={(x) => void share(e, x.target.checked)} /> SHARE WITH JARVIS</label>

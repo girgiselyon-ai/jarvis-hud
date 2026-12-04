@@ -5,6 +5,7 @@
  * yet it still refuses a non-object or an id-less record.
  */
 import type { CollectionName } from './collections.js';
+import { MEMORY_KINDS, MEMORY_TRUSTS } from './memory.js';
 
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: string[] };
 
@@ -121,6 +122,24 @@ export function parseTask(doc: unknown): Parsed<TaskRow> {
   return errors.length ? { ok: false, errors } : { ok: true, value: doc as TaskRow };
 }
 
+export interface MemoryRow { _id: string; text: string; category: string; kind?: string; trust?: string; share?: boolean; sensitive?: boolean }
+
+const MEMORY_CATEGORIES = ['personal', 'preference', 'general'];
+
+/** A memory entry: the text, what sort of statement it is, and who it came from. Older rows carry no kind or
+ *  trust and are read by their source, so those two are optional here but validated when present. */
+export function parseMemory(doc: unknown): Parsed<MemoryRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.text, 500)) errors.push('text missing or too long');
+  if (!MEMORY_CATEGORIES.includes(String(doc.category))) errors.push(`category must be one of ${MEMORY_CATEGORIES.join('/')}`);
+  if (doc.kind !== undefined && !(MEMORY_KINDS as readonly string[]).includes(String(doc.kind))) errors.push(`kind must be one of ${MEMORY_KINDS.join('/')}`);
+  if (doc.trust !== undefined && !(MEMORY_TRUSTS as readonly string[]).includes(String(doc.trust))) errors.push(`trust must be one of ${MEMORY_TRUSTS.join('/')}`);
+  for (const k of ['share', 'sensitive']) if (doc[k] !== undefined && typeof doc[k] !== 'boolean') errors.push(`${k} must be a boolean`);
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as MemoryRow };
+}
+
 export interface RoutineRow { _id: string; kind: string; everyMinutes?: number; prompt?: string; enabled?: boolean }
 
 export function parseRoutine(doc: unknown): Parsed<RoutineRow> {
@@ -219,6 +238,7 @@ const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> 
   gw_products: parseSealedRow,
   media_jobs: parseMediaJob,
   tasks: parseTask,
+  core_memory: parseMemory,
   routines: parseRoutine,
   promises: parsePromise,
   wiki_pages: parseWikiPage,
