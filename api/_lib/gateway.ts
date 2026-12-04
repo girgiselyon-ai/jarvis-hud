@@ -6,6 +6,7 @@ import { closeHold, reserveHold } from './budget.js';
 import { screenText } from './guard.js';
 import { classifyFault, withRetry, MAX_ATTEMPTS } from './fault.js';
 import { readPolicies, readGlobalPolicy } from './data/policy.js';
+import { readApproval, createPendingApproval, claimApproval, decideApprovalRecord } from './data/approvals.js';
 
 type Doc = Record<string, any>;
 
@@ -122,20 +123,17 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   const est = estimateUsd(priced, r.prompt);
   const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt, est);
   const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || !priced);
-  const appr = db.collection('net_approvals');
   if (needsApproval) {
-    const rec: Doc | null = r.approvalId ? await appr.findOne({ _id: r.approvalId }) : null;
+    const rec: Doc | null = r.approvalId ? await readApproval(db, r.approvalId) : null;
     // Who may say yes: only the owner. An approval decided by anything else (the gateway itself, a model,
     //  an agent) is not an approval, and the caller that runs the work is never the one that approves it.
     const decidedByOwner = rec?.decidedBy === 'owner';
     if (!rec || rec.fingerprint !== fp || rec.status !== 'approved' || !decidedByOwner || new Date(rec.expiresAt) < new Date()) {
-      const id = crypto.randomUUID();
-      await appr.insertOne({ _id: id, fingerprint: fp, provider: r.provider, model, sensitivity: r.sensitivity, estUsd: est, status: 'pending', requestedBy: 'gateway', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60000).toISOString() });
+      const id = await createPendingApproval(db, { fingerprint: fp, provider: r.provider, model, sensitivity: r.sensitivity, estUsd: est });
       await brainAudit(db, 'approval_requested', r.provider, `est $${est}`);
       return { status: 'approval_required', approvalId: id, fingerprint: fp, estUsd: est, provider: r.provider, model, reason: rec ? 'approval does not match this exact request, expired or already used' : 'paid or unpriced call needs your approval' };
     }
-    const claimed = await appr.updateOne({ _id: rec._id, status: 'approved' }, { $set: { status: 'consumed', consumedAt: new Date().toISOString(), consumedBy: 'gateway' } });
-    if (!claimed.modifiedCount) return deny('approval already used');
+    if (!(await claimApproval(db, rec._id))) return deny('approval already used');
   }
 
   // Budget: reserve before the call, settle after. The check and the insert happen under one lease, so two
@@ -224,13 +222,12 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
 }
 
 export async function decideApproval(db: any, id: string, fp: string, approve: boolean, by = 'owner'): Promise<Doc> {
-  const appr = db.collection('net_approvals');
-  const rec: Doc | null = await appr.findOne({ _id: id });
+  const rec: Doc | null = await readApproval(db, id);
   if (!rec || rec.status !== 'pending') return { ok: false, error: 'approval not pending' };
   if (rec.fingerprint !== fp) return { ok: false, error: 'fingerprint mismatch' };
   if (new Date(rec.expiresAt) < new Date()) return { ok: false, error: 'approval expired' };
   // The record says who decided. Only the owner's decision counts as approval later on.
-  await appr.updateOne({ _id: id }, { $set: { status: approve ? 'approved' : 'rejected', decidedAt: new Date().toISOString(), decidedBy: by } });
+  await decideApprovalRecord(db, id, approve, by);
   await brainAudit(db, approve ? 'approval_granted' : 'approval_rejected', rec.provider, `est $${rec.estUsd}`);
   return { ok: true, status: approve ? 'approved' : 'rejected' };
 }
