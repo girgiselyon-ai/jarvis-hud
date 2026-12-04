@@ -30,6 +30,61 @@ export interface SessionDoc {
 
 export const sha = (s: string): string => crypto.createHash('sha256').update(s).digest('hex');
 
+/** Signing key for the session cookie. It lives in the store, created once, so every serverless instance
+ *  verifies the same signature; a restarted process never invalidates a live session. */
+let sigCache: string | null = null;
+async function signKey(): Promise<string> {
+  if (sigCache) return sigCache;
+  const db = await getDb();
+  if (!db) throw new Error('no db');
+  const col = db.collection<any>('settings');
+  let doc: any = await col.findOne({ _id: 'sessionKey' });
+  if (!doc?.secret) {
+    try {
+      await col.insertOne({ _id: 'sessionKey', secret: crypto.randomBytes(32).toString('base64url'), createdAt: new Date().toISOString() });
+    } catch {
+      /* another instance created it first; read theirs below */
+    }
+    doc = await col.findOne({ _id: 'sessionKey' });
+  }
+  const secret = String(doc?.secret ?? '');
+  if (!secret) throw new Error('no session key');
+  sigCache = secret;
+  return secret;
+}
+
+/** The cookie carries `<token>.<hmac>`: a value the browser or a script made up is refused before any lookup. */
+export async function signSid(token: string): Promise<string> {
+  return crypto.createHmac('sha256', await signKey()).update(token).digest('base64url');
+}
+
+async function verifySid(raw: string): Promise<string | null> {
+  const cut = raw.lastIndexOf('.');
+  if (cut <= 0) return null;
+  const token = raw.slice(0, cut);
+  const sig = raw.slice(cut + 1);
+  if (!token || !sig) return null;
+  const want = await signSid(token);
+  const a = Buffer.from(sig);
+  const b = Buffer.from(want);
+  return a.length === b.length && crypto.timingSafeEqual(a, b) ? token : null;
+}
+
+/** A write from another origin is refused. A client that sends no Origin at all (curl, a script, a native
+ *  app) still has to present the CSRF token, so this is a second lock, not the only one. */
+export function sameOrigin(req: any): boolean {
+  const origin = String(req.headers?.origin ?? '').trim();
+  if (!origin) return true;
+  let host = '';
+  try {
+    host = new URL(origin).host.toLowerCase();
+  } catch {
+    return false;
+  }
+  const seen = String(req.headers?.['x-forwarded-host'] ?? req.headers?.host ?? '').split(',')[0].trim().toLowerCase();
+  return !!host && !!seen && host === seen;
+}
+
 export function safeEqual(a: string, b: string): boolean {
   const x = Buffer.from(sha(a));
   const y = Buffer.from(sha(b));
@@ -63,13 +118,13 @@ export async function createSession(req: any, res: any): Promise<string> {
     revoked: false,
     ua: String(req.headers?.['user-agent'] ?? '').slice(0, 120),
   });
-  setCookie(res, token, ABSOLUTE_HOURS * 3600);
+  setCookie(res, `${token}.${await signSid(token)}`, ABSOLUTE_HOURS * 3600);
   return csrf;
 }
 
 /** Returns the live session, or null. Enforces idle timeout, absolute lifetime, revocation and CSRF on writes. */
 export async function getSession(req: any, checkCsrf: boolean): Promise<SessionDoc | null> {
-  const token = readCookie(req);
+  const token = await verifySid(readCookie(req));
   if (!token) return null;
   const db = await getDb();
   if (!db) return null;
@@ -91,6 +146,10 @@ export async function getSession(req: any, checkCsrf: boolean): Promise<SessionD
 export async function requireSession(req: any, res: any): Promise<SessionDoc | null> {
   try {
     const needCsrf = !['GET', 'HEAD', 'OPTIONS'].includes(String(req.method));
+    if (needCsrf && !sameOrigin(req)) {
+      res.status(403).json({ error: 'cross-origin request refused' });
+      return null;
+    }
     const s = await getSession(req, needCsrf);
     if (!s) {
       res.status(401).json({ error: 'Passcode required' });

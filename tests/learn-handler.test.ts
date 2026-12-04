@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
-import { sha } from '../api/_lib/session.ts';
+import { sha, signSid } from '../api/_lib/session.ts';
 import handler from '../api/chat.ts';
 
 process.env.JARVIS_TEST_DB = '1';
@@ -12,7 +12,7 @@ async function run(db: any, body: any) {
   await db.collection('sessions').insertOne({ _id: sha(token), csrf: 'csrf1', createdAt: now, lastSeen: now, revoked: false, ua: 't' });
   const out: any = { status: 0, json: null };
   const res: any = { setHeader() {}, status(c: number) { out.status = c; return res; }, json(j: any) { out.json = j; return res; }, end() { return res; }, write() {} };
-  await handler({ method: 'POST', body, headers: { cookie: `jv_sid=${token}`, 'x-csrf-token': 'csrf1' }, query: {} }, res);
+  await handler({ method: 'POST', body, headers: { cookie: `jv_sid=${token}.${await signSid(token)}`, 'x-csrf-token': 'csrf1' }, query: {} }, res);
   return out;
 }
 

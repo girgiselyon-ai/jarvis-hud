@@ -109,7 +109,7 @@ export const TAB_HELP: Record<string, TabHelp> = {
   audit: {
     title: 'SECURITY & AUDIT',
     what: 'A read-only self check of this app, plus plain-words defensive notes. It is not a penetration test and cannot prove the app is safe.',
-    steps: ['SELF SCAN runs the checks and lists each one with what was checked, what was found and how.', 'NOT CHECKED means the check could not run. It is never a pass.', 'KNOWLEDGE explains how attacks unfold and what to check.', 'CHECKLIST is your own tick-list with the scan result beside it.'],
+    steps: ['SELF SCAN runs the checks and lists each one with what was checked, what was found and how.', 'NOT CHECKED means the check could not run. It is never a pass.', 'KNOWLEDGE explains how attacks unfold and what to check.', 'CHECKLIST is your own tick-list with the scan result beside it.', 'THE SESSION COOKIE IS SIGNED: the value carries a signature made with a key kept in your own store, so a cookie anyone makes up is refused before the app looks anything up. Only a hash of the session token is stored, never the token itself. A write coming from another origin is refused, and the CSRF token is still required on every write. Signing this in cut every older session once, so everyone signs in again once and then stays signed in.'],
     note: 'Free. It calls only this app and changes nothing.',
   },
   guide: {

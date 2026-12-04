@@ -1,7 +1,7 @@
 import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.ts';
-import { sha } from '../api/_lib/session.ts';
+import { sha, signSid } from '../api/_lib/session.ts';
 import handler from '../api/companion.ts';
 
 process.env.JARVIS_TEST_DB = '1';
@@ -17,7 +17,7 @@ async function session() {
   const token = 'tok-' + Math.random().toString(36).slice(2);
   const now = new Date();
   await db.collection('sessions').insertOne({ _id: sha(token), csrf: 'csrf1', createdAt: now, lastSeen: now, revoked: false, ua: 't' });
-  return { cookie: `jv_sid=${token}`, 'x-csrf-token': 'csrf1' };
+  return { cookie: `jv_sid=${token}.${await signSid(token)}`, 'x-csrf-token': 'csrf1' };
 }
 
 test('every HUD action refuses a caller with no session', async () => {
