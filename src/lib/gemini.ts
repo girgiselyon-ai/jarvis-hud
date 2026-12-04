@@ -262,6 +262,44 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         })
         .catch(() => ({ status: 'failed', detail: 'could not reach the scheduler' } as ToolResult));
     }
+    case 'spend_report': {
+      // Only costs a provider actually reported are added up. A call with no reported price is counted and
+      // named, never guessed at, and an empty day is stated as $0.00 rather than skipped.
+      const period = String(args.period ?? 'today').trim().toLowerCase() === 'month' ? 'month' : 'today';
+      const now = new Date();
+      const from = period === 'month' ? new Date(now.getFullYear(), now.getMonth(), 1).getTime() : new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+      const when = period === 'month' ? 'this month' : 'today';
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'usage_get', from, to: now.getTime() }) })
+        .then(async (r) => {
+          const j = (await r.json().catch(() => ({}))) as { ok?: boolean; rows?: Array<{ provider?: string; costUsd?: number | null; costReported?: boolean }> };
+          if (!r.ok || j.ok === false || !Array.isArray(j.rows)) {
+            logTerminal('SPEND LOOKUP FAILED', 'warn');
+            return { status: 'failed', detail: 'could not read the usage records, so there is no spend figure to give' } as ToolResult;
+          }
+          const rows = j.rows;
+          if (!rows.length) return { status: 'executed', detail: `no calls are recorded for ${when}, so the spend is $0.00 - nothing was spent and there is nothing to price.` } as ToolResult;
+          const by = new Map<string, { usd: number; calls: number; unpriced: number }>();
+          for (const x of rows) {
+            const k = String(x.provider ?? 'unknown');
+            const e = by.get(k) ?? { usd: 0, calls: 0, unpriced: 0 };
+            e.calls += 1;
+            if (typeof x.costUsd === 'number' && x.costReported !== false) e.usd += x.costUsd;
+            else e.unpriced += 1;
+            by.set(k, e);
+          }
+          const parts = [...by.entries()]
+            .sort((a, b) => b[1].usd - a[1].usd)
+            .map(([p, e]) => `${p}: $${e.usd.toFixed(2)} over ${e.calls} call${e.calls === 1 ? '' : 's'}${e.unpriced ? ` (${e.unpriced} with no price reported by the provider)` : ''}`);
+          const total = [...by.values()].reduce((s, e) => s + e.usd, 0);
+          const unpriced = [...by.values()].reduce((s, e) => s + e.unpriced, 0);
+          logTerminal(`SPEND ${when.toUpperCase()}: $${total.toFixed(2)}`, 'info');
+          return {
+            status: 'executed',
+            detail: `reported spend ${when} is $${total.toFixed(2)} across ${rows.length} call${rows.length === 1 ? '' : 's'}. By provider: ${parts.join('; ')}.${unpriced ? ` ${unpriced} call${unpriced === 1 ? ' has' : 's have'} no price reported by the provider, so ${unpriced === 1 ? 'it is' : 'they are'} not in the total - say so and do not estimate ${unpriced === 1 ? 'it' : 'them'}.` : ''}`,
+          } as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: 'could not reach the usage records' } as ToolResult));
+    }
     case 'delete_memory_entry': {
       // Deleting an entry removes data, so this can only ask: the card names the entry, and only his CONFIRM
       // runs the delete on the server. The Drive originals are untouched - they are deleted from FILES with

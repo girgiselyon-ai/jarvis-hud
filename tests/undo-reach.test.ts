@@ -54,3 +54,14 @@ test('delete_memory_entry is declared and handled, and only a CONFIRM deletes', 
   assert.match(gemini, /Drive files stay untouched/, 'the card says the Drive originals are kept');
   assert.match(chat, /Never claim a deletion before it ran/, 'the model is told not to claim it early');
 });
+
+test('spend_report reads the real usage records and never guesses a price', () => {
+  const chat = fs.readFileSync('api/chat.ts', 'utf8');
+  const gemini = fs.readFileSync('src/lib/gemini.ts', 'utf8');
+  assert.match(chat, /name: 'spend_report'/);
+  assert.match(gemini, /case 'spend_report':/);
+  assert.match(gemini, /usage_get/, 'reads the usage records, not a guess');
+  assert.match(gemini, /no price reported by the provider/, 'names the calls it could not price');
+  assert.match(gemini, /do not estimate/, 'forbids estimating the unpriced calls');
+  assert.match(gemini, /nothing was spent and there is nothing to price/, 'an empty day is stated as zero');
+});

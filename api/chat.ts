@@ -305,6 +305,16 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'spend_report',
+    description:
+      'How much was spent and on which provider. Reads the real usage records and adds up only costs a provider actually reported. Give the exact figure and the per-provider split; when some calls carry no reported price, say how many and never estimate them. Defaults to today.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: { period: { type: 'STRING' as const, enum: ['today', 'month'], description: 'today (the default) or month.' } },
+      required: [] as string[],
+    },
+  },
+  {
     name: 'undo_last',
     description:
       'Undo the last change JARVIS made inside JARVIS that has an undo step: a memory fact added, edited or removed, or a project deleted or edited. Only what the UNDO button can reverse is reversible here. Say plainly what was undone; when the result says there is nothing to undo, say that nothing was undone and do not imply otherwise.',
