@@ -77,3 +77,17 @@ test('the companion exposes hook_ and incident_ as their own action families', (
   assert.match(c, /incident_close/, 'closing is an action');
   assert.match(c, /needs confirm/, 'closing needs an explicit confirm');
 });
+
+test('deliveries and incidents are visible in the interface, not only in the database', () => {
+  const panel = fs.readFileSync('src/components/HooksPanel.tsx', 'utf8');
+  assert.match(panel, /hook_list/, 'the panel reads the deliveries');
+  assert.match(panel, /incident_list/, 'the panel reads the incidents');
+  assert.match(panel, /incident_close/, 'closing is an action from the panel');
+  assert.match(panel, /confirm: true/, 'closing needs the confirm');
+  assert.match(panel, /every delivery is recorded as dead/, 'the empty state says why nothing arrived');
+  const sec = fs.readFileSync('src/components/SecurityPanel.tsx', 'utf8');
+  assert.match(sec, /HOOKS & INCIDENTS/, 'the panel has a visible section');
+  assert.match(sec, /<HooksPanel \/>/, 'and it is rendered');
+  const help = fs.readFileSync('src/lib/help.ts', 'utf8');
+  assert.match(help, /SECURITY & AUDIT ← HOOKS & INCIDENTS/, 'the help names where to look');
+});

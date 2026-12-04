@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { AREAS, CHAIN, CHECKLIST } from '../lib/securityKb';
 import { SubTabs } from './TabFrame';
+import { HooksPanel } from './HooksPanel';
 
 const btn = 'hud-btn px-2.5 py-1 font-orbitron text-[10px] tracking-widest';
 const COL: Record<string, string> = { ok: 'var(--ok)', finding: 'var(--danger)', info: 'var(--warn)', not_checked: '#8aa' };
@@ -119,6 +120,7 @@ export function SecurityPanel() {
       { id: 'scan', label: 'SELF SCAN', hint: 'Run a read-only check of this app. Not a penetration test.', node: <Scan onReport={setReport} /> },
       { id: 'kb', label: 'KNOWLEDGE', hint: 'How attacks are chained and what we check, in plain words.', node: <Knowledge /> },
       { id: 'list', label: 'CHECKLIST', hint: 'Hardening list with the latest scan result beside it.', node: <Checklist report={report} /> },
+      { id: 'hooks', label: 'HOOKS & INCIDENTS', hint: 'Signed deliveries from GitHub with their state and reason, and every incident with how many times it happened.', node: <HooksPanel /> },
     ]} />
   );
 }
