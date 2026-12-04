@@ -47,3 +47,51 @@ export async function fireDueReminders(db: any, at = new Date()): Promise<{ fire
   }
   return { fired: due.length };
 }
+
+/** The reminder a request names: by id, or by one snippet of its text. Several hits are reported, never guessed. */
+export async function findReminder(db: any, matchRaw: unknown): Promise<{ row: Doc | null; many: Doc[] }> {
+  const match = String(matchRaw ?? '').trim().toLowerCase();
+  if (!match) return { row: null, many: [] };
+  const rows: Doc[] = await db.collection('reminders').find({ status: { $in: ['pending', 'fired'] } }).sort({ at: 1 }).limit(50).toArray();
+  const byId = rows.find((r) => String(r._id) === match);
+  if (byId) return { row: byId, many: [byId] };
+  const hits = rows.filter((r) => String(r.text ?? '').toLowerCase().includes(match));
+  return { row: hits.length === 1 ? hits[0] : null, many: hits };
+}
+
+/** Change a reminder's text or its time. Inside JARVIS, so no card: R1 runs free. Audited. */
+export async function editReminder(db: any, idRaw: unknown, patch: { text?: unknown; at?: unknown }): Promise<Doc> {
+  const id = String(idRaw ?? '');
+  const cur: Doc | null = await db.collection('reminders').findOne({ _id: id, status: { $in: ['pending', 'fired'] } });
+  if (!cur) return { ok: false, error: 'reminder not found or already done' };
+  const set: Doc = {};
+  if (patch.text !== undefined) {
+    const text = String(patch.text).trim().slice(0, 300);
+    if (text.length < 2) return { ok: false, error: 'reminder text is empty' };
+    set.text = text;
+  }
+  if (patch.at !== undefined) {
+    const at = new Date(String(patch.at));
+    if (Number.isNaN(at.getTime())) return { ok: false, error: 'reminder time is not a real date/time' };
+    if (at.getTime() < Date.now() - 60_000) return { ok: false, error: 'reminder time is in the past' };
+    set.at = at.toISOString();
+  }
+  if (!Object.keys(set).length) return { ok: false, error: 'nothing to change: give a new text or a new time' };
+  // A changed time puts a fired reminder back in the queue; a text change alone leaves the state as it was.
+  if (set.at) {
+    set.status = 'pending';
+    set.firedAt = null;
+  }
+  await db.collection('reminders').updateOne({ _id: id }, { $set: set });
+  await brainAudit(db, 'reminder_edited', 'user', `${id}: ${Object.keys(set).filter((k) => k !== 'status' && k !== 'firedAt').join('+')}`);
+  return { ok: true, id, text: set.text ?? cur.text, at: set.at ?? cur.at };
+}
+
+/** Cancel a reminder. Nothing outside JARVIS changes, so no card: the row is kept as cancelled, never deleted. */
+export async function cancelReminder(db: any, idRaw: unknown): Promise<Doc> {
+  const id = String(idRaw ?? '');
+  const r = await db.collection('reminders').updateOne({ _id: id, status: { $in: ['pending', 'fired'] } }, { $set: { status: 'cancelled', cancelledAt: now() } });
+  if (!r.modifiedCount) return { ok: false, error: 'reminder not found or already done' };
+  await brainAudit(db, 'reminder_cancelled', 'user', id);
+  return { ok: true, id };
+}

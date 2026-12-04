@@ -1,7 +1,7 @@
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
 import { wikiList, wikiSave, wikiPropose, wikiDecide, wikiApproveDraft, wikiDelete, wikiSearch } from './_lib/wiki.js';
-import { addReminder, listReminders, dismissReminder } from './_lib/reminders.js';
+import { addReminder, listReminders, dismissReminder, findReminder, editReminder, cancelReminder } from './_lib/reminders.js';
 import { knowOcr } from './_lib/ocr.js';
 import { knowList, knowPart, knowEdit, knowDelete, knowSearch } from './_lib/knowledge.js';
 import { driveReadText } from './_lib/drive.js';
@@ -17,7 +17,7 @@ import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
 import { setLearning } from './_lib/learn.js';
 import { profileList, profileDecide, profileDelete, profileDistill, observeDecision } from './_lib/profile.js';
-import { promiseList, promiseAdd, promisePropose, promiseDecide, promiseClose } from './_lib/promises.js';
+import { promiseList, promiseAdd, promisePropose, promiseDecide, promiseClose, findPromise, promiseEdit, promiseCancel } from './_lib/promises.js';
 import { limitsView } from './_lib/limits.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
@@ -162,6 +162,16 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'reminder_add') r = await addReminder(db, b.text, b.at, b.source === 'model' ? 'model' : 'user');
         else if (a === 'reminder_list') r = await listReminders(db);
         else if (a === 'reminder_dismiss') r = await dismissReminder(db, b.id);
+        else if (a === 'reminder_edit' || a === 'reminder_cancel') {
+          // Found by id or by one snippet of its text; several matches are reported, never guessed.
+          let id = String(b.id ?? '');
+          if (!id) {
+            const f = await findReminder(db, b.match);
+            if (!f.row) r = { ok: false, error: f.many.length > 1 ? `more than one reminder matches "${String(b.match ?? '')}": ${f.many.map((x: any) => `"${x.text}"`).join(', ')}. Say which one.` : 'no reminder matched' };
+            else id = String(f.row._id);
+          }
+          if (!r) r = a === 'reminder_edit' ? await editReminder(db, id, { text: b.text, at: b.at }) : await cancelReminder(db, id);
+        }
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;
@@ -225,6 +235,15 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'promise_propose') r = await promisePropose(db, b, b.evidence);
         else if (a === 'promise_decide') r = await promiseDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
         else if (a === 'promise_close') r = await promiseClose(db, String(b.id ?? ''), String(b.outcome ?? 'kept'));
+        else if (a === 'promise_edit' || a === 'promise_cancel') {
+          let id = String(b.id ?? '');
+          if (!id) {
+            const f = await findPromise(db, b.match);
+            if (!f.row) r = { ok: false, error: f.many.length > 1 ? `more than one open promise matches "${String(b.match ?? '')}": ${f.many.map((x: any) => `"${x.text}"`).join(', ')}. Say which one.` : 'no open promise matched' };
+            else id = String(f.row._id);
+          }
+          if (!r) r = a === 'promise_edit' ? await promiseEdit(db, id, { text: b.text, dueAt: b.dueAt }) : await promiseCancel(db, id);
+        }
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;

@@ -240,6 +240,26 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       });
       return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} The card lists: ${lines.join(' | ')}` } : { status: 'failed', detail: r.say };
       })();
+    case 'edit_scheduled':
+    case 'cancel_scheduled': {
+      // A reminder or an open promise, found by id or by a snippet of its text. Changing or cancelling one
+      // inside JARVIS is R1, so it runs without a card; cancelling marks it cancelled, never deletes it.
+      const kind = String(args.kind ?? '').toLowerCase() === 'promise' ? 'promise' : 'reminder';
+      const match = String(args.match ?? '').trim();
+      if (!match) return { status: 'failed', detail: 'say which reminder or promise (its text or its id)' };
+      const cancelling = name === 'cancel_scheduled';
+      return fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: `${kind}_${cancelling ? 'cancel' : 'edit'}`, match, text: args.text ? String(args.text) : undefined, at: args.at ? String(args.at) : undefined, dueAt: args.dueAt ? String(args.dueAt) : undefined }) })
+        .then(async (r) => {
+          const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; text?: string; at?: string; dueAt?: string };
+          if (!r.ok || j.ok === false) { logTerminal(`${kind.toUpperCase()} ${cancelling ? 'CANCEL' : 'EDIT'} REFUSED: ${String(j.error ?? 'failed').toUpperCase()}`, 'warn'); return { status: 'failed', detail: String(j.error ?? 'refused') } as ToolResult; }
+          const what = String(j.text ?? match);
+          logTerminal(`${kind.toUpperCase()} ${cancelling ? 'CANCELLED' : 'UPDATED'}: ${what}`, 'info');
+          if (cancelling) return { status: 'executed', detail: `cancelled: ${what}. It was marked cancelled, not deleted.` } as ToolResult;
+          const when = j.at ?? j.dueAt;
+          return { status: 'executed', detail: `changed: ${what}${when ? ` at ${when}` : ''}` } as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: 'could not reach the scheduler' } as ToolResult));
+    }
     case 'delete_project': {
       const target = findProject(String(args.name ?? ''));
       if (!target) return { status: 'failed', detail: `no project matching "${args.name ?? ''}"` };

@@ -113,3 +113,46 @@ export async function fireDuePromises(db: any, at = new Date()): Promise<{ fired
   }
   return { fired: due.length };
 }
+
+/** The open promise a request names: by id, or by one snippet of its text. Several hits are reported, never guessed. */
+export async function findPromise(db: any, matchRaw: unknown): Promise<{ row: Doc | null; many: Doc[] }> {
+  const match = String(matchRaw ?? '').trim().toLowerCase();
+  if (!match) return { row: null, many: [] };
+  const rows: Doc[] = await db.collection('promises').find({ status: 'open' }).sort({ at: -1 }).limit(50).toArray();
+  const byId = rows.find((r) => String(r._id) === match);
+  if (byId) return { row: byId, many: [byId] };
+  const hits = rows.filter((r) => String(r.text ?? '').toLowerCase().includes(match));
+  return { row: hits.length === 1 ? hits[0] : null, many: hits };
+}
+
+/** Change an open promise's text or its due moment. Inside JARVIS, so no card: R1 runs free. Audited. */
+export async function promiseEdit(db: any, idRaw: unknown, patch: { text?: unknown; dueAt?: unknown }): Promise<Doc> {
+  const id = String(idRaw ?? '');
+  const cur: Doc | null = await db.collection('promises').findOne({ _id: id, status: 'open' });
+  if (!cur) return { ok: false, error: 'promise not found or already closed' };
+  const set: Doc = {};
+  if (patch.text !== undefined) {
+    const text = String(patch.text).trim().slice(0, 300);
+    if (text.length < 2) return { ok: false, error: 'promise text is empty' };
+    set.text = text;
+  }
+  if (patch.dueAt !== undefined) {
+    const at = new Date(String(patch.dueAt));
+    if (Number.isNaN(at.getTime())) return { ok: false, error: 'due date is not a real date/time' };
+    set.dueAt = at.toISOString();
+    set.nudgedAt = null;
+  }
+  if (!Object.keys(set).length) return { ok: false, error: 'nothing to change: give a new text or a new due date' };
+  await db.collection('promises').updateOne({ _id: id }, { $set: set });
+  await brainAudit(db, 'promise_edited', 'user', `${id}: ${Object.keys(set).filter((k) => k !== 'nudgedAt').join('+')}`);
+  return { ok: true, id, text: set.text ?? cur.text, dueAt: set.dueAt ?? cur.dueAt ?? null };
+}
+
+/** Cancel an open promise: closed with the outcome "dropped", which is what the list already shows. Audited. */
+export async function promiseCancel(db: any, idRaw: unknown): Promise<Doc> {
+  const id = String(idRaw ?? '');
+  const r = await db.collection('promises').updateOne({ _id: id, status: 'open' }, { $set: { status: 'closed', outcome: 'dropped', closedAt: now() } });
+  if (!r.modifiedCount) return { ok: false, error: 'promise not found or already closed' };
+  await brainAudit(db, 'promise_cancelled', 'user', id);
+  return { ok: true, id };
+}

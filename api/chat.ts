@@ -264,6 +264,35 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'edit_scheduled',
+    description:
+      'Change a reminder or an open promise: its text, or its time. Found by id or by a snippet of its text. This runs directly (a change inside JARVIS needs no approval), and the reply must say exactly what changed; if several entries match, the result lists them and you ask which one.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        kind: { type: 'STRING' as const, enum: ['reminder', 'promise'], description: 'Which kind of entry to change.' },
+        match: { type: 'STRING' as const, description: 'Its id, or a distinctive snippet of its text.' },
+        text: { type: 'STRING' as const, description: 'New text, if it changes.' },
+        at: { type: 'STRING' as const, description: 'New time for a reminder, ISO 8601.' },
+        dueAt: { type: 'STRING' as const, description: 'New due moment for a promise, ISO 8601.' },
+      },
+      required: ['kind', 'match'],
+    },
+  },
+  {
+    name: 'cancel_scheduled',
+    description:
+      'Cancel a reminder or an open promise. It is marked cancelled (a promise is closed as dropped), never deleted, and nothing outside JARVIS changes, so there is no card. Say plainly that it is cancelled; if several entries match, the result lists them and you ask which one.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        kind: { type: 'STRING' as const, enum: ['reminder', 'promise'], description: 'Which kind of entry to cancel.' },
+        match: { type: 'STRING' as const, description: 'Its id, or a distinctive snippet of its text.' },
+      },
+      required: ['kind', 'match'],
+    },
+  },
+  {
     name: 'delete_project',
     description: 'Delete a project and its memory. Irreversible actions are never done directly: this only asks the user to press CONFIRM on screen. Say that you are waiting for their confirmation, never that it is deleted.',
     parameters: {
