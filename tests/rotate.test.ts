@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fakeDb } from './fakedb.js';
 import { deriveKey, seal } from '../api/_lib/seal.js';
-import { rotateSecrets, verifyRotation } from '../api/_lib/rotate.js';
+import { rotateOnce, rotateSecrets, verifyRotation } from '../api/_lib/rotate.js';
 
 const K1 = 'a'.repeat(64);
 const K2 = 'b'.repeat(64);
@@ -73,4 +73,40 @@ test('one record that cannot open stops the rotation before anything is written'
   const after = await db.collection('gw_conn').findOne({ _id: 'main' });
   assert.equal(after.ct, before.ct, 'nothing was re-sealed');
   assert.equal(after.prev, undefined);
+});
+
+test('a second rotation recognises records already on the new key and skips them', async () => {
+  const db = await seed();
+  await withEnv({ JARVIS_MASTER_KEY: K1, JARVIS_MASTER_KEY_NEXT: K2 }, () => rotateSecrets(db, { apply: true }));
+  const first = await db.collection('net_credentials').findOne({ _id: 'openai' });
+  const again = await withEnv({ JARVIS_MASTER_KEY: K1, JARVIS_MASTER_KEY_NEXT: K2 }, () => rotateSecrets(db, { apply: true }));
+  assert.equal(again.ok, true);
+  assert.ok(again.records.every((r) => r.resealed === false), 'nothing was re-sealed a second time');
+  const second = await db.collection('net_credentials').findOne({ _id: 'openai' });
+  assert.equal(second.ct, first.ct, 'the seal did not move');
+  assert.equal(second.prev.ct, first.prev.ct, 'the old seal is still the old key, not itself');
+});
+
+test('the rotation runs once per key version and records its result in the store', async () => {
+  const db = await seed();
+  const first = await withEnv({ JARVIS_MASTER_KEY: K1, JARVIS_MASTER_KEY_NEXT: K2 }, () => rotateOnce(db));
+  assert.equal(first.ran, true);
+  assert.equal(first.report?.ok, true);
+  const flag = await db.collection('settings').findOne({ _id: 'key_rotation' });
+  assert.equal(flag.ok, true);
+  assert.equal(flag.version, 2);
+  const second = await withEnv({ JARVIS_MASTER_KEY: K1, JARVIS_MASTER_KEY_NEXT: K2 }, () => rotateOnce(db));
+  assert.equal(second.ran, false);
+  assert.match(String(second.reason), /already on v2/);
+});
+
+test('a missing flag is read as not-rotated and the strict verify still runs first', async () => {
+  const db = await seed();
+  await db.collection('drive_conn').insertOne({ _id: 'main', iv: 'AAAA', tag: 'AAAA', ct: 'AAAA' });
+  const r = await withEnv({ JARVIS_MASTER_KEY: K1, JARVIS_MASTER_KEY_NEXT: K2 }, () => rotateOnce(db));
+  assert.equal(r.ran, true);
+  assert.equal(r.report?.stopped, true);
+  const flag = await db.collection('settings').findOne({ _id: 'key_rotation' });
+  assert.equal(flag.ok, false, 'a failed rotation is recorded as not ok');
+  assert.equal(flag.version, 2);
 });

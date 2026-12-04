@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { useLocalApprovals } from './LocalApprovals';
 
-interface S { waiting: number | null; live: number | null; total: number | null; fail24: number | null }
+interface S { waiting: number | null; live: number | null; total: number | null; fail24: number | null; vault: string | null }
 
 /** One line that is always there: approvals waiting, providers up, failures in the last 24h. A dash means unknown, never a made-up zero. */
 export function StatusStrip() {
-  const [s0, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null });
+  const [s0, setS] = useState<S>({ waiting: null, live: null, total: null, fail24: null, vault: null });
   const overRef = useRef<Set<string>>(new Set());
   const usageRef = useRef<Set<string>>(new Set());
   const flashRed = (ms = 2600) => {
@@ -38,6 +38,7 @@ export function StatusStrip() {
           next.live = p.filter((x) => x.policy?.enabled && x.state === 'ready').length;
           next.total = p.length;
           next.fail24 = p.reduce((a, x) => a + (x.health?.fail24h ?? 0), 0);
+          if (typeof (j as { vault?: unknown }).vault === 'string') next.vault = String((j as { vault: string }).vault);
           // Daily numbers are alert thresholds, never blocks: when a provider crosses its daily number the HUD flashes red once per crossing.
           const overNow = new Set(p.filter((x) => typeof x.id === 'string' && typeof x.dayUsd === 'number' && typeof x.policy?.dailySpendLimitUsd === 'number' && x.dayUsd > (x.policy?.dailySpendLimitUsd ?? Infinity)).map((x) => String(x.id)));
           const fresh = [...overNow].filter((id) => !overRef.current.has(id));
@@ -61,6 +62,7 @@ export function StatusStrip() {
       </button>
       <a className={chip} href="#settings/providers" title="Provider health">PROVIDERS UP <b className="text-[var(--text-main)]">{d(s.live)}/{d(s.total)}</b></a>
       <a className={chip} href="#settings/providers" title="Failed provider calls in the last 24 hours">FAILED 24H <b className={s.fail24 ? 'text-[var(--alert)]' : 'text-[var(--text-main)]'}>{d(s.fail24)}</b></a>
+      <span className={chip} title="Sealed vault: how many stored secrets are on the newest master key, and which ones are not">{s.vault ?? 'VAULT SEALS -'}</span>
     </div>
   );
 }

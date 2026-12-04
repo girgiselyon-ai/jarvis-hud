@@ -208,8 +208,10 @@ export async function overview(db: any): Promise<Doc> {
   const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
   delete (global as Doc)._id;
+  const { rotationFlag, rotationLine } = await import('./_lib/rotate.js');
   return {
     masterKey: { configured: !!masterKey() },
+    vault: rotationLine(await rotationFlag(db), knownKeys()[0]?.version ?? 1),
     brain: BRAIN_IDS.includes(brainDoc?.brain) || regs.some((r) => r._id === brainDoc?.brain) ? brainDoc!.brain : 'groq',
     ladder: (() => { const l = normalizeLadder(ladderDoc?.order, ladderIds); for (const r of regs) { const id = String(r._id); if (!l.includes(id) && l.length < 10) l.push(id); } return l; })(),
     gemini: { models: geminiModels(), search: geminiSearchModels() },
@@ -231,6 +233,14 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (!db) {
       res.status(503).json({ error: 'Store not configured' });
       return;
+    }
+    // The sealed vault moves to the next key version on the first request after a deploy that sets it.
+    // Idempotent and flagged in the store; it verifies every record before it writes anything.
+    try {
+      const { rotateOnce } = await import('./_lib/rotate.js');
+      await rotateOnce(db);
+    } catch {
+      /* never block the panel on the vault */
     }
     if (req.method === 'GET' && req.query?.audit) {
       const q = String(req.query.q ?? '').toLowerCase().slice(0, 80);

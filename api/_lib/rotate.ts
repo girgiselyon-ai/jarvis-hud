@@ -81,6 +81,9 @@ export async function rotateSecrets(db: any, opts: { apply: boolean }): Promise<
     const set = SECRET_SETS.find((s) => s.collection === row.collection)!;
     const rec = (await db.collection(set.collection).findOne({ _id: row.id })) as Doc | null;
     if (!rec) continue;
+    // Idempotent: a record already sealed on the newest key is left alone. Re-sealing it would move the
+    // previous seal onto itself and lose the old key's copy.
+    if (row.strictNewest) { row.resealed = false; continue; }
     let sealed: any = null;
     let aadUsed = '';
     for (const aad of set.aads) {
@@ -103,8 +106,8 @@ export async function rotateSecrets(db: any, opts: { apply: boolean }): Promise<
     row.hasPrev = true;
     row.sealedVersion = Number(sealed.v);
   }
-  const resealed = records.filter((r) => r.resealed);
-  return { ...base, ok: resealed.length === records.length, records };
+  // ok means every record now opens with the newest key alone - whether it was re-sealed now or already was.
+  return { ...base, ok: records.every((r) => r.open && r.strictNewest), records };
 }
 
 /** Verify, per record, that the newest key alone opens the record's own seal. Nothing is written. */
@@ -128,4 +131,60 @@ export async function verifyRotation(db: any): Promise<RotateReport> {
     }
   }
   return { ...base, ok: records.every((r) => r.open && r.strictNewest), records };
+}
+
+
+const FLAG_ID = 'key_rotation';
+
+/** The durable record of the last completed rotation. Lives in the store, not in session data, so a session
+ *  cut cannot make the app think the vault was never rotated. A missing or unreadable flag reads as
+ *  "not rotated" - the rotation then runs again, and it verifies every record before it writes anything. */
+export async function rotationFlag(db: any): Promise<Doc | null> {
+  try {
+    const doc = (await db.collection('settings').findOne({ _id: FLAG_ID })) as Doc | null;
+    return doc && typeof doc === 'object' ? doc : null;
+  } catch {
+    return null;
+  }
+}
+
+export interface OnceResult {
+  ran: boolean;
+  reason?: string;
+  report?: RotateReport;
+  flag?: Doc;
+}
+
+/** Run the rotation at most once per key version. Called from request paths that do not need a session, so a
+ *  deploy can move the vault forward without the owner's passcode. Never throws. */
+export async function rotateOnce(db: any, now: string = new Date().toISOString()): Promise<OnceResult> {
+  try {
+    const keys = knownKeys();
+    if (keys.length < 2) return { ran: false, reason: 'only one key configured' };
+    const newest = keys[0].version;
+    const flag = await rotationFlag(db);
+    if (flag && Number(flag.version) === newest && flag.ok === true) return { ran: false, reason: `already on v${newest}`, flag };
+    const applied = await rotateSecrets(db, { apply: true });
+    if (applied.stopped) {
+      await db.collection('settings').updateOne({ _id: FLAG_ID }, { $set: { version: newest, ok: false, at: now, error: applied.error ?? 'stopped', records: applied.records } }, { upsert: true });
+      return { ran: true, report: applied };
+    }
+    const verified = await verifyRotation(db);
+    const allNew = verified.records.every((r) => r.open && r.strictNewest);
+    const next: Doc = { version: newest, ok: allNew, at: now, records: verified.records, primarySwitched: false };
+    await db.collection('settings').updateOne({ _id: FLAG_ID }, { $set: next }, { upsert: true });
+    return { ran: true, report: verified, flag: next };
+  } catch (e) {
+    return { ran: false, reason: e instanceof Error ? e.message : 'rotation failed' };
+  }
+}
+
+/** The vault's rotation state as one readable line, for the HUD and for a report. No secrets, no ids. */
+export function rotationLine(flag: Doc | null, newestVersion: number): string {
+  if (!flag) return 'VAULT SEALS: not rotated yet';
+  const rows: Doc[] = Array.isArray(flag.records) ? flag.records : [];
+  const onNew = rows.filter((r) => r && r.strictNewest === true).length;
+  if (flag.ok === true) return `VAULT SEALS: ${onNew}/${rows.length} on v${flag.version}`;
+  const bad = rows.filter((r) => r && r.strictNewest !== true).map((r) => `${r.collection}/${r.id}`);
+  return `VAULT SEALS: ${onNew}/${rows.length} on v${newestVersion}${bad.length ? ` - NOT on the new key: ${bad.join(', ')}` : ''}`;
 }

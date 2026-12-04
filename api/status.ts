@@ -1,8 +1,24 @@
-/** Tells the HUD whether the server holds a Gemini key. Never returns the key. */
-export default function handler(_req: unknown, res: any): void {
+/** Tells the HUD whether the server holds a Gemini key, and keeps the sealed vault moving forward.
+ *  This is the one page-load path with no session, so the key rotation runs here once per key version. */
+export default async function handler(_req: unknown, res: any): Promise<void> {
+  let vault: { ok: boolean; onNew: number; total: number } | null = null;
+  try {
+    const { getDb } = await import('./_lib/db.js');
+    const { rotateOnce } = await import('./_lib/rotate.js');
+    const db = await getDb();
+    if (db) {
+      const run = await rotateOnce(db);
+      const rows: Array<{ open?: boolean; strictNewest?: boolean }> = Array.isArray(run.flag?.records) ? run.flag!.records : Array.isArray(run.report?.records) ? run.report!.records : [];
+      // Counts only, never a record name or a secret: enough to tell whether the vault is fully on the newest key.
+      vault = { ok: rows.length > 0 && rows.every((r) => r.open === true && r.strictNewest === true), onNew: rows.filter((r) => r.strictNewest === true).length, total: rows.length };
+    }
+  } catch {
+    /* the status answer must never depend on the vault */
+  }
   res.status(200).json({
     configured: Boolean(process.env.GROQ_API_KEY ?? process.env.API_KEY),
     provider: 'groq',
     model: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
+    vault,
   });
 }
