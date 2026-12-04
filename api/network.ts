@@ -1,4 +1,5 @@
 import { dlp } from './_lib/gateway.js';
+import { seal as sealRecord, open as openSealed, knownKeys } from './_lib/seal.js';
 import crypto from 'node:crypto';
 import { getDb, resetDb } from './_lib/db.js';
 import { requireSession } from './_lib/session.js';
@@ -74,19 +75,16 @@ function masterKey(): Buffer | null {
   return crypto.scryptSync(raw, 'jarvis-net-v1', 32);
 }
 
+const newestKey = (key: Buffer): { version: number; key: Buffer } => knownKeys()[0] ?? { version: 1, key };
+
 function seal(provider: string, secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  c.setAAD(Buffer.from(provider));
-  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
-  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+  const k = newestKey(key);
+  return sealRecord(provider, secret, k.key, k.version);
 }
 
 function open(provider: string, rec: Doc, key: Buffer): string {
-  const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
-  d.setAAD(Buffer.from(provider));
-  d.setAuthTag(Buffer.from(rec.tag, 'base64'));
-  return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+  const keys = knownKeys();
+  return openSealed(rec, provider, keys.length ? keys : [{ version: 1, key }]);
 }
 
 const num = (v: unknown, lo: number, hi: number, d: number): number => {
@@ -261,6 +259,21 @@ export default async function handler(req: any, res: any): Promise<void> {
     const policies = db.collection('net_policy') as any;
     const creds = db.collection('net_credentials') as any;
 
+    if (action === 'rotate_keys') {
+      // Re-seal every stored secret onto the newest master key, keeping the old seal beside it. Dry run by
+      // default; the strict check is that the new seal opens with the new key alone.
+      const { rotateSecrets, verifyRotation } = await import('./_lib/rotate.js');
+      const apply = !!req.body?.apply;
+      const report = apply ? await rotateSecrets(db, { apply: true }) : await verifyRotation(db);
+      await db.collection('net_audit').insertOne({
+        at: new Date().toISOString(),
+        type: 'key_rotation',
+        target: 'vault',
+        detail: `${apply ? 'apply' : 'verify'}: ${report.records.filter((r) => r.strictNewest).length}/${report.records.length} on v${report.newestVersion}${report.error ? ` - ${report.error}` : ''}`.slice(0, 160),
+      });
+      res.status(200).json(report);
+      return;
+    }
     if (action === 'kill_switch') {
       const active = b.active === true;
       const reason = String(b.reason ?? '').slice(0, 120);
@@ -367,7 +380,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         }
         const existed = !!(await creds.findOne({ _id: provider }));
         const now = new Date().toISOString();
-        await creds.replaceOne({ _id: provider }, { _id: provider, ...seal(provider, secret, key), last4: secret.slice(-4), keyVersion: 'v1', status: 'unverified', createdAt: now, updatedAt: now }, { upsert: true });
+        await creds.replaceOne({ _id: provider }, { _id: provider, ...seal(provider, secret, key), last4: secret.slice(-4), keyVersion: 'v' + newestKey(key).version, status: 'unverified', createdAt: now, updatedAt: now }, { upsert: true });
         await audit(db, existed ? 'credential_replaced' : 'credential_added', provider, `ending ${secret.slice(-4)}`);
       } else if (action === 'remove_credential') {
         await creds.deleteOne({ _id: provider });

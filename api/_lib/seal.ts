@@ -30,12 +30,16 @@ export function knownKeys(env: Record<string, string | undefined> = process.env)
   const out: Array<{ version: number; key: Buffer }> = [];
   const current = String(env.JARVIS_MASTER_KEY ?? '').trim();
   const version = Number(env.JARVIS_MASTER_KEY_VERSION ?? SEAL_CURRENT_VERSION);
-  if (current.length >= 32) out.push({ version: Number.isFinite(version) && version > 0 ? version : SEAL_CURRENT_VERSION, key: deriveKey(current) });
+  const v = Number.isFinite(version) && version > 0 ? version : SEAL_CURRENT_VERSION;
+  // The key a rotation is moving TO. It is accepted for opening, and it is what re-sealing writes with.
+  const next = String(env.JARVIS_MASTER_KEY_NEXT ?? '').trim();
+  if (next.length >= 32) out.push({ version: v + 1, key: deriveKey(next) });
+  if (current.length >= 32) out.push({ version: v, key: deriveKey(current) });
   const previous = String(env.JARVIS_MASTER_KEY_PREVIOUS ?? '')
     .split(',')
     .map((s) => s.trim())
     .filter((s) => s.length >= 32);
-  previous.forEach((raw, i) => out.push({ version: Math.max(1, (Number.isFinite(version) && version > 0 ? version : 1) - 1 - i), key: deriveKey(raw) }));
+  previous.forEach((raw, i) => out.push({ version: Math.max(1, v - 1 - i), key: deriveKey(raw) }));
   return out;
 }
 
@@ -47,8 +51,18 @@ export function seal(aad: string, secret: string, key: Buffer, version: number =
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64'), v: version };
 }
 
-/** Open one record. The record's own version is tried first, then every other known key. */
+/** Open one record. The record's own version is tried first, then every other known key, and when a rotation
+ *  has left the previous seal beside the new one (`prev`) that is tried last. */
 export function open(rec: Doc, aad: string, keys: Array<{ version: number; key: Buffer }>): string {
+  try {
+    return openOne(rec, aad, keys);
+  } catch (e) {
+    if (rec?.prev) return openOne(rec.prev as Doc, aad, keys);
+    throw e;
+  }
+}
+
+function openOne(rec: Doc, aad: string, keys: Array<{ version: number; key: Buffer }>): string {
   if (!rec || !rec.iv || !rec.tag || !rec.ct) throw new Error('sealed record is incomplete');
   const own = Number(rec.v) > 0 ? Number(rec.v) : 1;
   const ordered = [...keys].sort((a, b) => (a.version === own ? -1 : b.version === own ? 1 : b.version - a.version));
@@ -64,6 +78,28 @@ export function open(rec: Doc, aad: string, keys: Array<{ version: number; key: 
     }
   }
   throw new Error(`cannot open a sealed secret: ${lastErr instanceof Error ? lastErr.message : 'no key fits'}`);
+}
+
+/** Does the record's OWN seal open with exactly this key, with nothing else available? This is the check that
+ *  makes a switch safe: "it opens" can still mean the old seal opened, this cannot. */
+export function opensWithOnly(rec: Doc, aad: string, key: { version: number; key: Buffer }): boolean {
+  if (!rec || !rec.iv || !rec.tag || !rec.ct) return false;
+  try {
+    openOne(rec, aad, [key]);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Re-seal a record under the newest key, keeping the old seal beside it so nothing is lost until the switch
+ *  is verified. `now` is passed in so a test can freeze it. */
+export function resealAdditive(rec: Doc, aad: string, keys: Array<{ version: number; key: Buffer }>, now: string = new Date().toISOString()): SealedRecord & { prev: Doc; rotatedAt: string } {
+  const newest = keys[0];
+  if (!newest) throw new Error('no master key configured');
+  const plaintext = open(rec, aad, keys);
+  const fresh = seal(aad, plaintext, newest.key, newest.version);
+  return { ...fresh, prev: { iv: rec.iv, tag: rec.tag, ct: rec.ct, v: Number(rec.v) > 0 ? Number(rec.v) : 1 }, rotatedAt: now };
 }
 
 /** True when this record was sealed by an older key and should be re-sealed. */

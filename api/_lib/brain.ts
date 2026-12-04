@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { open as openSealed, knownKeys } from './seal.js';
 import { providersWith, TASK_STRENGTHS, PROVIDER_QUALITY, QUALITY_ROUTED, type TaskType } from './provider-records.js';
 
 type Doc = Record<string, any>;
@@ -29,11 +30,11 @@ export function masterKey(): Buffer | null {
   return crypto.scryptSync(raw, 'jarvis-net-v1', 32);
 }
 
+/** Open a sealed credential. Versioned: the record's own key version is tried first, then every other key the
+ *  deployment knows (current, previous, and a rotation's next key), then the previous seal left by a rotation. */
 export function openSecret(provider: string, rec: Doc, key: Buffer): string {
-  const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
-  d.setAAD(Buffer.from(provider));
-  d.setAuthTag(Buffer.from(rec.tag, 'base64'));
-  return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+  const keys = knownKeys();
+  return openSealed(rec, provider, keys.length ? keys : [{ version: 1, key }]);
 }
 
 /** Gemini key for server-side voice endpoints (TTS/STT), resolved exactly like the chat brain resolves it:

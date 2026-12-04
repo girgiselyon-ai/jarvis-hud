@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { masterKey, brainAudit } from './brain.js';
+import { seal as sealRecord, open as openSealed, knownKeys } from './seal.js';
 import { dlp } from './gateway.js';
 import { canon } from './companion.js';
 
@@ -29,21 +30,15 @@ export const driveConfigured = (): boolean => !!(process.env.GOOGLE_CLIENT_ID &&
 export const redirectUri = (host: string): string => `https://${host}/oauth/drive`;
 
 export function driveSeal(secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  c.setAAD(Buffer.from('drive'));
-  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
-  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+  const k = knownKeys()[0] ?? { version: 1, key };
+  return sealRecord('drive', secret, k.key, k.version);
 }
 /** Open a sealed Drive record. A record written by the combined Google consent on 2026-12-04 was sealed with the
  *  gworkspace AAD before this fix, so fall back to it once rather than losing a working connection. */
 export function driveOpen(rec: Doc, key: Buffer): string {
-  const tryAad = (aad: string): string => {
-    const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
-    d.setAAD(Buffer.from(aad));
-    d.setAuthTag(Buffer.from(rec.tag, 'base64'));
-    return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
-  };
+  const keys = knownKeys();
+  const k = keys.length ? keys : [{ version: 1, key }];
+  const tryAad = (aad: string): string => openSealed(rec, aad, k);
   try { return tryAad('drive'); } catch { return tryAad('gworkspace'); }
 }
 const open = driveOpen;

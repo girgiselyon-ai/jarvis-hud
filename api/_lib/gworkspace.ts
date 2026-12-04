@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { masterKey } from './brain.js';
+import { seal as sealRecord, open as openSealed, knownKeys } from './seal.js';
 import { dlp } from './gateway.js';
 import { canon } from './companion.js';
 import { driveSeal } from './drive.js';
@@ -164,17 +165,12 @@ export const gwConfigured = (): boolean => !!(process.env.GOOGLE_CLIENT_ID && pr
 export const gwRedirectUri = (host: string): string => `https://${host}/oauth/workspace`;
 
 function seal(secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
-  const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', key, iv);
-  c.setAAD(Buffer.from('gworkspace'));
-  const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
-  return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+  const k = knownKeys()[0] ?? { version: 1, key };
+  return sealRecord('gworkspace', secret, k.key, k.version);
 }
 function open(rec: Doc, key: Buffer): string {
-  const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
-  d.setAAD(Buffer.from('gworkspace'));
-  d.setAuthTag(Buffer.from(rec.tag, 'base64'));
-  return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+  const keys = knownKeys();
+  return openSealed(rec, 'gworkspace', keys.length ? keys : [{ version: 1, key }]);
 }
 
 export async function gwStatus(db: any): Promise<Doc> {
