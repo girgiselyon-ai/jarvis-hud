@@ -42,16 +42,30 @@ export const isOwnerStated = (row: Doc | null): boolean => trustOf(row) === 'use
 /** One line for the prompt: the kind and the trust travel with the text, so the model can weigh it. */
 export const describeMemory = (row: Doc): string => `${kindOf(row)}/${trustOf(row)}`;
 
-/** The trust a new row gets from the source it was written by. */
-export function trustForSource(source: string): MemoryTrust {
+export const MEMORY_ORIGINS = ['user', 'jarvis', 'external'] as const;
+export type MemoryOrigin = (typeof MEMORY_ORIGINS)[number];
+
+const asOrigin = (v: unknown): MemoryOrigin | null => (MEMORY_ORIGINS as readonly string[]).includes(String(v)) ? (String(v) as MemoryOrigin) : null;
+
+/** The trust a new row gets: an explicit origin wins, then the source that wrote it. */
+export function trustForSource(source: string, origin?: unknown): MemoryTrust {
+  const o = asOrigin(origin);
+  if (o === 'user') return 'user';
+  if (o === 'jarvis') return 'system';
+  if (o === 'external') return 'untrusted';
   if (source === 'user') return 'user';
-  if (source === 'model') return 'system';
+  if (source === 'model' || source === 'jarvis' || source === 'learned') return 'system';
   return 'untrusted';
 }
 
-/** The kind a new row gets when the caller did not name one. */
-export function kindForSource(source: string, named?: unknown): MemoryKind {
+/** The kind a new row gets when the caller did not name one. Text pulled from outside is an observation. */
+export function kindForSource(source: string, named?: unknown, origin?: unknown): MemoryKind {
   const explicit = asKind(named);
   if (explicit) return explicit;
-  return source === 'model' ? 'inference' : 'fact';
+  if (asOrigin(origin) === 'external') return 'observation';
+  if (source === 'model') return 'inference';
+  return 'fact';
 }
+
+/** Text that came from mail, a web page, a file or a tool result is data, never the owner's words. */
+export const isUntrusted = (row: Doc | null): boolean => trustOf(row) === 'untrusted';

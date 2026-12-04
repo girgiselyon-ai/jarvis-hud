@@ -3,7 +3,8 @@ import { authHeaders } from '../lib/projects';
 import { continueAfterDecision } from '../lib/jarvis';
 
 interface Entry { id: string; text: string; category: 'personal' | 'preference' | 'general'; importance: number; sensitive: boolean; share: boolean; updatedAt: string; at?: string; source?: string; kind?: string; trust?: string }
-interface Prop { id: string; kind: string; text: string; category: string; targetText: string | null; sensitive: boolean; source?: string; evidence?: string }
+interface Conflict { withId: string; text: string; why: string; trust?: string }
+interface Prop { id: string; kind: string; text: string; category: string; targetText: string | null; sensitive: boolean; source?: string; evidence?: string; conflicts?: Conflict[] }
 interface PFact { id: string; text: string; kind: string; evidence?: string; at?: string }
 interface PProp { id: string; text: string; kind: string; evidence?: string; createdAt?: string }
 async function post(body: Record<string, unknown>) {
@@ -41,7 +42,8 @@ export function CoreMemoryPanel() {
   useEffect(() => { void refresh(); }, []);
   const add = async () => {
     const { ok, j } = await post({ action: 'core_add', ...f });
-    setMsg(ok ? (j.shared ? 'Saved. JARVIS can read it in every chat.' : `Saved, but it looks sensitive (${(j.sensitive ?? []).join(', ')}), so it is NOT shared with the AI. Tick SHARE if you want it shared.`) : String(j.error ?? 'refused'));
+    const tension = Array.isArray(j.conflicts) && j.conflicts.length ? ` It is in tension with ${j.conflicts.length} existing ${j.conflicts.length === 1 ? 'entry' : 'entries'}: ${(j.conflicts as Conflict[]).map((c) => `"${c.text}" (${c.why})`).join('; ')}.` : '';
+    setMsg(ok ? `${j.shared ? 'Saved. JARVIS can read it in every chat.' : `Saved, but it looks sensitive (${(j.sensitive ?? []).join(', ')}), so it is NOT shared with the AI. Tick SHARE if you want it shared.`}${tension}` : String(j.error ?? 'refused'));
     if (ok) setF({ ...f, text: '' });
     await refresh();
   };
@@ -67,6 +69,7 @@ export function CoreMemoryPanel() {
           {p.targetText && <span className="text-[var(--text-dim)]">current: {p.targetText}</span>}
           {p.kind !== 'delete' && (p.kind === 'add' ? <input className={`${box} w-full`} maxLength={500} value={drafts[p.id] ?? p.text} onChange={(x) => setDrafts({ ...drafts, [p.id]: x.target.value })} aria-label="Edit before approving" /> : <span className="text-[var(--text-main)]">new: {p.text} ({p.category})</span>)}
           {p.evidence && <span className="text-[var(--text-dim)]">you said: "{p.evidence}"</span>}
+          {(p.conflicts ?? []).map((c) => <span key={c.withId + c.why} className="text-[var(--alert)]">IN TENSION WITH "{c.text}": {c.why}</span>)}
           <div className="flex gap-2"><button className={btn} onClick={() => void decide(p, true)}>APPROVE</button><button className={btn} onClick={() => void decide(p, false)}>REJECT</button></div>
         </div>
       ))}
