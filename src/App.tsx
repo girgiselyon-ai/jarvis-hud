@@ -33,6 +33,7 @@ import { McpPanel } from './components/McpPanel';
 import { PullRequestPanel } from './components/PullRequestPanel';
 import { RunsPanel } from './components/RunsPanel';
 import { RegistryPanel } from './components/RegistryPanel';
+import { AgentCeilingsPanel } from './components/AgentCeilingsPanel';
 import { SettingsPanel } from './components/SettingsPanel';
 import { AccessCenter } from './components/AccessCenter';
 import { UsagePanel } from './components/UsagePanel';
@@ -209,6 +210,7 @@ function Shell() {
             <SubTabs name="helpers" items={[
               { id: 'files', label: 'CREATE', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
               { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
+              { id: 'ceilings', label: 'AGENT CEILINGS', hint: 'The highest risk and the most spend each agent may reach, checked at every action.', node: <AgentCeilingsPanel /> },
             ]} />
           </TabFrame>
         )}

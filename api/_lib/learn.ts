@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { dlp } from './gateway.js';
 import { brainAudit } from './brain.js';
 import { CATEGORIES, sensitiveWhy } from './core.js';
+import { findConflicts } from './data/memory-conflicts.js';
 
 type Doc = Record<string, any>;
 
@@ -91,7 +92,10 @@ export async function queueLearned(db: any, user: string, cands: Array<{ text: s
     if (known.some((k) => k === n || k.includes(n) || n.includes(k))) continue;
     const id = 'cp-' + crypto.randomBytes(6).toString('hex');
     const quote = dlp(user).clean ? user.replace(/\s+/g, ' ').trim().slice(0, 140) : '';
-    await db.collection('core_proposals').insertOne({ _id: id, kind: 'add', targetId: '', text: c.text, category: c.category, importance: c.importance, status: 'pending', source: 'learned', evidence: quote, createdAt: new Date().toISOString() });
+    // What it would contradict is recorded WITH the proposal, so the card shows the tension before the owner
+    // approves it, not after.
+    const conflicts = findConflicts(entries, { text: c.text, category: c.category });
+    await db.collection('core_proposals').insertOne({ _id: id, kind: 'add', targetId: '', text: c.text, category: c.category, importance: c.importance, status: 'pending', source: 'learned', evidence: quote, createdAt: new Date().toISOString(), conflicts });
     await brainAudit(db, 'core_learned', id, c.category);
     known.push(n);
     count += 1;

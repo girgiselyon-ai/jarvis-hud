@@ -85,3 +85,19 @@ test('without a project everything stays in Core exactly as before', async () =>
   assert.equal(out.proposed, 1);
   assert.equal(out.projectProposals, undefined);
 });
+
+test('the coffee case end to end: a learned fact that opposes a saved one shows the tension on its card', async () => {
+  const db = fakeDb();
+  await coreAdd(db, { text: 'Hates coffee', category: 'preference' });
+  const r: any = await learnFromTurn(db, 'remeber i love coffe', ask('[{"text":"Loves coffee","category":"preference","importance":3}]'));
+  assert.equal(r.proposed, 1);
+  const l: any = await coreList(db);
+  const p = l.proposals[0];
+  assert.equal(p.text, 'Loves coffee');
+  assert.equal(p.conflicts.length, 1);
+  assert.match(String(p.conflicts[0].why), /opposite feelings/);
+  assert.match(String(p.conflicts[0].text), /Hates coffee/);
+  // It is a report, not a refusal: nothing was overwritten and the first entry is untouched.
+  assert.equal(l.entries.length, 1);
+  assert.equal(l.entries[0].text, 'Hates coffee');
+});

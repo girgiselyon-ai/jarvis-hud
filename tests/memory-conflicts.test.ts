@@ -67,3 +67,21 @@ test('a proposal carries what it would contradict before he decides', async () =
   assert.equal(listed.proposals[0].conflicts.length, 1);
   assert.equal(listed.proposals[0].conflicts[0].why, 'a different value in the same statement: tea against coffee');
 });
+
+test('opposite feelings about the same thing are a conflict, typos and all (his coffee case)', () => {
+  const why = conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Loves coffee', 'preference'));
+  assert.match(String(why), /opposite feelings/);
+  // His exact case: the saved entry carries a typo in the subject word.
+  assert.match(String(conflictBetween(row('a', 'Hates coffe', 'preference'), row('b', 'Loves coffee', 'preference')) ?? ''), /opposite feelings/);
+  assert.match(String(conflictBetween(row('a', 'Prefers coffee', 'preference'), row('b', 'Dislikes coffee', 'preference')) ?? ''), /opposite feelings/);
+  // "do not like" is against it, exactly like "hate".
+  assert.match(String(conflictBetween(row('a', 'Does not like coffee', 'preference'), row('b', 'Loves coffee', 'preference')) ?? ''), /opposite feelings/);
+  // Arabic, first person and the third person the learner writes.
+  assert.match(String(conflictBetween(row('a', 'بكره القهوة', 'preference'), row('b', 'بحب القهوة', 'preference')) ?? ''), /opposite feelings/);
+  assert.match(String(conflictBetween(row('a', 'يحب القهوة', 'preference'), row('b', 'يكره القهوة', 'preference')) ?? ''), /opposite feelings/);
+  // The same feeling twice, or a feeling about a different thing, is not a conflict.
+  assert.equal(conflictBetween(row('a', 'Loves coffee', 'preference'), row('b', 'Loves coffee', 'preference')), null);
+  assert.equal(conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Loves tea', 'preference')), null);
+  assert.equal(conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Loves the coffee machine', 'preference')), null);
+  assert.equal(conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Lives in Suez', 'preference')), null);
+});
