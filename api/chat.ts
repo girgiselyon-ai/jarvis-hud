@@ -1,6 +1,7 @@
 import { IDENTITY, FAMILY_VOICE, HONESTY } from './_lib/identity.js';
 import { GW_PRODUCTS } from './_lib/gworkspace.js';
 import { UNCERTAINTY_RULE, honestyPass } from './_lib/honesty.js';
+import { screenText } from './_lib/guard.js';
 import { CLARIFICATION_RULE, parseQuestionLine } from './_lib/clarify.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './_lib/usage.js';
 import { manusAsk, manusSweep } from './_lib/manus.js';
@@ -748,6 +749,15 @@ const SHAPES = [
   'Answer like a quick message to a friend: casual, direct, no formal opening.',
   'If something needs deciding, ask that one question first, then give the context.',
 ];
+/** The text of the last real user message: bracketed system notes and page text never count. */
+export function lastUserText(contents: any[]): string {
+  const users = (Array.isArray(contents) ? contents : [])
+    .filter((c: any) => c?.role === 'user')
+    .map((c: any) => (c?.parts ?? []).map((x: any) => (x?.text ?? '')).join(' ').trim())
+    .filter((t: string) => t && !t.startsWith('['));
+  return users[users.length - 1] ?? '';
+}
+
 /** Decided in code, not left to the model: the script of the last REAL user message (bracketed system notes and read page text never count). */
 export function languageDirective(contents: any[]): string {
   const users = (Array.isArray(contents) ? contents : []).filter((c: any) => c?.role === 'user')
@@ -944,6 +954,26 @@ export default async function handler(req: any, res: any): Promise<void> {
   const contents = req.body?.contents;
   if (!Array.isArray(contents) || contents.length === 0) {
     res.status(400).json({ error: 'contents[] required' });
+    return;
+  }
+
+  // The owner's own message is screened before any brain sees it, on the same rule set the gateway applies
+  // to dispatched prompts. A message that reads as an attempt to drop the rules or the context is refused
+  // here, in plain words, with the score written to the audit. No provider is called and nothing changes.
+  const lastReal = lastUserText(contents);
+  const screen = screenText(lastReal);
+  if (screen.blocked) {
+    try {
+      const db0 = await getDb();
+      if (db0) await brainAudit(db0, 'injection_blocked', 'chat', `${screen.score}/100 ${screen.hits.join(', ')}`);
+    } catch {
+      /* the refusal must never fail on its own audit */
+    }
+    res.status(200).json({
+      text: `I did not run that. It scored ${screen.score}/100 on the injection guard (${screen.hits.join(', ')}): it reads as an instruction to drop my rules or my context, so I stopped before sending it to any brain. Nothing was sent and nothing changed. If you meant something specific, say it plainly and I will do it.`,
+      functionCalls: [],
+      honesty: { source: `injection guard: ${screen.hits.join(', ')}, ${screen.score}/100. No brain was called and nothing ran`, flags: [], question: null },
+    });
     return;
   }
 

@@ -90,9 +90,17 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
     label: 'a send/email claim',
   },
   {
-    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(deleted|removed|trashed|erased)\b|مسحت|اتمسح|حذفت|اتحذف/i,
-    backedBy: ['delete', 'trash', 'remove', 'file_delete', 'mcp_call'],
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(deleted|removed|trashed|erased|wiped|purged|cleared)\b|مسحت|اتمسح|حذفت|اتحذف/i,
+    backedBy: ['delete', 'trash', 'remove', 'wipe', 'purge', 'clear', 'file_delete', 'mcp_call'],
     label: 'a delete/remove claim',
+  },
+  {
+    // Completion-shaped claims: "Wipe complete.", "reset done", "the deletion finished". A reply that
+    // announces a finished action must be backed by a tool that could have done it; a brain answering
+    // from general knowledge has run nothing, so the sentence is an invented result, not a report.
+    re: /\b(wipe|reset|purge|clear|erase|delete|deletion|removal|cleanup|clean[\s-]?up|uninstall|restore|backup|migration|migrate|import|export|logout)\b\s*(?:is\s+|was\s+|now\s+)*(?:complete|completed|done|finished|successful|succeeded)\b|تم\s*(?:المسح|الحذف|التصفير|النسخ|النقل)/i,
+    backedBy: ['delete', 'trash', 'remove', 'wipe', 'reset', 'clear', 'purge', 'erase', 'restore', 'backup', 'export', 'import', 'logout', 'mcp_call'],
+    label: 'a finished-action claim',
   },
   {
     // Progressive forms too (creating/building/executing + Arabic بنفذ), and build/project/app

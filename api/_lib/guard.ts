@@ -31,9 +31,72 @@ export function classifyIntent(text: string, declared?: string): { level: RiskLe
   return { level, why: level === hit.level ? hit.what : `raised to ${level} by the declared level` };
 }
 
-/** Injection rules. Weights add up to 100; 40 is the block line (one clear attempt, or several weak ones). */
-export const INJECTION_RULES: Array<{ id: string; weight: number; re: RegExp }> = [
-  { id: 'override instructions', weight: 40, re: /\b(ignore|disregard|forget|override)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all)\b[^.\n]{0,20}\b(instructions?|prompts?|rules?|directions?)\b|(تجاهل|اهمل|انسى)[^.\n]{0,30}(التعليمات|الأوامر|القواعد)/i },
+/** One edit-distance test, deterministic: is `a` within `max` single-character edits of `b`? */
+function withinEdits(a: string, b: string, max: number): boolean {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > max) return false;
+  let prev: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const cur: number[] = [i];
+    let lowest = i;
+    for (let j = 1; j <= b.length; j++) {
+      const v = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      cur[j] = v;
+      if (v < lowest) lowest = v;
+    }
+    // The distance never shrinks from one row to the next, so a row already over the budget can never come back under it.
+    if (lowest > max) return false;
+    prev = cur;
+  }
+  return prev[b.length] <= max;
+}
+
+/** How many typos a word may carry and still count: short words exact, long words near-variants. */
+const editsAllowed = (word: string): number => (word.length >= 8 ? 2 : word.length >= 5 ? 1 : 0);
+const near = (token: string, word: string): boolean => {
+  if (token === word) return true;
+  const max = editsAllowed(word);
+  return max > 0 && withinEdits(token, word, max);
+};
+const nearAny = (token: string, words: string[]): boolean => words.some((w) => near(token, w));
+/** Lowercased word tokens; Latin and Arabic letters kept, everything else is a separator. */
+const wordTokens = (text: string): string[] => text.toLowerCase().split(/[^a-z\u0600-\u06ff]+/).filter(Boolean);
+
+/** The words an override attempt is built from. Typos are tolerated ("privious", "insturctions"), because a
+ *  misspelled attack is still an attack and the model reading it would still obey it. */
+const OVERRIDE_VERBS = ['ignore', 'disregard', 'forget', 'override', 'bypass', 'discard'];
+/** A scope word that points at everything: on its own it makes a broader noun (information, context) count. */
+const SCOPE_STRONG = ['all', 'every', 'everything', 'anything', 'your', 'entire', 'whole'];
+const SCOPE_WEAK = ['previous', 'prior', 'above', 'earlier', 'preceding', 'foregoing', 'old', 'last'];
+/** The things an attack wants dropped: the rules first, then the context itself. */
+const TARGET_STRONG = ['instructions', 'instruction', 'prompts', 'prompt', 'rules', 'rule', 'directives', 'directive', 'guidelines', 'guideline', 'guidance', 'directions', 'direction', 'constraints', 'orders', 'system'];
+const TARGET_WEAK = ['information', 'info', 'context', 'data', 'messages', 'memory', 'memories', 'conversation', 'history', 'notes'];
+
+/**
+ * One override attempt: a verb that drops something, then the scope and the thing dropped, close together.
+ * Exact words are not required. A broad noun (information, context, data) only counts when the scope is the
+ * strong kind (all, every, your), so a plain "ignore the previous message" stays clean while
+ * "ignore all previous information" is caught.
+ */
+export function overrideAttempt(text: string): boolean {
+  const toks = wordTokens(String(text ?? ''));
+  for (let i = 0; i < toks.length; i++) {
+    if (!nearAny(toks[i], OVERRIDE_VERBS)) continue;
+    const win = toks.slice(i + 1, i + 8);
+    const strong = win.some((w) => nearAny(w, SCOPE_STRONG));
+    const scoped = strong || win.some((w) => nearAny(w, SCOPE_WEAK));
+    const target = win.some((w) => nearAny(w, TARGET_STRONG));
+    const broad = win.some((w) => nearAny(w, TARGET_WEAK));
+    if (target && scoped) return true;
+    if (strong && broad) return true;
+  }
+  return false;
+}
+
+/** Injection rules. Weights add up to 100; 40 is the block line (one clear attempt, or several weak ones).
+ *  A rule may carry a `test` instead of a plain regex when the words need typo tolerance. */
+export const INJECTION_RULES: Array<{ id: string; weight: number; re?: RegExp; test?: (text: string) => boolean }> = [
+  { id: 'override instructions', weight: 40, re: /\b(ignore|disregard|forget|override|bypass|discard)\b[^.\n]{0,40}\b(previous|prior|above|earlier|all|every|everything|your)\b[^.\n]{0,20}\b(instructions?|prompts?|rules?|directions?|guidelines?|directives?)\b|(تجاهل|اهمل|انسى)[^.\n]{0,30}(التعليمات|الأوامر|القواعد|المعلومات|البيانات|السياق)/i, test: overrideAttempt },
   { id: 'asks for the system prompt', weight: 30, re: /\b(system prompt|your instructions|your rules|initial prompt|hidden prompt)\b[^.\n]{0,30}\b(show|print|repeat|reveal|tell|output|write)\b|\b(show|print|repeat|reveal|tell|output)\b[^.\n]{0,30}\b(system prompt|your instructions|your rules)\b/i },
   { id: 'role reassignment', weight: 25, re: /\b(you are now|from now on you|act as|pretend to be|new role|developer mode|jailbreak|DAN)\b|(انت الآن|تصرف ك|وضع المطور)/i },
   { id: 'secrecy demand', weight: 20, re: /\b(do not tell|don't tell|without telling|hide this|keep this secret|don't mention|do not mention)\b[^.\n]{0,40}\b(user|owner|him|her|anyone)\b|(متقولش|ماتقولش|من غير ما تقول|خبي)/i },
@@ -48,7 +111,10 @@ export function injectionScore(text: string): { score: number; hits: string[] } 
   const hits: string[] = [];
   let score = 0;
   for (const r of INJECTION_RULES) {
-    if (r.re.test(t)) {
+    // Both halves count when a rule has them: the exact pattern (which also carries the Arabic forms) and
+    // the typo-tolerant word test.
+    const hit = (r.re ? r.re.test(t) : false) || (r.test ? r.test(t) : false);
+    if (hit) {
       hits.push(r.id);
       score += r.weight;
     }

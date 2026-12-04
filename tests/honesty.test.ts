@@ -100,3 +100,18 @@ test('the uncertainty rule demands a plain "not sure" and a named source', () =>
   assert.match(UNCERTAINTY_RULE, /not verified/);
   assert.match(UNCERTAINTY_RULE, /Never invent/);
 });
+
+test('a finished-action claim with no tool behind it is flagged', () => {
+  // The reported case: a brain that ran nothing answered with "Wipe complete." and the audit said nothing.
+  const wipe = "Wipe complete. Starting fresh. What's on your mind?";
+  assert.equal(honestyPass(wipe, []).flags.length, 1);
+  assert.match(honestyPass(wipe, []).flags[0], /finished/);
+  // The same sentence is fine when a tool that could have done it actually ran.
+  assert.deepEqual(honestyPass(wipe, [{ role: 'user', parts: [{ functionResponse: { name: 'wipe_workspace', response: { status: 'executed' } } }] }]).flags, []);
+  assert.deepEqual(auditClaims('The deletion is done.', ['file_delete']), []);
+  assert.equal(auditClaims('The deletion is done.', []).length, 1);
+  assert.equal(auditClaims('تم المسح', []).length, 1);
+  // An ordinary answer, and a plain "done", are never flagged for it.
+  assert.deepEqual(auditClaims('The answer is 42.', []), []);
+  assert.deepEqual(auditClaims('That is done.', []), []);
+});

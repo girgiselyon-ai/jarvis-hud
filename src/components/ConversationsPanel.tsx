@@ -89,13 +89,13 @@ export function ConversationsPanel() {
               <div key={`${m.at}-${i}`} className={`max-w-[92%] rounded-lg border px-2.5 py-1.5 ${m.role === 'user' ? 'self-end border-[rgba(var(--primary-rgb),0.2)] bg-black/30 text-[var(--text-main)]' : 'self-start border-[rgba(var(--primary-rgb),0.5)] bg-[rgba(var(--primary-rgb),0.07)] text-[var(--primary)]'}`}>
                 <span className="block text-[9px] tracking-widest text-[var(--text-dim)]">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {when(m.at)}</span>
                 <Markdown text={m.text} />
-                {m.honesty?.question && <span className="block text-[9px] tracking-wider text-emerald-300">JARVIS ASKS // {m.honesty.question}</span>}
-                {m.honesty?.source && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">SOURCE // {m.honesty.source}</span>}
+                {m.honesty?.question && <span className="block text-[10px] tracking-wide mt-0.5 leading-snug"><b className="text-emerald-300">JARVIS ASKS //</b> <span className="text-[var(--text-main)]">{m.honesty.question}</span></span>}
+                {m.honesty?.source && <span className="block text-[10px] tracking-wide mt-0.5 leading-snug"><b className="text-[var(--primary)]">SOURCE //</b> <span className="text-[var(--text-soft)]">{m.honesty.source}</span></span>}
                 {(m.honesty?.flags ?? []).map((f) => (
-                  <span key={f} className="block text-[9px] tracking-wider text-amber-400">HONESTY CHECK // {f} - no tool confirmed it in this chat</span>
+                  <span key={f} className="block text-[10px] tracking-wide mt-0.5 leading-snug"><b className="text-amber-400">HONESTY CHECK //</b> <span className="text-amber-200">{f} - no tool confirmed it in this chat</span></span>
                 ))}
-                {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
-                {!!m.steps?.length && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">STEPS // {m.steps.map((x) => `${x.name} ${x.status} ${x.ms}ms`).join(' . ')}</span>}
+                {m.route && <span className="block text-[10px] tracking-wide mt-0.5 leading-snug"><b className="text-[var(--primary)]">ROUTE //</b> <span className="text-[var(--text-soft)]">{m.route}</span></span>}
+                {!!m.steps?.length && <span className="block text-[10px] tracking-wide mt-0.5 leading-snug"><b className="text-[var(--primary)]">STEPS //</b> <span className="text-[var(--text-soft)]">{m.steps.map((x) => `${x.name} ${x.status} ${x.ms}ms`).join(' . ')}</span></span>}
               </div>
             ))}
             <div ref={endRef} />

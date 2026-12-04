@@ -104,7 +104,23 @@ export function MediaPanel() {
         <div className="flex flex-col gap-2" aria-label="Waiting requests">
           <div className="font-mono-tech text-[10px] tracking-widest text-[var(--primary)]">WAITING FOR YOUR APPROVAL ({waiting.length})</div>
           {waiting.map((j) => (
-            <ApprovalCard key={j.id} kind="MEDIA" title={`"${j.prompt.slice(0, 60)}"`} detail={`${j.capabilityId} . cost ${money(j.estimateUsd)}. ${j.chainSnapshot?.length ? `Chain: ${j.chainSnapshot.map((x) => `${x.name} (${x.price})`).join(' > ')}. The first provider that answers makes the image; every failed step is shown. ` : ''}Exactly this prompt and nothing else. After it runs the image is saved to Drive (folder MEDIA) automatically.`} hash={j.payloadHash} busy={busy === j.id} onApprove={() => void decide(j, true)} onReject={() => void decide(j, false)} />
+            <ApprovalCard
+              key={j.id}
+              kind="MEDIA"
+              title={`"${j.prompt.slice(0, 60)}"`}
+              amount={money(j.estimateUsd)}
+              amountNote={`${j.capabilityId} . estimate: only what the provider reports is charged`}
+              facts={[
+                ...(j.chainSnapshot?.length ? [{ label: 'CHAIN', value: j.chainSnapshot.map((x) => `${x.name} (${x.price})`).join(' > ') }] : []),
+                { label: 'WHY', value: 'The first provider that answers makes the image; every failed step is shown.' },
+                { label: 'YOUR DECISION', value: 'approve sending exactly this prompt to that chain, or reject it. Nothing is sent until you do.' },
+              ]}
+              detail="Exactly this prompt and nothing else. After it runs the image is saved to Drive (folder MEDIA) automatically."
+              hash={j.payloadHash}
+              busy={busy === j.id}
+              onApprove={() => void decide(j, true)}
+              onReject={() => void decide(j, false)}
+            />
           ))}
         </div>
       )}

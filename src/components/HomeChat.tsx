@@ -93,15 +93,15 @@ export function HomeChat() {
               <div className={m.role === 'user'
                 ? 'max-w-[85%] rounded-lg px-2.5 py-1.5 bg-[rgba(var(--primary-rgb),0.16)] border border-[rgba(var(--primary-rgb),0.4)] text-[var(--text-main)]'
                 : 'max-w-[92%] rounded-lg px-2.5 py-1.5 bg-black/60 border border-[rgba(255,255,255,0.14)] text-[var(--text-main)]'}>
-                <span className="block text-[8px] tracking-widest text-[var(--text-dim)] mb-0.5">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {(m.at ?? '').slice(11, 16)}</span>
+                <span className="block text-[9px] tracking-widest text-[var(--text-dim)] mb-0.5">{m.role === 'user' ? 'YOU' : 'JARVIS'} . {(m.at ?? '').slice(11, 16)}</span>
                 <Markdown text={m.text} />
-                {m.honesty?.question && <span className="block text-[8px] tracking-wider text-emerald-300 mt-0.5">JARVIS ASKS // {m.honesty.question}</span>}
-                {m.honesty?.source && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">SOURCE // {m.honesty.source}</span>}
+                {m.honesty?.question && <span className="block text-[10px] tracking-wide mt-1 leading-snug"><b className="text-emerald-300">JARVIS ASKS //</b> <span className="text-[var(--text-main)]">{m.honesty.question}</span></span>}
+                {m.honesty?.source && <span className="block text-[10px] tracking-wide mt-1 leading-snug"><b className="text-[var(--primary)]">SOURCE //</b> <span className="text-[var(--text-soft)]">{m.honesty.source}</span></span>}
                 {(m.honesty?.flags ?? []).map((f) => (
-                  <span key={f} className="block text-[8px] tracking-wider text-amber-400 mt-0.5">HONESTY CHECK // {f} - no tool confirmed it in this chat</span>
+                  <span key={f} className="block text-[10px] tracking-wide mt-1 leading-snug"><b className="text-amber-400">HONESTY CHECK //</b> <span className="text-amber-200">{f} - no tool confirmed it in this chat</span></span>
                 ))}
-                {m.route && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">ROUTE // {m.route}</span>}
-                {!!m.steps?.length && <span className="block text-[8px] tracking-wider text-[var(--text-dim)] mt-0.5">STEPS // {m.steps.map((x) => `${x.name} ${x.status} ${x.ms}ms`).join(' . ')}</span>}
+                {m.route && <span className="block text-[10px] tracking-wide mt-1 leading-snug"><b className="text-[var(--primary)]">ROUTE //</b> <span className="text-[var(--text-soft)]">{m.route}</span></span>}
+                {!!m.steps?.length && <span className="block text-[10px] tracking-wide mt-1 leading-snug"><b className="text-[var(--primary)]">STEPS //</b> <span className="text-[var(--text-soft)]">{m.steps.map((x) => `${x.name} ${x.status} ${x.ms}ms`).join(' . ')}</span></span>}
               </div>
             </div>
           ))}

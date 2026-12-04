@@ -24,6 +24,9 @@
             --danger-rgb: 255, 42, 85;
             --text-main: #ece6ff;
             --text-dim: rgba(200, 185, 255, 0.58);
+            /* The readable second level: for the lines that carry a decision (cost, chain, STEPS, SOURCE),
+               which must be easy to read, not a dim footnote. */
+            --text-soft: rgba(232, 224, 255, 0.86);
             --border-glow: rgba(157, 107, 255, 0.42);
             --scanline-opacity: 0.05;
             /* 3 / 6 / 9 — the build's base rhythm: spacing steps and beat lengths */
@@ -43,6 +46,7 @@
             --secondary-rgb: 0, 136, 255;
             --text-main: #d8f8ff;
             --text-dim: rgba(165, 230, 245, 0.55);
+            --text-soft: rgba(206, 244, 255, 0.86);
             --border-glow: rgba(0, 240, 255, 0.35);
         }
 
@@ -54,6 +58,7 @@
             --secondary-rgb: 251, 146, 60;
             --text-main: #fff3d6;
             --text-dim: rgba(255, 220, 150, 0.55);
+            --text-soft: rgba(255, 236, 190, 0.88);
             --border-glow: rgba(245, 197, 66, 0.4);
         }
 
@@ -68,6 +73,7 @@
             --accent-rgb: 255, 208, 0;
             --text-main: #ffe3e8;
             --text-dim: rgba(255, 165, 180, 0.6);
+            --text-soft: rgba(255, 214, 222, 0.88);
             --border-glow: rgba(255, 42, 85, 0.42);
         }
 
@@ -379,6 +385,7 @@
             --accent-rgb: 255, 128, 149;
             --text-main: #ffe3e8;
             --text-dim: rgba(255, 165, 180, 0.62);
+            --text-soft: rgba(255, 214, 222, 0.88);
             --border-glow: rgba(255, 42, 85, 0.45);
             --scanline-opacity: 0.09;
         }
