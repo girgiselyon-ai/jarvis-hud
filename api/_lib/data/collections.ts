@@ -12,6 +12,7 @@ export interface CollectionSpec {
 }
 
 export const COLLECTIONS = Object.freeze({
+  agent_limits: { kind: 'config' },
   agents_md: { kind: 'records' },
   approvals: { kind: 'queue' },
   artifacts: { kind: 'queue' },

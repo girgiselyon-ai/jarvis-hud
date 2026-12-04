@@ -25,6 +25,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'registry_draft_created', 'registry_approved', 'registry_disabled', 'registry_removed', 'registry_updated',
   // markdown agents
   'agent_saved', 'agent_deleted',
+  // agent ceilings: a refusal must reach him, and so must a ceiling he changed
+  'agent_refused', 'agent_ceiling_set',
   // github
   'gh_pr_opened', 'gh_pr_approved', 'gh_pr_rejected',
   // drive and google workspace connections and outcomes

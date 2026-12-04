@@ -50,6 +50,15 @@ export async function spentMonth(db: any, provider: string, now: number = Date.n
   return rows.reduce((a, r) => a + (Number(r.usd) || 0), 0);
 }
 
+/** What one agent has committed this month, from the same counted rows. Rows with no agentId cannot be
+ *  attributed to an agent, so they are not counted for one (they still count against the provider). */
+export async function spentMonthByAgent(db: any, agentId: string, now: number = Date.now()): Promise<number> {
+  const key = String(agentId ?? '').trim().toLowerCase();
+  if (!key) return 0;
+  const rows: Doc[] = await db.collection('net_budget').find({ ...countedFilter(now), month: monthOf(now) }).toArray();
+  return rows.reduce((a, r) => a + (String(r.agentId ?? '').trim().toLowerCase() === key ? Number(r.usd) || 0 : 0), 0);
+}
+
 /** Take the decision lease. Returns false when another caller holds a live lease. */
 async function acquireLease(db: any, now: number): Promise<boolean> {
   const until = new Date(now + LEASE_MS).toISOString();
@@ -74,7 +83,7 @@ async function acquireLease(db: any, now: number): Promise<boolean> {
 export type ReserveResult = { ok: true; id: string; used: number } | { ok: false; reason: string; code: 'budget_exhausted' | 'budget_busy'; used: number };
 
 /** Reserve `usd` against the provider's monthly limit, atomically. Inserts the hold only if it fits. */
-export async function reserveHold(db: any, input: { provider: string; usd: number; limitUsd: number; now?: number; tries?: number }): Promise<ReserveResult> {
+export async function reserveHold(db: any, input: { provider: string; usd: number; limitUsd: number; agentId?: string; now?: number; tries?: number }): Promise<ReserveResult> {
   const now = input.now ?? Date.now();
   const usd = Number.isFinite(input.usd) ? input.usd : 0;
   const limit = Number.isFinite(input.limitUsd) ? input.limitUsd : 0;
@@ -87,7 +96,9 @@ export async function reserveHold(db: any, input: { provider: string; usd: numbe
       const used = await spentMonth(db, input.provider, now);
       if (used + usd > limit) return { ok: false, reason: 'provider budget exceeded (monthly limit)', code: 'budget_exhausted', used };
       const id = crypto.randomUUID();
-      await db.collection('net_budget').insertOne({ _id: id, provider: input.provider, day: dayOf(now), month: monthOf(now), usd, status: 'reserved', at: new Date(now).toISOString() });
+      // `agentId` is recorded when the caller knows which agent is spending, so a per-agent ceiling is
+      //  measured from these records instead of guessed. Additive: rows written before it stay valid.
+      await db.collection('net_budget').insertOne({ _id: id, provider: input.provider, day: dayOf(now), month: monthOf(now), usd, status: 'reserved', at: new Date(now).toISOString(), ...(input.agentId ? { agentId: String(input.agentId).slice(0, 60) } : {}) });
       return { ok: true, id, used };
     } finally {
       await db.collection('net_budget').deleteOne({ _id: LOCK_ID });

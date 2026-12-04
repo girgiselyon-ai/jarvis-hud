@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { filterRegistry } from '../lib/creation';
 import {
   draftItem,
@@ -41,6 +41,23 @@ export function RegistryPanel() {
       void fetch('/api/network', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'log_settings_save', scope: 'catalog', detail: `import ${a.catalogId} ${a.kind} approved ${a.license ?? ''}`.slice(0, 150) }) });
     }
   };
+  // The agent catalog: the highest risk and spend each agent may reach, declared and changeable here.
+  const [ceilings, setCeilings] = useState<Array<{ id: string; name: string; riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }>>([]);
+  const [ceilingMsg, setCeilingMsg] = useState('');
+  const loadCeilings = async () => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_catalog' }) });
+    const j = await r.json().catch(() => ({}));
+    if (Array.isArray(j.agents)) setCeilings(j.agents);
+  };
+  useEffect(() => { void loadCeilings(); }, []);
+  const editCeiling = (id: string, patch: Partial<{ riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }>) =>
+    setCeilings((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
+  const saveCeiling = async (c: { id: string; name: string; riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }) => {
+    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_ceiling_set', agent: c.id, riskCeiling: c.riskCeiling, runBudgetUsd: c.runBudgetUsd, monthlyBudgetUsd: c.monthlyBudgetUsd }) });
+    const j = await r.json().catch(() => ({}));
+    setCeilingMsg(j.ok ? `${c.name}: saved (${j.agent.riskCeiling}, $${j.agent.runBudgetUsd} a run, $${j.agent.monthlyBudgetUsd} a month).` : String(j.error ?? 'refused'));
+    await loadCeilings();
+  };
   const allItems=listRegistry().filter(item=>item.kind===tab);
   const items = filterRegistry(listRegistry(),tab,{query,status,provider:filterProvider,readiness,license});
   const providers=[...new Set(allItems.map(x=>x.provider||'none'))].sort();
@@ -78,6 +95,22 @@ export function RegistryPanel() {
         <span className="text-[var(--text-dim)]">Open-licensed skills, role prompts and tool entries with source and license on each card. Skills are plain instruction text and run only when you start them. Items marked NEEDS cannot run yet.</span>
         {imp && <span className="text-[var(--primary)]">{imp}</span>}
       </div>
+      {tab === 'agent' && ceilings.length > 0 && (
+        <div className="flex flex-col gap-1 font-mono-tech text-[10px]" aria-label="Agent ceilings">
+          <span className="font-orbitron text-[10px] tracking-widest text-[var(--primary)]">AGENT CEILINGS // R0 read . R1 change inside JARVIS . R2 write to a connected account . R3 send or publish as you . R4 money, deletion, permissions</span>
+          <span className="text-[var(--text-dim)]">The highest risk and the most spend each agent may reach, checked at every action. An approval cannot lift a ceiling. Default is R4 and $0 a month, so nothing that runs today is restricted until you lower one.</span>
+          {ceilings.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 flex-wrap border border-[rgba(var(--primary-rgb),0.2)] rounded px-2 py-1">
+              <span className="min-w-[170px] text-[var(--text-main)]">{c.name}</span>
+              <select className={field} aria-label={`risk ceiling for ${c.name}`} value={c.riskCeiling} onChange={(e) => editCeiling(c.id, { riskCeiling: e.target.value })}>{['R0', 'R1', 'R2', 'R3', 'R4'].map((r) => <option key={r} value={r}>{r}</option>)}</select>
+              <label className="flex items-center gap-1">RUN $<input className={`${field} w-20`} type="number" min="0" step="0.01" aria-label={`run budget for ${c.name}`} value={c.runBudgetUsd} onChange={(e) => editCeiling(c.id, { runBudgetUsd: Number(e.target.value) })} /></label>
+              <label className="flex items-center gap-1">MONTH $<input className={`${field} w-20`} type="number" min="0" step="0.01" aria-label={`monthly budget for ${c.name}`} value={c.monthlyBudgetUsd} onChange={(e) => editCeiling(c.id, { monthlyBudgetUsd: Number(e.target.value) })} /></label>
+              <button type="button" className="hud-btn px-2.5 py-1 tracking-widest" onClick={() => void saveCeiling(c)}>SAVE</button>
+            </div>
+          ))}
+          {ceilingMsg && <span className="text-[var(--primary)]">{ceilingMsg}</span>}
+        </div>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2" aria-label="Registry search and filters">
         <label className="flex flex-col gap-1 sm:col-span-2 font-mono-tech text-[11px] text-[var(--text-dim)]">SEARCH
           <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)} placeholder="Name, instructions, model or source" /></label>

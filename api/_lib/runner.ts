@@ -10,6 +10,8 @@ import { runTaskType, callOrchestrated } from './orchestrator.js';
 import { critiqueDraft, type Critique } from './quality.js';
 import { curateFinishedRun } from './curator.js';
 import { planCrew } from '../../src/lib/roster.js';
+import { checkAgentCeiling, riskOfAction } from './data/agent-catalog.js';
+import { spentMonthByAgent } from './budget.js';
 
 type Doc = Record<string, any>;
 const now = () => new Date().toISOString();
@@ -125,6 +127,13 @@ export async function runStart(db: any, goalRaw: unknown, agentId?: unknown, mod
     const low = body.toLowerCase();
     const sks: Doc[] = await db.collection('registry').find({ kind: 'skill', status: 'approved' }).toArray();
     skills = sks.map((x) => String(x.name ?? '')).filter((n) => n.length >= 3 && low.includes(n.toLowerCase())).slice(0, 8);
+  }
+  // Ceiling gate at the door: an agent with no declared ceiling never runs, and one whose monthly ceiling
+  //  is already spent is refused here, with the reason written to the audit the same way a provider block is.
+  //  The per-action risk check happens on every step below.
+  {
+    const gate = await checkAgentCeiling(db, name, { risk: 'R0', spentMonthUsd: await spentMonthByAgent(db, name), what: 'run start' });
+    if (!gate.ok) return { ok: false, error: gate.reason, code: gate.code };
   }
   let project = '';
   const pr: Doc = projectRaw && typeof projectRaw === 'object' ? (projectRaw as Doc) : {};
@@ -358,7 +367,14 @@ export async function runStep(db: any, id: string): Promise<Doc> {
     steps.push({ n: steps.length + 1, kind: 'criteria', text: `acceptance criteria set: ${p.criteria.map((c, i) => `${i + 1}. ${c}`).join(' ')}`.slice(0, 400), model: out.model, provider: out.provider });
     acceptExtra.acceptance = p.criteria;
   }
-  if (!p.ok) {
+  // The agent's ceiling is checked at the action, not only at the door. A refusal stops the run with the
+  //  reason on the step line; the approval gates still sit on top of this cap, and cannot lift it.
+  const gate: Doc = p.ok ? await checkAgentCeiling(db, r.agent, { risk: riskOfAction(p.step.action), spentMonthUsd: await spentMonthByAgent(db, r.agent), what: `${r.agent} ${p.step.action}` }) : { ok: true };
+  if (p.ok && !gate.ok) {
+    steps.push({ n: n + 1, kind: 'refused', text: `REFUSED by the agent ceiling: ${gate.reason}`.slice(0, 300) });
+    status = 'stopped';
+    extra = { error: `refused by the agent ceiling: ${gate.reason}` };
+  } else if (!p.ok) {
     // Record WHICH brain produced the invalid reply, with a snippet - an unnamed 'retry' step
     // makes a protocol-failing provider invisible (a run once burned 13 steps this way).
     steps.push({ n: n + 1, kind: 'retry', text: p.error, model: out.model, provider: out.provider, snippet: out.text.slice(0, 120) });
