@@ -59,8 +59,18 @@ export const GW_GMAILCAL = Object.freeze({
   }) as Readonly<Record<string, readonly string[]>>,
 });
 
-/** Every row the unified checklist can ask for: the five products plus Gmail + Calendar. */
-export const GW_SELECTION_IDS: readonly string[] = Object.freeze([GW_GMAILCAL.id, ...Object.keys(GW_PRODUCTS)]);
+/** Drive rides in the SAME consent as the other rows (Elyon, 2026-12-04: one connect icon, one Google popup,
+ *  never two). It is not a GW_PRODUCTS entry because its token lives in drive_conn, where the whole Drive
+ *  module already reads it: the combined callback seals the same refresh token there. */
+export const GW_DRIVE = Object.freeze({
+  id: 'drive',
+  label: 'Google Drive',
+  scope: 'https://www.googleapis.com/auth/drive.file',
+  fullScope: 'https://www.googleapis.com/auth/drive',
+});
+
+/** Every row the unified checklist can ask for: the five products, Gmail + Calendar, and Drive. */
+export const GW_SELECTION_IDS: readonly string[] = Object.freeze([GW_GMAILCAL.id, GW_DRIVE.id, ...Object.keys(GW_PRODUCTS)]);
 
 /** The exact scope list a checklist row+level asks for, or null when the pair is not allowed. */
 export function gwSelectionScopes(product: unknown, level: unknown): string[] | null {
@@ -68,6 +78,11 @@ export function gwSelectionScopes(product: unknown, level: unknown): string[] | 
   if (id === GW_GMAILCAL.id) {
     const lv = GW_GMAILCAL.levels[String(level)];
     return lv ? [...lv] : null;
+  }
+  if (id === GW_DRIVE.id) {
+    const lv = String(level ?? '');
+    if (lv === 'full') return [GW_DRIVE.fullScope];
+    return lv === 'read' || lv === 'write' ? [GW_DRIVE.scope] : null;
   }
   const one = gwProductScope(id, level);
   return one ? [one] : null;
@@ -226,8 +241,19 @@ export async function gwCallback(db: any, host: string, code: string, state: str
     const since = new Date().toISOString();
     const gc = sel.find((x) => x.product === GW_GMAILCAL.id);
     for (const x of sel) {
-      if (x.product === GW_GMAILCAL.id) continue;
+      if (x.product === GW_GMAILCAL.id || x.product === GW_DRIVE.id) continue;
       await db.collection('gw_products').updateOne({ _id: x.product }, { $set: { ...seal(j.refresh_token, key), level: x.level === 'write' ? 'write' : 'read', since, grp } }, { upsert: true });
+    }
+    // Drive was ticked in the same checklist: its token lands in drive_conn, from the SAME consent.
+    const driveSel = sel.find((x) => x.product === GW_DRIVE.id);
+    if (driveSel) {
+      let demail: string | null = null;
+      try {
+        const a: any = await (await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { authorization: `Bearer ${j.access_token}` } })).json();
+        demail = typeof a?.user?.emailAddress === 'string' ? a.user.emailAddress.slice(0, 120) : null;
+      } catch { /* the account label is optional */ }
+      await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { ...seal(j.refresh_token, key), email: demail, since, folderId: null, full: driveSel.level === 'full' } }, { upsert: true });
+      await audit(db, 'drive_connected', 'drive', `scope ${driveSel.level === 'full' ? 'drive (FULL access)' : 'drive.file'} from the same consent as ${sel.length - 1} other Google row(s)${demail ? ', ' + demail : ''}`);
     }
     if (gc) {
       let email: string | null = null;
@@ -284,6 +310,35 @@ export async function gwDisconnect(db: any): Promise<{ ok: boolean; revoked: boo
   await db.collection('gw_conn').deleteOne({ _id: 'main' });
   await audit(db, 'gw_disconnected', 'gworkspace', shared ? 'local copy deleted (the Google consent is shared with other connected products, so it is not revoked at Google)' : revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)');
   return { ok: true, revoked };
+}
+
+/** Switch EVERY Google product off together: one revoke at Google, every local copy deleted.
+ *  This is the only path that may revoke while other connections live, because the user asked for all of them
+ *  to go (Google's revoke cancels every token the project holds for the account anyway). */
+export async function gwDisconnectAll(db: any): Promise<{ ok: boolean; revoked: boolean; removed: string[] }> {
+  const key = masterKey();
+  const removed: string[] = [];
+  const conns: any[] = await db.collection('gw_products').find({}).toArray();
+  const gc: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
+  const dc: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
+  let revoked = false;
+  const token = gc?.ct && key ? open(gc, key) : dc?.ct && key ? open(dc, key) : null;
+  if (token) {
+    try {
+      const r = await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token }) });
+      revoked = r.ok;
+    } catch { /* the local copies still go below */ }
+  }
+  for (const c of conns) { removed.push(String(c._id)); }
+  if (gc?.ct) removed.push(GW_GMAILCAL.id);
+  if (dc?.ct) removed.push(GW_DRIVE.id);
+  await db.collection('gw_products').deleteMany({});
+  await db.collection('gw_conn').deleteOne({ _id: 'main' });
+  await db.collection('drive_conn').deleteOne({ _id: 'main' });
+  await db.collection('gw_state').deleteMany({});
+  await db.collection('gw_last').deleteOne({ _id: 'main' }).catch(() => undefined);
+  await audit(db, 'gw_disconnected', 'gworkspace', `disconnect all: ${removed.length} Google row(s) switched off, ${revoked ? 'token revoked at Google' : 'local copies deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)'}`);
+  return { ok: true, revoked, removed };
 }
 
 /** Start one product's own consent screen. One product, one level, one consent at a time. */

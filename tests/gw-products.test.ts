@@ -6,7 +6,7 @@ process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
 process.env.GOOGLE_CLIENT_ID = 'cid';
 process.env.GOOGLE_CLIENT_SECRET = 'csecret';
 
-import { GW_GMAILCAL, GW_PRODUCTS, GW_SCOPES, GW_SELECTION_IDS, gwCallback, gwLast, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStart, gwProductsStatus, gwProductToken, gwProbe, gwSelectionScopes, queueGwAction } from '../api/_lib/gworkspace';
+import { GW_GMAILCAL, GW_PRODUCTS, GW_SCOPES, GW_SELECTION_IDS, gwCallback, gwDisconnectAll, gwLast, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStart, gwProductsStatus, gwProductToken, gwProbe, gwSelectionScopes, queueGwAction } from '../api/_lib/gworkspace';
 import { fakeDb } from './fakedb';
 
 const calls: string[] = [];
@@ -183,7 +183,12 @@ test('disconnecting one of a combined group keeps the shared Google token until 
 
 test('one checklist: Gmail + Calendar is a row with its own levels, first in the list', () => {
   assert.equal(GW_SELECTION_IDS[0], 'gmailcal');
-  assert.deepEqual(GW_SELECTION_IDS.slice(1), Object.keys(GW_PRODUCTS));
+  // Drive joined the same checklist on 2026-12-04: one connect icon, one SAVE, ONE Google screen.
+  assert.equal(GW_SELECTION_IDS[1], 'drive');
+  assert.deepEqual(GW_SELECTION_IDS.slice(2), Object.keys(GW_PRODUCTS));
+  assert.deepEqual(gwSelectionScopes('drive', 'write'), ['https://www.googleapis.com/auth/drive.file']);
+  assert.deepEqual(gwSelectionScopes('drive', 'full'), ['https://www.googleapis.com/auth/drive']);
+  assert.equal(gwSelectionScopes('drive', 'bogus'), null);
   assert.deepEqual(gwSelectionScopes('gmailcal', 'read'), ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.events.owned']);
   assert.deepEqual(gwSelectionScopes('gmailcal', 'write'), [...GW_SCOPES]);
   assert.equal(gwSelectionScopes('gmailcal', 'bogus'), null);
@@ -210,6 +215,35 @@ test('one SAVE: a single consent that includes Gmail + Calendar stores every row
   assert.equal(gc.connected, true);
   assert.equal(gc.level, 'write');
   assert.equal(await gwLast(db), null);
+});
+
+test('one consent that includes Drive stores drive_conn from the same request, never a second screen', async () => {
+  const db = fakeDb();
+  const r: any = await gwProductsStart(db, 'h.example', [{ product: 'gmailcal', level: 'write' }, { product: 'drive', level: 'write' }]);
+  assert.equal(r.ok, true);
+  const scopes = new URL(r.url).searchParams.get('scope')!.split(' ').sort();
+  assert.ok(scopes.includes('https://www.googleapis.com/auth/drive.file'), 'the drive scope rides in the same authorization request');
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = scopes.join(' ');
+  assert.equal((await gwCallback(db, 'h.example', 'code', st._id)).ok, true);
+  const dc: any = await db.collection('drive_conn').findOne({ _id: 'main' });
+  assert.ok(dc?.ct, 'Drive saved from the same consent');
+  assert.equal(dc.full, false);
+  assert.equal(dc.folderId, null);
+  assert.equal(await db.collection('gw_products').findOne({ _id: 'drive' }), null, 'Drive is not a gw product row');
+});
+
+test('disconnect all switches every Google row off together with one revoke at Google', async () => {
+  const db = fakeDb();
+  await db.collection('gw_products').insertOne({ _id: 'docs', ...sealRec('rt-d'), level: 'read', since: 'now' });
+  await db.collection('drive_conn').insertOne({ _id: 'main', ...sealRec('rt-drive'), email: 'x@y', since: 'now', folderId: null, full: false });
+  const before = calls.filter((c) => c.includes('oauth2.googleapis.com/revoke')).length;
+  const r = await gwDisconnectAll(db);
+  assert.equal(r.ok, true);
+  assert.equal(await db.collection('gw_products').findOne({ _id: 'docs' }), null);
+  assert.equal(await db.collection('drive_conn').findOne({ _id: 'main' }), null);
+  assert.ok(r.removed.includes('docs') && r.removed.includes('drive'));
+  assert.equal(calls.filter((c) => c.includes('oauth2.googleapis.com/revoke')).length, before + 1, 'exactly one revoke for all of them');
 });
 
 test('a consent that grants less than asked comes back as partial with the rows still missing', async () => {

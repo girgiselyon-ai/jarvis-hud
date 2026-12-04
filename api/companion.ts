@@ -9,7 +9,7 @@ import { runSheetsNow } from './_lib/gsheets.js';
 import { runDocsNow } from './_lib/gdocs.js';
 import { runTasksNow } from './_lib/gtasks.js';
 import { runAnalyticsNow, runYoutubeNow } from './_lib/gmedia.js';
-import { decideGwAction, gwCallback, gwDisconnect, gwLast, gwProbe, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
+import { decideGwAction, gwCallback, gwDisconnect, gwDisconnectAll, gwLast, gwProbe, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
@@ -270,6 +270,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'gw_product_disconnect') { const r = await gwProductDisconnect(db, b.product); res.status(r.ok ? 200 : 400).json({ ...r, products: await gwProductsStatus(db) }); return; }
         if (a === 'gw_probe') { const r = await gwProbe(db); res.status(200).json({ at: r.at, probe: r.products, products: await gwProductsStatus(db), last: await gwLast(db) }); return; }
         if (a === 'gw_disconnect') { res.status(200).json({ ...(await gwDisconnect(db)), status: await gwStatus(db) }); return; }
+        if (a === 'gw_disconnect_all') { const r = await gwDisconnectAll(db); res.status(200).json({ ...r, status: await gwStatus(db), drive: await driveStatus(db) }); return; }
         if (a === 'gw_run') { const r = await runGwNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_watch_get') { res.status(200).json(await getWatch(db)); return; }
         if (a === 'gw_watch_save') { res.status(200).json(await saveWatch(db, b)); return; }

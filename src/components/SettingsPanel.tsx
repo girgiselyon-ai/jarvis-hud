@@ -1,4 +1,5 @@
 import GwWatch from './GwWatch';
+import { gwSummary, planGwSave } from '../lib/gw-plan';
 import { COPY } from '../lib/copy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
@@ -222,6 +223,8 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
   const [gwLast, setGwLast] = useState<{ at: string; partial: { product: string; level: string }[]; missing: string[] } | null>(null);
   const [gwProbe, setGwProbe] = useState<{ at: string; rows: GwProbeRow[] } | null>(null);
   const [gwProbing, setGwProbing] = useState(false);
+  const [gwChooser, setGwChooser] = useState(false);
+  const [allConfirm, setAllConfirm] = useState(false);
   const [gwNote, setGwNote] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('gw');
     if (q === 'connected') return 'Google connected. Checking every product against Google now.';
@@ -281,27 +284,27 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
     if (dWeb !== null) { const r = await driveCall('web_enable', { on: dWeb }); setWeb(r.j as never); changed.push(`webSearch=${dWeb}`); }
     if (dAuto !== null) { await driveCall('drive_auto_create', { on: dAuto }); changed.push(`driveAutoCreate=${dAuto}`); }
     // ONE path for every Google row, Gmail + Calendar included: one checklist, one SAVE, one consent.
-    const appliedProducts: string[] = [];
-    const connectAll: { product: string; level: 'read' | 'write' }[] = [];
-    for (const [pid, d] of Object.entries(dGwp)) {
-      if (!d) continue;
-      const cur = gw?.products?.find((x) => x.id === pid);
-      if (!d.on && cur?.connected) { await driveCall('gw_product_disconnect', { product: pid }); changed.push(`${pid}=off`); appliedProducts.push(pid); }
-      else if (d.on && (!cur?.connected || (cur.level ?? 'read') !== d.level)) { connectAll.push({ product: pid, level: d.level }); }
-      else appliedProducts.push(pid);
-    }
-    if (connectAll.length) {
-      const r = await driveCall('gw_products_start', { selection: connectAll });
-      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `google combined consent requested: ${connectAll.map((x) => `${x.product}(${x.level})`).join(',')}`].join(' ') }); window.location.href = r.j.url; return; }
+    // Drive needs its own Google consent screen, so when one SAVE ticks Drive AND another row, the Drive
+    // intent is carried through the redirect and finished on return. A tick is never dropped.
+    const plan = planGwSave({
+      dDrive,
+      driveConnected: !!drive?.connected,
+      products: (gw?.products ?? []).map((p) => ({ id: p.id, connected: p.connected, level: p.level })),
+      draft: dGwp,
+    });
+    const appliedProducts = plan.appliedProducts;
+    for (const pid of plan.productDisconnects) { await driveCall('gw_product_disconnect', { product: pid }); changed.push(`${pid}=off`); }
+    if (plan.driveDisconnect) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
+    // ONE authorization request for every ticked row, Drive included: one SAVE, one Google screen, ever.
+    if (plan.consent.length) {
+      const r = await driveCall('gw_products_start', { selection: plan.consent });
+      if (r.ok && r.j.url) {
+        await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `one Google consent requested: ${plan.consent.map((x) => `${x.product}(${x.level})`).join(',')}`].join(' ') });
+        window.location.href = r.j.url; return;
+      }
       setGwNote(r.j.error ?? 'could not start the connection');
     }
     if (appliedProducts.length) { await loadGw(); await runGwProbe(); }
-    if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
-    if (dDrive === true) {
-      const r = await driveCall('drive_start');
-      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'drive=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
-      setDriveNote(r.j.error ?? 'could not start the connection');
-    }
     await loadDrive();
     await loadGw();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
@@ -423,6 +426,30 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
       )}
       {sec === 'google' && (
         <>
+          <div className="flex flex-wrap items-center gap-2 font-mono-tech text-[11px]">
+            <button type="button" className="border border-[var(--primary)] px-3 py-1 text-[var(--primary)]" onClick={() => {
+              // One connect icon: tick every row that is not connected yet, then one SAVE asks Google once.
+              const next: Record<string, { on: boolean; level: 'read' | 'write' } | null> = {};
+              for (const p of gw?.products ?? []) {
+                if (p.connected) continue;
+                next[p.id] = { on: true, level: p.levels.includes('write') ? 'write' : 'read' };
+              }
+              setDGwp((m) => ({ ...m, ...next }));
+              if (drive && !drive.connected) setDDrive(true);
+              setGwChooser(true);
+              setGwNote('Everything not connected yet is ticked below. Pick a level per row, then press AUTHORIZE WITH GOOGLE: ONE Google screen covers all of it, Drive included.');
+            }}>CONNECT WITH GOOGLE</button>
+            {gwChooser && <button type="button" className="border border-[var(--primary)] px-3 py-1 text-[var(--primary)]" onClick={() => void saveSettings()}>AUTHORIZE WITH GOOGLE (ONE CONSENT)</button>}
+            {(gw?.connected || drive?.connected || (gw?.products ?? []).some((p) => p.connected)) && (
+              <button type="button" className="border border-[var(--alert)] px-3 py-1 text-[var(--alert)]" onClick={async () => {
+                if (!allConfirm) { setAllConfirm(true); setGwNote('Press DISCONNECT ALL again to switch every Google service off together: that revokes the Google access and deletes every saved token here.'); return; }
+                setAllConfirm(false);
+                const r = await driveCall('gw_disconnect_all');
+                setGwNote(r.ok ? 'Every Google service is switched off together. The saved tokens are deleted and the Google access is revoked.' : (r.j.error ?? 'could not disconnect all'));
+                await loadGw(); await loadDrive(); setDDrive(null); setDGwp({});
+              }}>{allConfirm ? 'PRESS AGAIN TO DISCONNECT ALL' : 'DISCONNECT ALL GOOGLE SERVICES'}</button>
+            )}
+          </div>
           <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every Google product in ONE checklist, Gmail and Calendar included. Tick what you want, pick a level for each, press SAVE once: ONE Google consent screen covers everything you ticked, at the level you chose. The consent covers that row at that level, so JARVIS never asks again for a permission a connection already granted. After every connect the screen checks each row against Google for real and shows the answer per row.</div>
       <div className="flex flex-col gap-2">
         {drive && (
@@ -431,7 +458,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
               <span>Google Drive{drive.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
               <input type="checkbox" aria-label="Google Drive on off" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
             </label>
-            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Its own Google permission: the JARVIS folder by default, the whole Drive only if you pressed GRANT FULL DRIVE ACCESS. It is a separate consent, so SAVE opens Google twice when Drive and another row both change.</span>
+            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive rides in the SAME Google consent as every other row you tick: one SAVE, one Google screen, never two. By default JARVIS only sees the files it creates in a "JARVIS" folder; the whole Drive only if you press GRANT FULL DRIVE ACCESS and approve it at Google.</span>
             {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
           </div>
         )}
@@ -478,7 +505,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
         {gwLast && gwLast.partial.length > 0 && (
           <div className="flex flex-col gap-1 border border-[var(--alert)] p-2">
             <span className="font-mono-tech text-[10px] tracking-widest" style={{ color: 'var(--alert)' }}>STEP 2 OF 2: GOOGLE DID NOT GRANT EVERYTHING</span>
-            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Google came back without granting {gwLast.partial.map((x) => gw?.products?.find((q) => q.id === x.product)?.label ?? x.product).join(', ')}. Google treats the mail permissions as sensitive and can ask for them in a separate screen: that is why this is a second step and not a silent gap. Nothing else was changed.</span>
+            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Google came back without granting {gwLast.partial.map((x) => (x.product === 'drive' ? 'Google Drive' : gw?.products?.find((q) => q.id === x.product)?.label ?? x.product)).join(', ')}. Google treats the mail permissions as sensitive and can ask for them in a separate screen: that is why this is a second step and not a silent gap. Nothing else was changed.</span>
             <button type="button" className="hud-btn px-2 py-0.5 text-[10px] self-start" onClick={async () => {
               const r = await driveCall('gw_products_start', { selection: gwLast.partial });
               if (r.ok && r.j.url) { window.location.href = r.j.url; return; }
@@ -487,7 +514,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
           </div>
         )}
         <div className="flex items-center justify-between gap-3 border-t border-[var(--panel-border)] pt-2 font-mono-tech text-[10px] text-[var(--text-dim)]">
-          <span>{gwProbing ? 'Checking every row against Google...' : gwProbe ? `${gwProbe.rows.filter((r) => r.live).length} of ${gwProbe.rows.length} row(s) live at the last check${gwProbe.at ? ` (${new Date(gwProbe.at).toLocaleString()})` : ''}.` : 'Not checked against Google yet in this session.'}</span>
+          <span>{gwSummary([{ label: 'Google Drive', on: !!drive?.connected }, ...(gw?.products ?? []).map((p) => ({ label: p.label, on: p.connected }))])} {gwProbing ? 'Checking every row against Google...' : gwProbe ? `Last check against Google: ${gwProbe.rows.filter((r) => r.live).length} of ${gwProbe.rows.length} row(s) live${gwProbe.at ? ` (${new Date(gwProbe.at).toLocaleString()})` : ''}.` : 'Not checked against Google yet in this session.'}</span>
           <button type="button" className="hud-btn px-2 py-0.5 text-[10px] shrink-0" onClick={() => void runGwProbe()} disabled={gwProbing}>{gwProbing ? 'CHECKING...' : 'CHECK EVERY ROW NOW'}</button>
         </div>
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
