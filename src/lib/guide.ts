@@ -167,6 +167,16 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'crm', title: 'Contacts, deals and the pipeline total', tags: 'crm contact deal pipeline stage amount currency lead qualified proposal won lost',
+    lines: [
+      'A contact is a name you recorded, with a company, email, phone and notes if you want them. Nothing is filled in from your mail.',
+      'A deal has a title, an optional contact, an amount with its currency, a stage and a next step. The stages are lead, qualified, proposal, won and lost.',
+      'An amount needs its currency. Without one the deal is recorded with NO AMOUNT rather than a guessed number.',
+      'The pipeline line counts only deals that carry an amount and a currency, leaves lost deals out, and states how many deals have no amount. A total is never quietly short.',
+      'Moving a deal between stages is your click and is recorded with its time. JARVIS adds nothing here on its own.',
+    ],
+  },
+  {
     id: 'goals', title: 'Goals, their measure and their review', tags: 'goal measure target review cadence progress task promise link due',
     lines: [
       'A goal is a long-term aim you record once: the aim, why it matters, a measure with a unit and a target, and how many days between reviews. It lives in WORK > GOALS.',

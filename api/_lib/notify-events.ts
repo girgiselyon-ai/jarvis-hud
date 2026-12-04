@@ -46,6 +46,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'selfscan_report',
   // inbound hooks and incidents (phase 3): a delivery or an incident must reach him
   'hook_received', 'incident_opened', 'incident_closed',
+  // crm: a contact or a deal he recorded, and a stage he moved
+  'crm_contact_added', 'crm_deal_added', 'crm_deal_stage',
   // goals: a recorded goal, a review he wrote, a status he set
   'goal_added', 'goal_reviewed', 'goal_status',
   // a due reminder must reach him

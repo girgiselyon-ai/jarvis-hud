@@ -106,6 +106,12 @@ export const TAB_HELP: Record<string, TabHelp> = {
     note: 'Keys and tokens are never in backups or exports.',
   },
 
+  crm: {
+    title: 'CRM',
+    what: 'Contacts and deals you recorded yourself, with the stage of each deal and a total that only counts deals that carry an amount.',
+    steps: ['ADD CONTACT records a name, company, email, phone and notes. Nothing is read out of your mail to fill it: only what you type.', 'ADD DEAL records a title, the contact it belongs to, an amount with its currency, a stage and the next step. An amount needs its currency, or the deal is recorded with no amount instead of a made-up number.', 'The five stages are lead, qualified, proposal, won and lost. Moving a deal is your click and it is recorded with the time.', 'The total at the top counts only deals that carry an amount and a currency, leaves lost deals out, and says in words how many deals have no amount, so a total is never quietly short.', 'JARVIS writes nothing here on its own: no contact and no deal appears without you adding it or asking for it in chat.'],
+    note: 'Every number on this screen is one you gave. Nothing is estimated from a message.',
+  },
   goals: {
     title: 'GOALS',
     what: 'A long-term aim with a measure you set, a review you write on a date you chose, and the tasks and promises that sit under it.',

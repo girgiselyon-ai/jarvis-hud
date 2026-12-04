@@ -53,6 +53,7 @@ import { Viewer } from './components/Viewer';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
 import { GoalsPanel } from './components/GoalsPanel';
+import { CrmPanel } from './components/CrmPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
@@ -182,6 +183,7 @@ function Shell() {
         )}
         {secId === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
         {secId === 'goals' && <TabFrame id="goals"><GoalsPanel /></TabFrame>}
+        {secId === 'crm' && <TabFrame id="crm"><CrmPanel /></TabFrame>}
         {secId === 'tasks' && (
           <TabFrame id="tasks">
             <SubTabs name="tasks" items={[

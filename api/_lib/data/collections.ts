@@ -17,6 +17,8 @@ export const COLLECTIONS = Object.freeze({
   approvals: { kind: 'queue' },
   artifacts: { kind: 'queue' },
   chat_traces: { kind: 'audit' },
+  crm_contacts: { kind: 'records' },
+  crm_deals: { kind: 'records' },
   core_memory: { kind: 'records' },
   core_proposals: { kind: 'records' },
   conversations: { kind: 'records' },
