@@ -28,19 +28,25 @@ const audit = async (db: any, type: string, target: string, detail = ''): Promis
 export const driveConfigured = (): boolean => !!(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET && masterKey());
 export const redirectUri = (host: string): string => `https://${host}/oauth/drive`;
 
-function seal(secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
+export function driveSeal(secret: string, key: Buffer): { iv: string; tag: string; ct: string } {
   const iv = crypto.randomBytes(12);
   const c = crypto.createCipheriv('aes-256-gcm', key, iv);
   c.setAAD(Buffer.from('drive'));
   const ct = Buffer.concat([c.update(secret, 'utf8'), c.final()]);
   return { iv: iv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
 }
-function open(rec: Doc, key: Buffer): string {
-  const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
-  d.setAAD(Buffer.from('drive'));
-  d.setAuthTag(Buffer.from(rec.tag, 'base64'));
-  return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+/** Open a sealed Drive record. A record written by the combined Google consent on 2026-12-04 was sealed with the
+ *  gworkspace AAD before this fix, so fall back to it once rather than losing a working connection. */
+export function driveOpen(rec: Doc, key: Buffer): string {
+  const tryAad = (aad: string): string => {
+    const d = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(rec.iv, 'base64'));
+    d.setAAD(Buffer.from(aad));
+    d.setAuthTag(Buffer.from(rec.tag, 'base64'));
+    return Buffer.concat([d.update(Buffer.from(rec.ct, 'base64')), d.final()]).toString('utf8');
+  };
+  try { return tryAad('drive'); } catch { return tryAad('gworkspace'); }
 }
+const open = driveOpen;
 
 export async function driveStatus(db: any): Promise<Doc> {
   const c: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
@@ -89,7 +95,7 @@ export async function driveCallback(db: any, host: string, code: string, state: 
     const a: any = await (await fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { authorization: `Bearer ${j.access_token}` } })).json();
     email = a?.user?.emailAddress ?? null;
   } catch { /* the account label is optional */ }
-  await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { ...seal(j.refresh_token, key), email, since: new Date().toISOString(), folderId: null, full } }, { upsert: true });
+  await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { ...driveSeal(j.refresh_token, key), email, since: new Date().toISOString(), folderId: null, full } }, { upsert: true });
   await audit(db, 'drive_connected', 'drive', `scope ${full ? 'drive (FULL access)' : 'drive.file'}${email ? ', ' + email : ''}`);
   return { ok: true };
 }
@@ -137,7 +143,7 @@ async function folder(db: any, token: string, conn: Doc): Promise<string> {
     method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
     body: JSON.stringify({ name: 'JARVIS', mimeType: 'application/vnd.google-apps.folder' }),
   })).json();
-  if (!r.id) throw new Error('folder');
+  if (!r.id) throw new Error('drive folder create failed: ' + String(r?.error?.message ?? 'no id returned'));
   await db.collection('drive_conn').updateOne({ _id: 'main' }, { $set: { folderId: r.id } });
   return r.id;
 }

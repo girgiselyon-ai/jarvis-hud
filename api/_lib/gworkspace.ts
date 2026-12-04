@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { masterKey } from './brain.js';
 import { dlp } from './gateway.js';
 import { canon } from './companion.js';
+import { driveSeal } from './drive.js';
 
 type Doc = Record<string, any>;
 

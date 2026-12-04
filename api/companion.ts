@@ -415,8 +415,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     const devices = [...(await db.collection('dev_devices').find({}).toArray()).map((d: any) => ({ id: d._id, name: d.name, createdAt: d.createdAt, lastSeen: d.lastSeen, revoked: d.revoked, allow: Array.isArray(d.allow) ? d.allow : null })), { id: CLOUD_ID, name: CLOUD_NAME, createdAt: null, lastSeen: null, revoked: false, cloud: true }];
     const commands = (await db.collection('dev_commands').find({}).sort({ createdAt: -1 }).limit(20).toArray()).map((c: any) => ({ id: c._id, deviceId: c.deviceId, type: c.type, args: c.args, status: c.status, source: c.source ?? 'user', hash: c.hash ?? '', hasImage: !!c.image, createdAt: c.createdAt, approvedUntil: c.approvedUntil ?? null, result: c.result ?? null }));
     res.status(200).json({ devices, commands, whitelist: WHITELIST, approvalSeconds: APPROVAL_SECONDS });
-  } catch {
+  } catch (e: any) {
     await resetDb();
-    res.status(502).json({ error: 'store unreachable' });
+    // A Drive or Google failure used to hide behind this message; keep its own words when it has them.
+    const msg = String(e?.message ?? '').slice(0, 140);
+    res.status(502).json({ error: 'store unreachable', ...(/^(drive|Drive|folder)/.test(msg) ? { detail: msg } : {}) });
   }
 }

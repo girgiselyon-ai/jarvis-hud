@@ -8,6 +8,7 @@ process.env.GOOGLE_CLIENT_SECRET = 'csecret';
 
 import { GW_GMAILCAL, GW_PRODUCTS, GW_SCOPES, GW_SELECTION_IDS, gwCallback, gwDisconnectAll, gwLast, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStart, gwProductsStatus, gwProductToken, gwProbe, gwSelectionScopes, queueGwAction } from '../api/_lib/gworkspace';
 import { fakeDb } from './fakedb';
+import { driveOpen, driveSeal } from '../api/_lib/drive';
 
 const calls: string[] = [];
 const jsonRes = (x: any, status = 200) => ({ ok: status < 300, status, json: async () => x, text: async () => JSON.stringify(x), headers: { get: () => null } }) as any;
@@ -228,9 +229,21 @@ test('one consent that includes Drive stores drive_conn from the same request, n
   assert.equal((await gwCallback(db, 'h.example', 'code', st._id)).ok, true);
   const dc: any = await db.collection('drive_conn').findOne({ _id: 'main' });
   assert.ok(dc?.ct, 'Drive saved from the same consent');
+  // The Drive module must be able to open what the combined consent sealed, or every Drive action dies on 502.
+  assert.equal(driveOpen(dc, key), 'rt-p');
   assert.equal(dc.full, false);
   assert.equal(dc.folderId, null);
   assert.equal(await db.collection('gw_products').findOne({ _id: 'drive' }), null, 'Drive is not a gw product row');
+});
+
+test('a Drive record sealed with the old gworkspace AAD still opens, and a fresh seal round-trips', () => {
+  const legacyIv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, legacyIv);
+  c.setAAD(Buffer.from('gworkspace'));
+  const ct = Buffer.concat([c.update('rt-legacy', 'utf8'), c.final()]);
+  const legacy = { iv: legacyIv.toString('base64'), tag: c.getAuthTag().toString('base64'), ct: ct.toString('base64') };
+  assert.equal(driveOpen(legacy, key), 'rt-legacy', 'a connection made before the fix is not lost');
+  assert.equal(driveOpen(driveSeal('rt-new', key), key), 'rt-new');
 });
 
 test('disconnect all switches every Google row off together with one revoke at Google', async () => {
