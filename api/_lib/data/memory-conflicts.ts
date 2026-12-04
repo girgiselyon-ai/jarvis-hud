@@ -104,7 +104,6 @@ function valueAfterVerb(text: unknown): { verbs: Set<string>; values: Set<string
   return { verbs, values };
 }
 
-const only = (a: Set<string>, b: Set<string>): string[] => [...a].filter((x) => !b.has(x));
 const overlap = (a: Set<string>, b: Set<string>): number => {
   if (!a.size || !b.size) return 0;
   let n = 0;

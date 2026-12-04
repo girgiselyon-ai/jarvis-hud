@@ -17,8 +17,8 @@ export function ConfirmBanner() {
             <div className="text-[var(--text-dim)]">{p.detail} Expires in 90 seconds.</div>
           </div>
           <div className="flex gap-2">
-            <button className={btn} onClick={() => logTerminal(`CONFIRMED: ${resolveConfirm(true)}`, 'info')}>CONFIRM</button>
-            <button className={btn} onClick={() => logTerminal(`CONFIRMATION ${resolveConfirm(false).toUpperCase()}`, 'info')}>CANCEL</button>
+            <button className={btn} onClick={() => { const r = resolveConfirm(true); void Promise.resolve(r).then((say) => logTerminal(`CONFIRMED: ${say}`, 'info')); }}>CONFIRM</button>
+            <button className={btn} onClick={() => { const r = resolveConfirm(false); void Promise.resolve(r).then((say) => logTerminal(`CONFIRMATION ${say.toUpperCase()}`, 'info')); }}>CANCEL</button>
           </div>
         </div>
       )}

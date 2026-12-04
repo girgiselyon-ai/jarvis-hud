@@ -7,6 +7,7 @@ import { planAdoption, isRetiredAgent } from './roster';
 import { entryHash, planCatalogSync } from './catalog-sync';
 import { reportResult } from './toast';
 import { useSyncExternalStore } from 'react';
+import { forgetMatches } from '../../api/_lib/data/forget';
 
 export type MemoryCategory =
   | 'personal_context'
@@ -796,6 +797,12 @@ export function searchMemory(query: string, limit = 8): Array<{ id: string; proj
 
 export function listAllFacts(): Array<{ project: Project; fact: ProjectFact }> {
   return projects.flatMap((project) => project.facts.map((fact) => ({ project, fact })));
+}
+
+/** Facts a plain request to forget names, with the reason each one is on the list. Nothing is deleted here. */
+export function forgetFacts(query: string): Array<{ id: string; project: string; text: string; why: string }> {
+  const rows = listAllFacts().map(({ project, fact }) => ({ text: fact.text, project, fact }));
+  return forgetMatches(rows, query).map(({ row, why }) => ({ id: row.fact.id, project: row.project.name, text: row.fact.text, why }));
 }
 
 function cleanMeta(m: FactMeta): FactMeta {

@@ -2,7 +2,8 @@ import { reportResult } from './toast';
 import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, type MemoryCategory } from './projects';
+import { captureFromBrain, createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, deleteFactById, forgetFacts, type MemoryCategory } from './projects';
+import { forgetMatches } from '../../api/_lib/data/forget';
 import { requestConfirm } from './confirm';
 import { showDrive } from './driveShow';
 import { deleteProject, draftPlan, proposeDecision, findProject, pageAlreadyRead, activeConversation, isGeneralChat, getCaptureMode } from './projects';
@@ -184,6 +185,44 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       logTerminal(r.outcome === 'saved' ? `MEMORY UPDATED: ${r.text}` : `MEMORY EDIT PROPOSED: ${r.text}`, 'info');
       return { status: 'executed', detail: r.outcome === 'saved' ? 'updated and undoable' : 'edit proposed; applied after the user approves it' };
     }
+    case 'forget_fact':
+      // The profile list is read over the network, so this case answers with a promise.
+      return (async () => {
+      // Nothing is deleted here. The tool can only ASK: it finds every entry the request names across
+      // project memory and the profile, and parks a card that lists exactly what would go. Only the
+      // person's CONFIRM press runs the deletion, and the sentence handed back to the model says so.
+      const query = String(args.query ?? '').trim();
+      if (!query) return { status: 'failed', detail: 'say what to forget, in your own words' };
+      const scope = String(args.scope ?? 'all').toLowerCase();
+      const hits = scope === 'profile' ? [] : forgetFacts(query);
+      let profileHits: Array<{ id: string; text: string; why: string }> = [];
+      if (scope !== 'project') {
+        const listed = (await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'profile_list' }) })
+          .then((x) => x.json())
+          .catch(() => null)) as { ok?: boolean; facts?: Array<{ id: string; text: string }> } | null;
+        const facts = listed?.ok ? listed.facts ?? [] : [];
+        profileHits = forgetMatches(facts, query).map(({ row, why }) => ({ id: row.id, text: row.text, why }));
+      }
+      if (!hits.length && !profileHits.length) return { status: 'failed', detail: `nothing saved matches "${query}". Nothing was deleted.` };
+      const lines = [
+        ...hits.map((h) => `PROJECT MEMORY [${h.project}] "${h.text}" (${h.why})`),
+        ...profileHits.map((h) => `PROFILE "${h.text}" (${h.why})`),
+      ];
+      const total = lines.length;
+      const r = requestConfirm(`Delete ${total} saved ${total === 1 ? 'entry' : 'entries'} matching "${query}"`, `${lines.join(' | ')}. Nothing is deleted until you press CONFIRM.`, async () => {
+        let removed = 0;
+        for (const h of hits) if (deleteFactById(h.id)) removed += 1;
+        for (const h of profileHits) {
+          const res = (await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'profile_delete', id: h.id, confirm: true }) })
+            .then((x) => x.json())
+            .catch(() => null)) as { ok?: boolean } | null;
+          if (res?.ok) removed += 1;
+        }
+        logTerminal(`FORGOTTEN: ${removed} OF ${total} ENTRIES REMOVED`, removed === total ? 'info' : 'warn');
+        return removed === total ? `${removed} entries deleted` : `${removed} of ${total} deleted; the rest could not be removed`;
+      });
+      return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} The card lists: ${lines.join(' | ')}` } : { status: 'failed', detail: r.say };
+      })();
     case 'delete_project': {
       const target = findProject(String(args.name ?? ''));
       if (!target) return { status: 'failed', detail: `no project matching "${args.name ?? ''}"` };

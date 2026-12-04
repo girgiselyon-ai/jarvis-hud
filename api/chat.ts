@@ -240,6 +240,19 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'forget_fact',
+    description:
+      'Remove saved facts the user asked to forget. Nothing is deleted by this call: it finds every matching entry in project memory and in the profile (misspellings and meaning understood, so "everything saying I hate coffee" finds the entries about coffee that are against it, never the one that says he loves it) and asks the user to press CONFIRM on a card that lists exactly what would go. Say plainly that the card is waiting and that nothing is deleted until they confirm, and never claim a deletion.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        query: { type: 'STRING' as const, description: 'What to forget, in the user\'s own words.' },
+        scope: { type: 'STRING' as const, enum: ['all', 'project', 'profile'], description: 'Where to look: project memory, the profile, or both. Default all.' },
+      },
+      required: ['query'],
+    },
+  },
+  {
     name: 'delete_project',
     description: 'Delete a project and its memory. Irreversible actions are never done directly: this only asks the user to press CONFIRM on screen. Say that you are waiting for their confirmation, never that it is deleted.',
     parameters: {
