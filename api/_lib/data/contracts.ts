@@ -169,6 +169,46 @@ export function parsePaidJob(doc: unknown): Parsed<PaidJobRow> {
   return errors.length ? { ok: false, errors } : { ok: true, value: doc as PaidJobRow };
 }
 
+export interface ReminderRow { _id: string; text: string; at: string; status: string; source?: string }
+
+const REMINDER_STATES = ['pending', 'fired', 'done', 'cancelled'];
+
+export function parseReminder(doc: unknown): Parsed<ReminderRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.text, 2000)) errors.push('text missing');
+  if (!isoDate(doc.at)) errors.push('at must be a date');
+  if (!REMINDER_STATES.includes(String(doc.status))) errors.push(`status must be one of ${REMINDER_STATES.join('/')}`);
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as ReminderRow };
+}
+
+export interface ArtifactRow { _id: string; name: string; kind: string; mime: string; size: number; sha: string; createdAt?: string }
+
+export function parseArtifact(doc: unknown): Parsed<ArtifactRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.name, 300)) errors.push('name missing');
+  if (!str(doc.kind, 60)) errors.push('kind missing');
+  if (!str(doc.mime, 120)) errors.push('mime missing');
+  if (!num(doc.size) || doc.size < 0) errors.push('size must be a number >= 0');
+  if (!str(doc.sha, 80)) errors.push('sha missing');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as ArtifactRow };
+}
+
+export interface PendingActionRow { _id: string; status: string; createdAt?: string }
+
+/** The shape shared by the approval queues in front of an outside account (Drive, GitHub, Google). */
+export function parsePendingAction(doc: unknown): Parsed<PendingActionRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.status, 40)) errors.push('status missing');
+  if (doc.createdAt !== undefined && !isoDate(doc.createdAt)) errors.push('createdAt must be a date');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as PendingActionRow };
+}
+
 const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> = {
   net_policy: parseNetPolicy,
   net_approvals: parseApproval,
@@ -183,6 +223,11 @@ const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> 
   promises: parsePromise,
   wiki_pages: parseWikiPage,
   paid_jobs: parsePaidJob,
+  reminders: parseReminder,
+  artifacts: parseArtifact,
+  drive_actions: parsePendingAction,
+  gh_actions: parsePendingAction,
+  gw_actions: parsePendingAction,
 };
 
 /** The single entry point. A collection with no contract still refuses a non-object or an id-less record. */

@@ -109,3 +109,14 @@ test('the newer contracts accept a real record and refuse a broken one', () => {
   assert.equal(parseRow('paid_jobs', { _id: 'j1', state: 'running', estUsd: 0.1 }).ok, true);
   assert.equal(parseRow('paid_jobs', { _id: 'j1', state: 'running', estUsd: 'lots' }).ok, false);
 });
+
+test('the queue and reminder contracts hold their own required fields', () => {
+  assert.equal(parseRow('reminders', { _id: 'r1', text: 'call back', at: new Date().toISOString(), status: 'pending' }).ok, true);
+  assert.equal(parseRow('reminders', { _id: 'r1', text: 'x', at: 'soon', status: 'pending' }).ok, false);
+  assert.equal(parseRow('artifacts', { _id: 'a1', name: 'f.png', kind: 'image', mime: 'image/png', size: 10, sha: 'abc' }).ok, true);
+  assert.equal(parseRow('artifacts', { _id: 'a1', name: 'f.png', kind: 'image', mime: 'image/png', size: -1, sha: 'abc' }).ok, false);
+  for (const q of ['drive_actions', 'gh_actions', 'gw_actions'] as const) {
+    assert.equal(parseRow(q, { _id: 'x1', status: 'pending_approval' }).ok, true, q);
+    assert.equal(parseRow(q, { _id: 'x1' }).ok, false, q);
+  }
+});
