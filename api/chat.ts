@@ -59,6 +59,23 @@ export function memoryStatementNote(text: string): string {
   return ' MEMORY STATEMENT RULE: his last message states a preference or a personal fact about himself. Call remember_fact with that statement (or core_propose when this chat has no project) BEFORE you reply, then say in one short sentence what you saved. If the tool fails, say plainly that nothing was saved and why. Never answer as if it were kept when no memory tool returned ok this turn, and never offer "your secret is safe" or "noted" instead of the tool call. The reply must name what was saved, or say that nothing was.';
 }
 
+/** Same-subject entries the code checks cannot settle either way, handed to the model that is already answering this
+ *  turn: it judges those two texts on the free chain, so nothing extra is called and nothing is paid. The code floor
+ *  has already flagged everything it can prove, so a reply that stays silent here contradicts nothing. */
+export async function memoryCandidatesNote(db: any, text: string): Promise<string> {
+  try {
+    if (!PREFERENCE_STATEMENT_RE.test(String(text ?? ''))) return '';
+    const [{ allSavedFacts }, { ambiguousCandidates, ambiguityNote }] = await Promise.all([
+      import('./_lib/core.js'),
+      import('./_lib/data/memory-conflicts.js'),
+    ]);
+    const rows = await allSavedFacts(db);
+    return ambiguityNote(ambiguousCandidates(rows, { text: String(text) }));
+  } catch {
+    return '';
+  }
+}
+
 /**
  * Native-audio Live models, newest first. The first one the key is entitled
  * to wins; the console logs each refusal before falling through.
@@ -1143,7 +1160,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       // Two-phase like the poll path: peek here, the client renders the RUN RESULTS lines,
       // then confirms via run_announced. A reply that never renders loses nothing.
       runResults = await peekRunResults(dbRef);
-      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef) + memoryStatementNote(lastReal);
+      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef) + memoryStatementNote(lastReal) + await memoryCandidatesNote(dbRef, lastReal);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });
     }
