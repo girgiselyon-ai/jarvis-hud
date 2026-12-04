@@ -240,6 +240,28 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       });
       return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} The card lists: ${lines.join(' | ')}` } : { status: 'failed', detail: r.say };
       })();
+    case 'create_routine': {
+      // A routine is a task JARVIS starts on its own. Creating it is a change inside JARVIS (R1, no card), but
+      // every action it takes later goes through the same gates: it cannot send, publish, delete or spend
+      // without his approval, and it can never lift an agent ceiling.
+      const name = String(args.name ?? '').trim().slice(0, 60);
+      const goal = String(args.goal ?? '').trim().slice(0, 500);
+      if (!name || !goal) return { status: 'failed', detail: 'a routine needs a name and a goal' };
+      const everyMin = Math.round(Number(args.everyMinutes) || 0);
+      const at = String(args.at ?? '').trim();
+      const day = String(args.day ?? '').trim().toLowerCase();
+      const schedule = everyMin ? { type: 'interval', everyMin } : at ? (day ? { type: 'weekly', at, day } : { type: 'daily', at }) : null;
+      if (!schedule) return { status: 'failed', detail: 'give either everyMinutes (15 to 10080) or a clock time HH:MM, with an optional day for a weekly routine' };
+      return fetch('/api/tasks', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'routine_save', name, goal, schedule }) })
+        .then(async (r) => {
+          const j = (await r.json().catch(() => ({}))) as { ok?: boolean; error?: string; id?: string };
+          if (!r.ok || j.ok === false) { logTerminal(`ROUTINE REFUSED: ${String(j.error ?? 'failed').toUpperCase()}`, 'warn'); return { status: 'failed', detail: String(j.error ?? 'routine refused') } as ToolResult; }
+          const when = everyMin ? `every ${everyMin} minutes` : `${day ? `${day} ` : 'daily '}at ${at}`;
+          logTerminal(`ROUTINE CREATED: ${name} (${when})`, 'info');
+          return { status: 'executed', detail: `routine "${name}" created, ${when}. It has not run yet, and each run follows the same approval rules.` } as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: 'could not reach the scheduler' } as ToolResult));
+    }
     case 'rename_conversation':
     case 'delete_conversation': {
       // Renaming is a change inside JARVIS (R1, no card). Deleting a conversation removes data, so this can

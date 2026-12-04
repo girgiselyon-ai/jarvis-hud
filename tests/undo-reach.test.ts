@@ -32,3 +32,13 @@ test('the conversation tools are declared and handled, and deleting one parks a 
   assert.match(gemini, /Delete the conversation/, 'the card names the conversation');
   assert.match(gemini, /cannot be undone/, 'the card says a deleted chat cannot be undone');
 });
+
+test('create_routine is declared and handled, and never claims a run', () => {
+  const chat = fs.readFileSync('api/chat.ts', 'utf8');
+  const gemini = fs.readFileSync('src/lib/gemini.ts', 'utf8');
+  assert.match(chat, /name: 'create_routine'/);
+  assert.match(gemini, /case 'create_routine':/);
+  assert.match(gemini, /routine_save/, 'saves through the existing scheduler door');
+  assert.match(gemini, /has not run yet/, 'the reply cannot claim a run');
+  assert.match(chat, /can never lift an agent ceiling/, 'the ceiling rule is stated to the model');
+});

@@ -264,6 +264,22 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'create_routine',
+    description:
+      'Create a scheduled routine: a goal JARVIS runs on its own at the time or interval given (interval at least 15 minutes, or a daily/weekly clock time). A routine runs as a task, so anything it does that sends, publishes, deletes or spends still stops for the user approval at run time, and it can never lift an agent ceiling. The reply states the routine and its schedule and never claims a run already happened.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        name: { type: 'STRING' as const, description: 'Short routine name.' },
+        goal: { type: 'STRING' as const, description: 'What the routine should do each time, as a goal.' },
+        everyMinutes: { type: 'NUMBER' as const, description: 'Run every N minutes (15 to 10080). Use this or at, not both.' },
+        at: { type: 'STRING' as const, description: 'Clock time HH:MM for a daily or weekly run.' },
+        day: { type: 'STRING' as const, description: 'For a weekly run: sun..sat.' },
+      },
+      required: ['name', 'goal'],
+    },
+  },
+  {
     name: 'rename_conversation',
     description:
       'Rename a chat conversation. Found by its id or a word from its title; if several match the result lists them and you ask which one. A change inside JARVIS, so no approval, and the reply states the new title.',
