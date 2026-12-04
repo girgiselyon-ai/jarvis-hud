@@ -121,6 +121,54 @@ export function parseTask(doc: unknown): Parsed<TaskRow> {
   return errors.length ? { ok: false, errors } : { ok: true, value: doc as TaskRow };
 }
 
+export interface RoutineRow { _id: string; kind: string; everyMinutes?: number; prompt?: string; enabled?: boolean }
+
+export function parseRoutine(doc: unknown): Parsed<RoutineRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.kind, 60)) errors.push('kind missing');
+  if (doc.everyMinutes !== undefined && (!num(doc.everyMinutes) || doc.everyMinutes < 1)) errors.push('everyMinutes must be a number >= 1');
+  if (doc.enabled !== undefined && typeof doc.enabled !== 'boolean') errors.push('enabled must be a boolean');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as RoutineRow };
+}
+
+export interface PromiseRow { _id: string; text: string; status: string; dueAt?: string }
+
+const PROMISE_STATES = ['open', 'kept', 'dropped'];
+
+export function parsePromise(doc: unknown): Parsed<PromiseRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.text, 2000)) errors.push('text missing');
+  if (!PROMISE_STATES.includes(String(doc.status))) errors.push(`status must be one of ${PROMISE_STATES.join('/')}`);
+  if (doc.dueAt !== undefined && !isoDate(doc.dueAt)) errors.push('dueAt must be a date');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as PromiseRow };
+}
+
+export interface WikiRow { _id: string; title: string; status?: string; body?: string }
+
+export function parseWikiPage(doc: unknown): Parsed<WikiRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.title, 300)) errors.push('title missing');
+  if (doc.status !== undefined && !str(doc.status, 40)) errors.push('status must be a short string when set');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as WikiRow };
+}
+
+export interface PaidJobRow { _id: string; state: string; estUsd?: number }
+
+export function parsePaidJob(doc: unknown): Parsed<PaidJobRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.state, 40)) errors.push('state missing');
+  if (doc.estUsd !== undefined && !num(doc.estUsd)) errors.push('estUsd must be a number when set');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as PaidJobRow };
+}
+
 const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> = {
   net_policy: parseNetPolicy,
   net_approvals: parseApproval,
@@ -131,6 +179,10 @@ const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> 
   gw_products: parseSealedRow,
   media_jobs: parseMediaJob,
   tasks: parseTask,
+  routines: parseRoutine,
+  promises: parsePromise,
+  wiki_pages: parseWikiPage,
+  paid_jobs: parsePaidJob,
 };
 
 /** The single entry point. A collection with no contract still refuses a non-object or an id-less record. */

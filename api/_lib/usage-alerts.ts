@@ -2,6 +2,7 @@
 // 25/50/75/90/99% of its monthly limit, an alert doc and one audit notice are recorded exactly once per
 // threshold per month. The alert stays open (WAITING FOR YOU, NOTIFY, the 6s red flash) until the user
 // acknowledges it. The monthly limit itself stays the hard stop enforced elsewhere; these alerts never block.
+import { mediaJobs } from './data/media.js';
 import { PROVIDERS_META } from './providers-meta.js';
 import { countedFilter } from './budget.js';
 
@@ -14,7 +15,7 @@ export async function usageAlertsScan(db: any): Promise<void> {
   const [pols, budget, media] = await Promise.all([
     db.collection('net_policy').find({ monthlySpendLimitUsd: { $gt: 0 } }).toArray(),
     db.collection('net_budget').find({ ...countedFilter(), month }).toArray(),
-    db.collection('media_jobs').find({ createdAt: { $gte: `${month}-01T00:00:00.000Z` } }).toArray(),
+    mediaJobs(db).find({ createdAt: { $gte: `${month}-01T00:00:00.000Z` } }).toArray(),
   ]);
   const spent = new Map<string, number>();
   for (const r of budget as Doc[]) spent.set(String(r.provider), (spent.get(String(r.provider)) ?? 0) + (Number(r.usd) || 0));

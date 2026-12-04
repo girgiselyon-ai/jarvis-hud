@@ -8,6 +8,7 @@
  *   - OpenRouter qwen/qwen-audio-3.1-tts-flash: $0.23 in / $1.87 out per 1M tokens (live models catalog)
  *  The estimate lists its components; speech APIs return no usage, so for voice the estimate is the recorded cost
  *  and the card says so. */
+import { mediaResults } from './data/media.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { dlp } from './gateway.js';
 import { userSearchKey } from './web.js';
@@ -167,7 +168,7 @@ async function executeTts(db: any, job: Doc, key: string, cfg: { url: string; mo
       return settle(db, job, { state: 'FAILED', error: `${cfg.name} speech returned no audio` });
     }
     const sha256 = createHash('sha256').update(bytes).digest('hex');
-    await db.collection('media_results').insertOne({ _id: job._id, mime: 'audio/mpeg', size: bytes.length, sha256, base64: Buffer.from(bytes).toString('base64') });
+    await mediaResults(db).insertOne({ _id: job._id, mime: 'audio/mpeg', size: bytes.length, sha256, base64: Buffer.from(bytes).toString('base64') });
     // Saving what JARVIS made needs no approval (Drive MEDIA); deleting stays an approval. The estimate is the
     // recorded cost: the speech API returns no usage, and the card said so.
     let saved: Doc = { where: 'jarvis', note: 'kept in JARVIS storage' };

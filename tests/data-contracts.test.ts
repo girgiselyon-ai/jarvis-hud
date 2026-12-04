@@ -98,3 +98,14 @@ test('a task must carry a goal and a known state', () => {
   assert.equal(parseRow('tasks', { _id: 't2', status: 'queued' }).ok, false, 'no goal');
   assert.equal(parseRow('tasks', { _id: 't3', goal: 'x', status: 'whatever' }).ok, false, 'unknown state');
 });
+
+test('the newer contracts accept a real record and refuse a broken one', () => {
+  assert.equal(parseRow('routines', { _id: 'r1', kind: 'digest', everyMinutes: 60, enabled: true }).ok, true);
+  assert.equal(parseRow('routines', { _id: 'r1', kind: 'digest', everyMinutes: 0 }).ok, false);
+  assert.equal(parseRow('promises', { _id: 'p1', text: 'send the file', status: 'open' }).ok, true);
+  assert.equal(parseRow('promises', { _id: 'p1', text: 'x', status: 'maybe' }).ok, false);
+  assert.equal(parseRow('wiki_pages', { _id: 'w1', title: 'Runbook' }).ok, true);
+  assert.equal(parseRow('wiki_pages', { _id: 'w1' }).ok, false, 'a wiki page needs a title');
+  assert.equal(parseRow('paid_jobs', { _id: 'j1', state: 'running', estUsd: 0.1 }).ok, true);
+  assert.equal(parseRow('paid_jobs', { _id: 'j1', state: 'running', estUsd: 'lots' }).ok, false);
+});

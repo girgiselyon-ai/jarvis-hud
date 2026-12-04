@@ -1,5 +1,7 @@
 // Media jobs backed by the app database: propose, approve the exact payload, run, store the result. Real providers are used only with the
 // owner's own saved key, only after an approval of this exact request, and the free chain never reaches a provider with a fixed price.
+import { mediaJobs, mediaResults, checkJob } from './data/media.js';
+import { writeAudit } from './data/audit.js';
 import { randomUUID, createHash } from 'node:crypto';
 import { masterKey, openSecret } from './brain.js';
 import { CAPABILITIES, newStore, propose, validateBytes, payloadHash, type Capability, type Params } from './media-jobs.js';
@@ -121,7 +123,7 @@ type Out = { ok: true; job: MediaJob } | { ok: false; error: string };
 const todayStart = () => { const d = new Date(); d.setUTCHours(0, 0, 0, 0); return d.toISOString(); };
 const monthStart = () => { const d = new Date(); return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(); };
 async function spentMonth(db: any, provider: string): Promise<number> {
-  const rows: Doc[] = await db.collection('media_jobs').find({ provider, createdAt: { $gte: monthStart() } }).toArray();
+  const rows: Doc[] = await mediaJobs(db).find({ provider, createdAt: { $gte: monthStart() } }).toArray();
   return +rows.reduce((a, r) => a + (Number(r.spentUsd) || 0), 0).toFixed(4);
 }
 /** Monthly is the hard stop (always checked). The daily number is an alert threshold only (the HUD flashes when it is crossed) and never blocks. */
@@ -145,12 +147,12 @@ export async function mediaPropose(db: any, capabilityId: string, p: Params): Pr
     const k = st.find((x) => chain.includes(x.id) && x.state === 'kill_switch');
     return { ok: false, error: k ? 'The kill switch is active. Nothing was created.' : `${c.label}: no provider in your image chain is ready. Connect one or switch it on in SETTINGS > PROVIDERS > ORDER (IMAGES).` };
   }
-  const waiting = await db.collection('media_jobs').countDocuments({ state: 'WAITING_APPROVAL' });
+  const waiting = await mediaJobs(db).countDocuments({ state: 'WAITING_APPROVAL' });
   if (waiting >= 10) return { ok: false, error: 'Ten requests are already waiting. Approve or reject some first.' };
   const est = Number.isNaN(v.job.estimateUsd) ? null : v.job.estimateUsd;
   const id = randomUUID();
   const doc: Doc = { _id: id, capabilityId, kind: 'image', state: 'WAITING_APPROVAL', params: v.job.params, payloadHash: v.job.payloadHash, estimateUsd: est, spentUsd: 0, provider: null, model: null, attempts: [], error: null, createdAt: new Date().toISOString(), ...(c.provider === 'free' ? { chainSnapshot: await chainSnapshot(db) } : {}) };
-  await db.collection('media_jobs').insertOne(doc);
+  await mediaJobs(db).insertOne(doc);
   await audit(db, 'media_job_proposed', capabilityId, cut(clean.prompt, 60));
   return { ok: true, job: toJob(doc) };
 }
@@ -170,7 +172,7 @@ async function callProvider(db: any, id: string, c: Capability, prompt: string):
 
 /** Steps 2 and 3: the exact request hash is approved, then the job runs once. A second call returns the stored job and never runs again. */
 export async function mediaDecide(db: any, jobId: string, approve: boolean, hash: string): Promise<Out> {
-  const col = db.collection('media_jobs');
+  const col = mediaJobs(db);
   const d: Doc | null = await col.findOne({ _id: jobId });
   if (!d) return { ok: false, error: 'Job not found.' };
   if (d.state !== 'WAITING_APPROVAL') return { ok: true, job: toJob(d) };
@@ -231,7 +233,7 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
     const bad = validateBytes('image', gen.mime, gen.bytes);
     if (bad) patch = { state: 'FAILED', error: bad, attempts, provider: usedId, spentUsd: gen.costUsd, doneAt: new Date().toISOString() };
     else {
-      await db.collection('media_results').insertOne({ _id: jobId, mime: gen.mime, size: gen.bytes.length, sha256: sha(gen.bytes), base64: Buffer.from(gen.bytes).toString('base64') });
+      await mediaResults(db).insertOne({ _id: jobId, mime: gen.mime, size: gen.bytes.length, sha256: sha(gen.bytes), base64: Buffer.from(gen.bytes).toString('base64') });
       patch = { state: 'SUCCEEDED', provider: usedId, model: gen.model, attempts, spentUsd: gen.costUsd, resultMime: gen.mime, resultSize: gen.bytes.length, doneAt: new Date().toISOString(), ...(gen.tokensIn !== undefined ? { tokensIn: gen.tokensIn, tokensOut: gen.tokensOut ?? 0 } : {}) };
       // Saving what JARVIS made needs no approval. It is announced, and deleting stays an approval.
       const sv = await (saver ?? defaultSaver)(db, jobId, gen);
@@ -245,22 +247,31 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   return { ok: true, job: toJob(final ?? { ...d, ...patch }) };
 }
 
+let warnedJobContract = false;
+
 export async function mediaList(db: any, limit = 30) {
-  const rows: Doc[] = await db.collection('media_jobs').find({}).sort({ createdAt: -1 }).limit(Math.min(Math.max(1, limit), 50)).toArray();
+  const rows: Doc[] = await mediaJobs(db).find({}).sort({ createdAt: -1 }).limit(Math.min(Math.max(1, limit), 50)).toArray();
+  // Checked against the written contract on the way out; a bad row still shows and the problem is audited once.
+  const bad: string[] = [];
+  for (const r of rows) checkJob(db, r, (id, errors) => bad.push(`${id}: ${errors.join('; ')}`));
+  if (bad.length && !warnedJobContract) {
+    warnedJobContract = true;
+    await writeAudit(db, { type: 'media_contract', target: 'media_jobs', detail: bad[0] });
+  }
   const day = todayStart();
   const today: Record<string, number> = {};
   for (const r of rows) if (r.state === 'SUCCEEDED' && r.provider && r.createdAt >= day) today[r.provider] = (today[r.provider] ?? 0) + 1;
   return { jobs: rows.map(toJob), today };
 }
 export async function mediaResult(db: any, jobId: string): Promise<{ ok: true; mime: string; size: number; sha256: string; base64: string } | { ok: false; error: string }> {
-  const r: Doc | null = await db.collection('media_results').findOne({ _id: jobId });
+  const r: Doc | null = await mediaResults(db).findOne({ _id: jobId });
   return r ? { ok: true, mime: r.mime, size: r.size, sha256: r.sha256, base64: r.base64 } : { ok: false, error: 'No stored result for this job.' };
 }
 export { parseCloudflareSecret };
 
 /** Queue writing a stored image to one of the user's paired devices. The device never gets it directly: it lands as a pending high-risk command and runs only after the exact path is approved in WAITING FOR YOU. */
 export async function mediaSaveToDevice(db: any, jobId: string, deviceId: string, path: string): Promise<{ ok: true; id: string } | { ok: false; error: string }> {
-  const job: Doc | null = await db.collection('media_jobs').findOne({ _id: String(jobId) });
+  const job: Doc | null = await mediaJobs(db).findOne({ _id: String(jobId) });
   if (!job || job.state !== 'SUCCEEDED') return { ok: false, error: 'Only a finished image can be saved to a device.' };
   const r = await mediaResult(db, jobId);
   if (!r.ok) return r;

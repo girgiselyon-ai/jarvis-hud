@@ -4,6 +4,7 @@
  * so the notification centre can only repeat an approval that the owner's own rules already allow.
  */
 type Doc = Record<string, any>;
+import { mediaJobs } from './data/media.js';
 import { classifyAudit, dedupeNotices } from './notify-events.js';
 
 export interface InboxItem {
@@ -34,7 +35,7 @@ export async function inbox(db: any): Promise<{ total: number; counts: Record<st
     db.collection('restore_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(5).toArray(),
     db.collection('approvals').find({ status: 'pending' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('gw_actions').find({ status: 'pending_approval' }).sort({ createdAt: -1 }).limit(20).toArray(),
-    db.collection('media_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
+    mediaJobs(db).find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
     db.collection('paid_jobs').find({ state: 'WAITING_APPROVAL' }).sort({ createdAt: -1 }).limit(10).toArray(),
   ]);
   const usage: Doc[] = await db.collection('usage_alerts').find({ ack: null }).sort({ at: -1 }).limit(20).toArray();
