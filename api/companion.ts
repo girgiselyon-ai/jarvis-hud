@@ -33,7 +33,7 @@ import { restoreDecide, restoreList, restorePropose } from './_lib/restore.js';
 import { mcpAllow, mcpCall, mcpList, mcpRemove, mcpSave, mcpTools } from './_lib/mcp.js';
 import { getMaxActive, runGet, runList, runStart, runStep, runStop, setMaxActive } from './_lib/runner.js';
 import { markRunsAnnounced, peekRunResults, unannounceRun } from './_lib/run-results.js';
-import { sanitizeTurnId, traceEvent, traceList, tracePush } from './_lib/trace.js';
+import { sanitizeTurnId, traceEvent, traceGet, traceList, tracePush } from './_lib/trace.js';
 import { webFetch, webSearch, webStatus, setWebEnabled, mapsSearch, mapsStatus, cfSourceSearch } from './_lib/web.js';
 import { proposePaidTool, decidePaidTool } from './_lib/paid-tools.js';
 import { deleteArtifact, listArtifacts, saveArtifact, authDevice, createPairCode, decideCommand, pairDevice, pollCommands, queueCommand, reportResult, revokeDevice, setDeviceAllow, WHITELIST, APPROVAL_SECONDS } from './_lib/companion.js';
@@ -260,6 +260,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         return;
       }
       if (a === 'trace_list') { res.status(200).json({ traces: await traceList(db, 10) }); return; }
+      if (a === 'trace_get') { const tid = sanitizeTurnId(b.turnId); res.status(200).json({ trace: tid ? await traceGet(db, tid) : null }); return; }
       if (a.startsWith('run_')) {
         if (a === 'run_start') { const r = await runStart(db, b.goal, b.agentId, b.mode, b.project); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'run_step') { res.status(200).json(await runStep(db, String(b.id ?? ''))); return; }

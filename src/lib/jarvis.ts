@@ -418,6 +418,8 @@ async function runTextCommand(raw: string): Promise<void> {
     // Run outcomes the server collected for this turn; shown as visible RUN RESULTS messages
     //  before the model reply, so the facts never depend on the model choosing to relay them.
     const runResults: RunResultMsg[] = Array.isArray(first.runResults) ? [...first.runResults] : [];
+    // The tool events this turn really ran, kept with the reply so each message can show its own steps.
+    const turnSteps: Array<{ name: string; status: string; ms: number; round: number }> = [];
     let calls = first.functionCalls;
     const convo2: Array<{ role: string; parts: unknown[] }> = [...past, { role: 'user', parts: [{ text: raw }] }] as any;
     // A few rounds so JARVIS can look (drive_list) and then act (propose_drive_action). Every action tool still waits for approval.
@@ -428,6 +430,7 @@ async function runTextCommand(raw: string): Promise<void> {
       const responseParts = await Promise.all(calls.map(async (call) => {
         const tStart = Date.now();
         const result = await executeToolCall(call.name, call.args);
+        turnSteps.push({ name: call.name, status: String(result.status ?? 'unknown'), ms: Date.now() - tStart, round });
         // Report the tool selection into the same server-side trace (metadata only).
         void fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'trace_tool', turnId, name: call.name, status: result.status, ms: Date.now() - tStart, round }) }).catch(() => {});
         addStep(`Tool: ${call.name}`, result.outcome ? `${result.status} / ${result.outcome}` : result.status, result.status === 'executed' && result.outcome !== 'unverified' ? 'done' : 'warn');
@@ -462,7 +465,7 @@ async function runTextCommand(raw: string): Promise<void> {
     }
     if (text) {
       const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
-      appendMessage('jarvis', text, routeLabel, honesty);
+      appendMessage('jarvis', text, routeLabel, honesty, turnSteps, turnId);
       if (honesty?.question) logTerminal(`JARVIS ASKS // ${honesty.question}`, 'info');
       if (honesty?.source) logTerminal(`SOURCE // ${honesty.source}`, 'info');
       for (const f of honesty?.flags ?? []) logTerminal(`HONESTY CHECK // ${f} has no confirming tool result in this conversation`, 'warn');

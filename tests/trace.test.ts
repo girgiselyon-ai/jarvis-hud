@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeTurnId, traceEvent, tracePush, traceList } from '../api/_lib/trace.ts';
+import { sanitizeTurnId, traceEvent, tracePush, traceGet, traceList } from '../api/_lib/trace.ts';
 
 /** Minimal in-memory Mongo stand-in for the chat_traces collection. */
 function fakeDb() {
@@ -27,6 +27,7 @@ function fakeDb() {
       };
       return chain;
     },
+    async findOne(q: any) { return docs.get(q._id) ?? null; },
     async deleteMany(q: any) { for (const id of q._id.$in) docs.delete(id); return { deletedCount: 1 }; },
   };
   return { collection: () => col, docs };
@@ -82,4 +83,20 @@ test('tracing never throws, even on a broken db', async () => {
   const badDb = { collection: () => { throw new Error('db down'); } };
   await tracePush(badDb, 't-x-any', [traceEvent('intake')]);
   assert.deepEqual(await traceList(badDb), []);
+});
+
+test('one turn keeps its own tool events, metadata only', async () => {
+  const db = fakeDb();
+  await tracePush(db, 't-abc123', [
+    traceEvent('tool', { name: 'drive_list', status: 'executed', ms: 120, round: 0 }),
+    traceEvent('brain_selected', { brain: 'gemini', kind: 'standard' }),
+    traceEvent('tool', { name: 'drive_read', status: 'failed', ms: 40, round: 1 }),
+  ], true);
+  const got: any = await traceGet(db, 't-abc123');
+  assert.equal(got.done, true);
+  assert.deepEqual(got.tools, [
+    { name: 'drive_list', status: 'executed', ms: 120, round: 0 },
+    { name: 'drive_read', status: 'failed', ms: 40, round: 1 },
+  ]);
+  assert.equal(await traceGet(db, 't-nosuch1'), null);
 });

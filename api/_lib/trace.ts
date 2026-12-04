@@ -68,6 +68,24 @@ export async function tracePush(db: any, turnId: string, events: TraceEvent[], d
   }
 }
 
+/** One turn's tool events, metadata only: what a single reply actually ran, in order. */
+export async function traceGet(db: any, turnId: string): Promise<Doc | null> {
+  try {
+    const r: Doc | null = await db.collection('chat_traces').findOne({ _id: turnId });
+    if (!r) return null;
+    const events: Doc[] = Array.isArray(r.events) ? r.events : [];
+    return {
+      id: r._id,
+      startedAt: r.startedAt ?? null,
+      updatedAt: r.updatedAt ?? null,
+      done: r.done === true,
+      tools: events.filter((e) => e.step === 'tool').slice(0, 40).map((e) => ({ name: String(e.name ?? ''), status: String(e.status ?? ''), ms: Number(e.ms ?? 0), round: Number(e.round ?? 0) })),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /** Newest traces first, for the Cosmos. */
 export async function traceList(db: any, limit = 10): Promise<Doc[]> {
   try {

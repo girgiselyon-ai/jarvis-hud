@@ -151,6 +151,10 @@ export interface ConvoMessage {
   route?: string;
   /** Stage 13/14: where the facts came from, action claims no tool confirmed, and the one clarifying question. */
   honesty?: { source: string | null; flags: string[]; question?: string | null };
+  /** The tool events this reply actually ran, in order: name, status, how long, which round. */
+  steps?: Array<{ name: string; status: string; ms: number; round: number }>;
+  /** The turn id the server-side trace was written under, so the events can be read back later. */
+  traceId?: string;
 }
 export interface Conversation {
   id: string;
@@ -1268,7 +1272,7 @@ export function deleteConversation(id: string): void {
   emit();
 }
 
-export function appendMessage(role: ConvoMessage['role'], text: string, route?: string, honesty?: ConvoMessage['honesty']): void {
+export function appendMessage(role: ConvoMessage['role'], text: string, route?: string, honesty?: ConvoMessage['honesty'], steps?: ConvoMessage['steps'], traceId?: string): void {
   const clean = text.trim().slice(0, text.includes('<<<PAGE TEXT') ? 7500 : 2000);
   if (!clean) return;
   let convo = activeConversation();
@@ -1281,7 +1285,7 @@ export function appendMessage(role: ConvoMessage['role'], text: string, route?: 
           ...c,
           title: c.messages.length === 0 && role === 'user' ? clean.slice(0, 40) : c.title,
           updatedAt: at,
-          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}), ...(honesty && (honesty.source || honesty.flags.length || honesty.question) ? { honesty } : {}) }].slice(-100),
+          messages: [...c.messages, { role, text: clean, at, ...(route ? { route } : {}), ...(honesty && (honesty.source || honesty.flags.length || honesty.question) ? { honesty } : {}), ...(steps && steps.length ? { steps } : {}), ...(traceId ? { traceId } : {}) }].slice(-100),
         }
       : c,
   );

@@ -95,6 +95,7 @@ export function ConversationsPanel() {
                   <span key={f} className="block text-[9px] tracking-wider text-amber-400">HONESTY CHECK // {f} - no tool confirmed it in this chat</span>
                 ))}
                 {m.route && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">ROUTE // {m.route}</span>}
+                {!!m.steps?.length && <span className="block text-[9px] tracking-wider text-[var(--text-dim)]">STEPS // {m.steps.map((x) => `${x.name} ${x.status} ${x.ms}ms`).join(' . ')}</span>}
               </div>
             ))}
             <div ref={endRef} />

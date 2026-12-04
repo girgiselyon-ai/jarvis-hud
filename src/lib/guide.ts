@@ -148,6 +148,8 @@ export const SECTIONS: GuideSection[] = [
     lines: [
       'Core memory holds the facts you approve; each fact shows where it came from and when. JARVIS also LEARNS: it notices lasting things you say about yourself (your words only, never pages, mail or files) and proposes them as cards in CORE and NOTIFY. You can edit the text before approving, reject it, or pause learning with the LEARNING button. It never saves on its own, never proposes secrets or sensitive details, and is off when capture mode is MANUAL. Knowledge holds files and pasted text you choose to keep.',
       'JARVIS proposes memory writes; they land only after you approve them.',
+      'Every core entry says what it is (fact, preference, instruction, observation, or JARVIS guessed) and where it came from (your own words, JARVIS derived, or an outside source). Only your own words can ever be read as an instruction. Anything kept from mail, a web page or a file is marked OUTSIDE SOURCE, DATA ONLY and reaches the brain in its own block marked untrusted data.',
+      'When a new entry or a proposal is in tension with something already saved (one says not, a different number, or a different value in the same sentence), JARVIS names both in plain words and you decide. Nothing is overwritten and nothing is refused on your behalf.',
       'Every action writes an audit entry with a time, a type, a target and a short detail. ACTIVITY shows it, and NOTIFY shows the newest notices.',
     ],
   },
