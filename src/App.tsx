@@ -55,6 +55,7 @@ import { TasksPanel } from './components/TasksPanel';
 import { GoalsPanel } from './components/GoalsPanel';
 import { CrmPanel } from './components/CrmPanel';
 import { ReplyDraftPanel } from './components/ReplyDraftPanel';
+import { TelegramPanel } from './components/TelegramPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
@@ -233,7 +234,14 @@ function Shell() {
         )}
         {secId === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
         {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
-        {secId === 'companion' && <TabFrame id="companion"><CompanionPanel /></TabFrame>}
+        {secId === 'companion' && (
+          <TabFrame id="companion">
+            <SubTabs name="companion" items={[
+              { id: 'devices', label: 'DEVICES', hint: 'Pair a device, whitelist its commands, revoke it.', node: <CompanionPanel /> },
+              { id: 'telegram', label: 'TELEGRAM', hint: 'Notices out, and messages in that wait for your approval.', node: <TelegramPanel /> },
+            ]} />
+          </TabFrame>
+        )}
         {secId === 'audit' && <TabFrame id="audit"><SecurityPanel /></TabFrame>}
         {secId === 'google' && (
           <TabFrame id="google">

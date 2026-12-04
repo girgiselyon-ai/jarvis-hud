@@ -167,6 +167,16 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'telegram', title: 'Telegram: notices out, messages in', tags: 'telegram bot notice command approve chat webhook secret',
+    lines: [
+      'Telegram is a channel for notices and for messages that only become work when you approve them. It is off until a bot token and a chat id are set as server variables, and the screen says NOT CONNECTED until then.',
+      'SEND NOTICE sends one short line to your chat. Nothing is sent without your click, and a message that looks like a secret is blocked before it leaves.',
+      'A message arriving from your chat is data: it is stored, answered with one line, and it waits for you in DEVICES & ACCESS -> TELEGRAM.',
+      'APPROVE AND MAKE A TASK turns that text into a task, and the task engine keeps every gate it already has. DECLINE closes it and nothing runs.',
+      'A webhook call without the right secret header, or from any other chat, is recorded as rejected and does nothing at all.',
+    ],
+  },
+  {
     id: 'computeruse', title: 'Computer use on your own machine', tags: 'computer use companion paired device approve selftest xdotool powershell screencapture input click',
     lines: [
       'Computer use runs on a machine you pair yourself, not on a paid server. SETTINGS -> DEVICES & ACCESS gives you a pairing code, and the companion program in the repository pairs with it and saves its own token to your home folder with owner-only permissions.',

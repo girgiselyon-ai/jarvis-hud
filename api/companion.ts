@@ -15,6 +15,7 @@ import { ghDecide, ghList, ghPropose, ghReview, ghSaveRepos } from './_lib/gitpr
 import { goalAdd, goalLink, goalList, goalProgress, goalReview, goalStatus } from './_lib/goals.js';
 import { contactAdd, contactList, dealAdd, dealList, dealStage } from './_lib/crm.js';
 import { draftReply } from './_lib/gworkspace.js';
+import { tgDecide, tgInbox, tgInbound, tgSend, tgStatus } from './_lib/telegram.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
@@ -70,6 +71,16 @@ export default async function handler(req: any, res: any): Promise<void> {
       return;
     }
 
+    // Telegram calls this path. The secret header is the only proof it is really Telegram, and the message is stored
+    // as untrusted data that waits for the owner's approval in the app. Nothing a message carries runs here.
+    if (req.method === 'POST' && String(req.query?.tg ?? '') === '1') {
+      const db = await getDb();
+      if (!db) { res.status(503).json({ ok: false }); return; }
+      const r = await tgInbound(db, b, req.headers?.['x-telegram-bot-api-secret-token']);
+      res.status(200).json(r);
+      return;
+    }
+
     // Google redirects the browser back here. The one-time state we issued is the proof. No data is shown, only a redirect.
     if (req.method === 'GET' && req.query?.drive === 'callback') {
       const db = await getDb();
@@ -99,6 +110,9 @@ export default async function handler(req: any, res: any): Promise<void> {
     if (!db) { res.status(503).json({ error: 'Store not configured' }); return; }
     if (req.method === 'POST') {
       const a = String(b.action ?? '');
+      if (a === 'tg_status') { res.status(200).json({ ok: true, ...(await tgInbox(db)) }); return; }
+      if (a === 'tg_send') { const r = await tgSend(db, b.text); res.status(r.ok ? 200 : 400).json(r); return; }
+      if (a === 'tg_decide') { const r = await tgDecide(db, b.id, b.approve === true); res.status(r.ok ? 200 : 400).json(r); return; }
       if (a === 'pair_code') {
         res.status(200).json(await createPairCode(db));
         return;

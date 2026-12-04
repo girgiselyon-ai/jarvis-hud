@@ -46,6 +46,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'selfscan_report',
   // inbound hooks and incidents (phase 3): a delivery or an incident must reach him
   'hook_received', 'incident_opened', 'incident_closed',
+  // telegram: a message from his chat must reach him, and a wrong secret or an unknown chat is a signal
+  'tg_received', 'tg_send_failed', 'tg_rejected', 'tg_approved',
   // crm: a contact or a deal he recorded, and a stage he moved
   'crm_contact_added', 'crm_deal_added', 'crm_deal_stage',
   // goals: a recorded goal, a review he wrote, a status he set
@@ -74,6 +76,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'hook_ignored',
+  'tg_sent', 'tg_mock', 'tg_declined',
   'goal_progress', 'goal_link',
   // a review-state check is the owner pressing a button; the state itself shows on the proposal row
   'gh_pr_review',

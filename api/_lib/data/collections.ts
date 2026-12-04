@@ -73,6 +73,7 @@ export const COLLECTIONS = Object.freeze({
   runs: { kind: 'queue' },
   settings: { kind: 'config' },
   smoke: { kind: 'audit' },
+  tg_inbox: { kind: 'queue' },
   tasks: { kind: 'queue' },
   usage_alerts: { kind: 'queue' },
   usage_events: { kind: 'audit' },
