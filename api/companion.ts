@@ -11,7 +11,7 @@ import { runTasksNow } from './_lib/gtasks.js';
 import { runAnalyticsNow, runYoutubeNow } from './_lib/gmedia.js';
 import { decideGwAction, gwCallback, gwDisconnect, gwDisconnectAll, gwLast, gwProbe, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
-import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
+import { ghDecide, ghList, ghPropose, ghReview, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
@@ -281,6 +281,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'gh_repos') { const r = await ghSaveRepos(db, b.repos); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gh_propose') { const r = await ghPropose(db, b.repo, b.title, b.body, b.files, b.model === true ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gh_decide') { const r = await ghDecide(db, String(b.id ?? ''), b.approve === true, String(b.hash ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
+        if (a === 'gh_review') { const r = await ghReview(db, String(b.id ?? '')); res.status(r.ok ? 200 : 400).json(r); return; }
         res.status(400).json({ error: 'unknown action' });
         return;
       }

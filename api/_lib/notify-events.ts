@@ -70,6 +70,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'hook_ignored',
+  // a review-state check is the owner pressing a button; the state itself shows on the proposal row
+  'gh_pr_review',
   // routine success noise
   'mcp_call', 'web_search', 'web_fetch', 'maps_search', 'cf_search', 'paid_tool_proposed', 'paid_tool_approved', 'paid_tool_rejected', 'paid_tool_done', 'manus_task_started', 'manus_task_done', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
   // user-initiated confirmations (the click itself is the feedback)

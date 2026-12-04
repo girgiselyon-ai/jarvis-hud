@@ -1,6 +1,7 @@
 import { MongoClient, type Db } from 'mongodb';
 
 import { providerOf, limitHeaders, observe } from './limits.js';
+import { resolveDataEnv } from './env.js';
 
 let client: MongoClient | null = null;
 
@@ -12,7 +13,7 @@ if (!(globalThis as any).__jarvisLimits) {
     const res = await realFetch(input, init);
     try {
       const p = providerOf(typeof input === 'string' ? input : String(input?.url ?? input));
-      if (p && client) await Promise.race([observe(client.db('jarvis'), p, res.status, limitHeaders(res.headers)), new Promise((r) => setTimeout(r, 1500))]);
+      if (p && client) await Promise.race([observe(client.db(resolveDataEnv().dbName), p, res.status, limitHeaders(res.headers)), new Promise((r) => setTimeout(r, 1500))]);
     } catch { /* tracking must never break a call */ }
     return res;
   }) as typeof fetch;
@@ -27,7 +28,8 @@ export async function getDb(): Promise<Db | null> {
   if (!uri) return null;
   if (!client) client = new MongoClient(uri, { serverSelectionTimeoutMS: 6000 });
   await client.connect();
-  return client.db('jarvis');
+  // The database name comes from the declared stage: a preview or a local run never touches the production data.
+  return client.db(resolveDataEnv().dbName);
 }
 
 export async function resetDb(): Promise<void> {

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { continueAfterDecision } from '../lib/jarvis';
 
-interface Proposal { id: string; repo: string; title: string; body: string; files: Array<{ path: string; content: string }>; hash: string; status: string; source: string; createdAt: string; result: string | null; url: string | null }
+interface Proposal { id: string; repo: string; title: string; body: string; files: Array<{ path: string; content: string }>; hash: string; status: string; source: string; createdAt: string; result: string | null; url: string | null; branch?: string | null; review?: string | null }
 async function post(body: Record<string, unknown>) {
   const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body) });
   return { ok: r.ok, j: (await r.json().catch(() => ({}))) as Record<string, any> };
@@ -32,6 +32,11 @@ export function PullRequestPanel() {
     const { ok, j } = await post({ action: 'gh_propose', repo: f.repo, title: f.title, body: '', files: [{ path: f.path, content: f.content }] });
     setMsg(ok ? 'Proposal created. Read it below, then approve the hash.' : String(j.error ?? 'refused'));
     if (ok) setF({ ...f, title: '', path: '', content: '' });
+    await refresh(false);
+  };
+  const checkReview = async (p: Proposal) => {
+    const { ok, j } = await post({ action: 'gh_review', id: p.id });
+    setMsg(ok ? `Review state: ${String(j.review ?? 'unknown')}. JARVIS never merges; merging is your act.` : String(j.error ?? 'failed'));
     await refresh(false);
   };
   const decide = async (p: Proposal, approve: boolean) => {
@@ -81,6 +86,13 @@ export function PullRequestPanel() {
             <div className="flex gap-2">
               <button className={btn} onClick={() => void decide(p, true)}>APPROVE THIS HASH</button>
               <button className={btn} onClick={() => void decide(p, false)}>REJECT</button>
+            </div>
+          )}
+          {p.branch && <span className="text-[var(--text-dim)] break-all">branch {p.branch}</span>}
+          {p.review && <span className="text-[var(--accent)]">review: {p.review}</span>}
+          {p.status === 'done' && p.url && (
+            <div className="flex gap-2">
+              <button className={btn} onClick={() => void checkReview(p)}>CHECK REVIEW STATE</button>
             </div>
           )}
           {p.result && <span className="text-[var(--text-dim)]">{p.result}</span>}

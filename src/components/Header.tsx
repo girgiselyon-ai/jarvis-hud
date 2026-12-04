@@ -39,6 +39,25 @@ function useRealStats() {
   return stats;
 }
 
+/** Which data environment this deployment talks to. A preview or a local run says so on screen, so it can
+ *  never be mistaken for the live one; production shows nothing extra. */
+function useDataEnv() {
+  const [env, setEnv] = useState<{ stage?: string; dbName?: string; isolated?: boolean; forced?: boolean } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const load = async () => {
+      try {
+        const r = await fetch('/api/status');
+        const j = (await r.json().catch(() => null)) as { data?: { stage?: string; dbName?: string; isolated?: boolean; forced?: boolean } } | null;
+        if (alive && j?.data) setEnv(j.data);
+      } catch { /* the badge stays absent rather than guessing */ }
+    };
+    void load();
+    return () => { alive = false; };
+  }, []);
+  return env;
+}
+
 export function Header() {
   const [loggingOut,setLoggingOut]=useState(false);
   const [logoutError,setLogoutError]=useState('');
@@ -46,6 +65,7 @@ export function Header() {
   const wake = useWake();
   const state = useHud();
   const real = useRealStats();
+  const dataEnv = useDataEnv();
 
   const badgeLabel =
     state.linkKilled
@@ -89,6 +109,15 @@ export function Header() {
               Jarvis OS V 3.6.9
             </h1>
             <span id="sysAlertBadge" className={`font-mono-tech text-[9px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border tracking-wider ${badgeTone}`}>{badgeLabel}</span>
+            {dataEnv?.isolated && (
+              <span
+                id="sysDataEnvBadge"
+                title={`This deployment uses ${dataEnv.stage ?? 'a separate'} data in its own database (${dataEnv.dbName ?? 'separate'}). Nothing here reads or writes the production data.`}
+                className="font-mono-tech text-[9px] sm:text-xs px-1.5 sm:px-2 py-0.5 rounded border tracking-wider bg-[rgba(var(--accent-rgb),0.18)] border-[var(--accent)] text-[var(--accent)]"
+              >
+                {String(dataEnv.stage ?? 'PREVIEW').toUpperCase()} DATA
+              </span>
+            )}
             <button type="button" aria-label={loggingOut?'Logging out':'Log out'} title={loggingOut?'Logging out':'Log out'} disabled={loggingOut} onClick={()=>void logout()}
               className="shrink-0 w-6 h-6 sm:w-7 sm:h-7 rounded-full border border-red-500 bg-red-950/70 text-red-400 hover:bg-red-800 hover:text-white flex items-center justify-center disabled:opacity-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-red-300">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="M12 2v10M6 5a9 9 0 1 0 12 0"/></svg>

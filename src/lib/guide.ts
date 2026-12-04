@@ -167,11 +167,22 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'environments', title: 'Data environments, run branches and review', tags: 'environment staging preview production database separate branch run review merge deploy',
+    lines: [
+      'Three data environments, kept apart by database name. A production deployment uses the production database. A preview deployment uses its own, and a local run uses its own, so nothing built for a test can read or write the live data.',
+      'A preview or a local run can never be pointed at the production database by a variable: the production name is refused and the separate one is used, and the top bar then shows a PREVIEW DATA or DEVELOPMENT DATA badge. Production shows no such badge.',
+      'With nothing declared the stage counts as production. That is deliberate: a live deployment that lost its stage must never come up empty and look like lost data.',
+      'The status answer reports the stage and the database name only. No connection string, no key and no secret is ever part of it.',
+      'Each build run gets its own isolated branch, tagged with the run id, so two runs never share a branch. JARVIS opens the branch and the pull request and never merges. The pull request stays AWAITING REVIEW until you merge it, and CHECK REVIEW STATE reads the real state from GitHub and records it.',
+      'Publishing to the live app is your act: nothing reaches production without your word.',
+    ],
+  },
+  {
     id: 'trouble', title: 'When something does not work', tags: 'trouble error 429 quota microphone permission offline locked',
     lines: [
       'A 429 means the provider quota is used up: the chain moves on by itself, and the ROUTE line says which model answered instead.',
       'No microphone: the browser asks once; if you refused, allow it in the site settings and reload. VOICE CHAT shows a clear message instead of failing silently.',
-      'Everything looks empty: check that the store is configured in SETTINGS and that the passcode session is alive.',
+      'Everything looks empty: check that the store is configured in SETTINGS and that the passcode session is alive. Look at the top bar first: a PREVIEW DATA or DEVELOPMENT DATA badge means this deployment uses its own separate database, so the live data is not in it and nothing is wrong.',
       'A proposal that will not approve is usually expired or changed: open the owning panel, look at it again, and approve the fresh hash.',
     ],
   },

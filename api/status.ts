@@ -1,6 +1,10 @@
 /** Tells the HUD whether the server holds a Gemini key, and keeps the sealed vault moving forward.
  *  This is the one page-load path with no session, so the key rotation runs here once per key version. */
+import { resolveDataEnv } from './_lib/env.js';
 export default async function handler(_req: unknown, res: any): Promise<void> {
+  const env = resolveDataEnv();
+  // Which environment and which database this deployment talks to. Names only, never a connection string or a key.
+  const data = { stage: env.stage, dbName: env.dbName, isolated: env.isolated, forced: env.forced, label: env.label };
   let vault: { ok: boolean; onNew: number; total: number; byKind?: Record<string, number> } | null = null;
   try {
     const { getDb } = await import('./_lib/db.js');
@@ -25,6 +29,7 @@ export default async function handler(_req: unknown, res: any): Promise<void> {
     configured: Boolean(process.env.GROQ_API_KEY ?? process.env.API_KEY),
     provider: 'groq',
     model: process.env.GROQ_MODEL ?? 'llama-3.3-70b-versatile',
+    data,
     vault,
   });
 }

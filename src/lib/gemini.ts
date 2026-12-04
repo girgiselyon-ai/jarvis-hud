@@ -14,6 +14,7 @@ export interface ServerStatus {
   configured: boolean;
   provider?: string;
   model?: string;
+  data?: { stage?: string; dbName?: string; isolated?: boolean; forced?: boolean; label?: string };
 }
 
 /** The key lives only in the server environment; this reports whether it is bound. */
@@ -22,7 +23,7 @@ export async function fetchServerStatus(): Promise<ServerStatus> {
     const response = await fetch('/api/status');
     if (!response.ok) return { configured: false };
     const data = (await response.json()) as ServerStatus;
-    return { configured: Boolean(data.configured), provider: data.provider, model: data.model };
+    return { configured: Boolean(data.configured), provider: data.provider, model: data.model, data: data.data };
   } catch {
     return { configured: false };
   }
