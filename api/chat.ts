@@ -264,6 +264,18 @@ const functionDeclarations: ToolDeclaration[] = [
     },
   },
   {
+    name: 'rename_conversation',
+    description:
+      'Rename a chat conversation. Found by its id or a word from its title; if several match the result lists them and you ask which one. A change inside JARVIS, so no approval, and the reply states the new title.',
+    parameters: { type: 'OBJECT' as const, properties: { match: { type: 'STRING' as const, description: 'The conversation id, or a word from its title.' }, title: { type: 'STRING' as const, description: 'The new title, up to 48 characters.' } }, required: ['match', 'title'] },
+  },
+  {
+    name: 'delete_conversation',
+    description:
+      'Delete a chat conversation. Nothing is deleted by this call: it asks the user to press CONFIRM on a card naming the conversation and how many messages go with it, and deletion is not undoable. Say plainly that the card is waiting and never claim a deletion before it ran.',
+    parameters: { type: 'OBJECT' as const, properties: { match: { type: 'STRING' as const, description: 'The conversation id, or a word from its title.' } }, required: ['match'] },
+  },
+  {
     name: 'undo_last',
     description:
       'Undo the last change JARVIS made inside JARVIS that has an undo step: a memory fact added, edited or removed, or a project deleted or edited. Only what the UNDO button can reverse is reversible here. Say plainly what was undone; when the result says there is nothing to undo, say that nothing was undone and do not imply otherwise.',

@@ -2,7 +2,7 @@ import { reportResult } from './toast';
 import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, editFact, deleteFactById, forgetFacts, listAllFacts, rememberFact, canUndo, undoLast, type MemoryCategory } from './projects';
+import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, editFact, deleteFactById, forgetFacts, listAllFacts, rememberFact, canUndo, undoLast, listConversations, renameConversation, deleteConversation, type MemoryCategory } from './projects';
 import { forgetMatches } from '../../api/_lib/data/forget';
 import { findConflicts } from '../../api/_lib/data/memory-conflicts';
 import { requestConfirm } from './confirm';
@@ -240,6 +240,34 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       });
       return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} The card lists: ${lines.join(' | ')}` } : { status: 'failed', detail: r.say };
       })();
+    case 'rename_conversation':
+    case 'delete_conversation': {
+      // Renaming is a change inside JARVIS (R1, no card). Deleting a conversation removes data, so this can
+      // only ask: the card names the conversation and its message count, and only his CONFIRM deletes.
+      const asked = String(args.match ?? '').trim();
+      const match = asked.toLowerCase();
+      if (!match) return { status: 'failed', detail: 'say which conversation (its id or a word from its title)' };
+      const hits = listConversations().filter((c) => c.id === asked || String(c.title ?? '').toLowerCase().includes(match));
+      if (!hits.length) return { status: 'failed', detail: `no conversation matches "${asked}". Nothing changed.` };
+      if (hits.length > 1) return { status: 'failed', detail: `more than one conversation matches: ${hits.map((c) => `"${c.title}"`).join(', ')}. Ask which one.` };
+      const target = hits[0];
+      if (name === 'rename_conversation') {
+        const title = String(args.title ?? '').trim();
+        if (!title) return { status: 'failed', detail: 'give the new title' };
+        renameConversation(target.id, title);
+        const after = listConversations().find((c) => c.id === target.id);
+        logTerminal(`CONVERSATION RENAMED: ${after?.title ?? title}`, 'info');
+        return after && after.title === title.slice(0, 48) ? { status: 'executed', detail: `renamed to "${after.title}"` } : { status: 'failed', detail: 'the rename could not be verified' };
+      }
+      const count = target.messages.length;
+      const r = requestConfirm(`Delete the conversation "${target.title}"`, `${count} message${count === 1 ? '' : 's'} go with it. This cannot be undone.`, () => {
+        deleteConversation(target.id);
+        const gone = !listConversations().some((c) => c.id === target.id);
+        logTerminal(gone ? `CONVERSATION DELETED: ${target.title}` : `CONVERSATION DELETE UNVERIFIED: ${target.title}`, gone ? 'info' : 'warn');
+        return gone ? 'conversation deleted' : 'delete could not be verified';
+      });
+      return r.parked ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} It is "${target.title}" with ${count} messages, and it cannot be undone.` } : { status: 'failed', detail: r.say };
+    }
     case 'undo_last': {
       // Only what the existing UNDO can reverse: the same stack the button uses, nothing invented.
       const label = canUndo();

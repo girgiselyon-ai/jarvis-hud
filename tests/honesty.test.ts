@@ -177,3 +177,9 @@ test('an undo claim needs an executed undo behind it', () => {
   // "nothing to undo" is honest and never flagged.
   assert.deepEqual(honestyPass('There is nothing to undo.', []).flags, []);
 });
+
+test('a deleted-conversation claim is flagged while the card is only parked', () => {
+  const claim = 'I deleted that conversation.';
+  const parked = [{ role: 'user', parts: [{ functionResponse: { name: 'delete_conversation', response: { status: 'awaiting_confirmation' } } }] }];
+  assert.equal(honestyPass(claim, parked).flags.length, 1);
+});
