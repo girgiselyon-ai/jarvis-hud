@@ -32,6 +32,11 @@ export function knownKeys(env: Record<string, string | undefined> = process.env)
   const version = Number(env.JARVIS_MASTER_KEY_VERSION ?? SEAL_CURRENT_VERSION);
   const v = Number.isFinite(version) && version > 0 ? version : SEAL_CURRENT_VERSION;
   // The key a rotation is moving TO. It is accepted for opening, and it is what re-sealing writes with.
+  // OPS RULE, do not tidy this away: JARVIS_MASTER_KEY must NEVER be deleted from the deployment, and neither
+  // may JARVIS_MASTER_KEY_NEXT once it has been written. JARVIS_MASTER_KEY is the legacy opener for every record
+  // sealed before the 2026-12-04 rotation, and NEXT holds the key those records were moved to. Deleting either
+  // one makes the records sealed under it permanently unreadable, because the store keeps only the ciphertext.
+  // The same rule is written in docs/vault-keys.md.
   const next = String(env.JARVIS_MASTER_KEY_NEXT ?? '').trim();
   if (next.length >= 32) out.push({ version: v + 1, key: deriveKey(next) });
   if (current.length >= 32) out.push({ version: v, key: deriveKey(current) });
