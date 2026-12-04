@@ -809,6 +809,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     const p = node.raw;
     title = p.name; tone = node.tone;
     rows.push(['status', STATE_LABEL[p.state] ?? p.state], ['type', p.category], ['key', p.credential ? `...${p.credential.last4} (${p.credential.status})` : 'none'], ['last ok', ago(p.health?.lastOk)], ['24h', `${p.health?.ok24h ?? 0} ok / ${p.health?.fail24h ?? 0} fail`], ['limits', `$${p.policy.dailySpendLimitUsd ?? '?'}/day . $${p.policy.monthlySpendLimitUsd ?? '?'}/mo . max data: ${p.policy.maxSensitivityAllowed}`]);
+    if (p.blockedReason) rows.push(['blocked', String(p.blockedReason)]);
     if (p.health?.lastError) rows.push(['last error', String(p.health.lastError.detail).slice(0, 90)]);
   } else if (node?.kind === 'agent') {
     const a = node.raw;

@@ -55,8 +55,11 @@ export function dlp(text: string): { clean: boolean; findings: string[] } {
   return { clean: findings.length === 0, findings };
 }
 
-export const fingerprint = (provider: string, model: string, sensitivity: string, prompt: string): string =>
-  crypto.createHash('sha256').update(JSON.stringify([provider, model, sensitivity, prompt])).digest('hex');
+/** The fingerprint of one exact request. The amount is part of it on purpose: an approval covers the
+ *  money it was shown with, so a price change or a different estimate makes the old approval void
+ *  instead of silently authorising a larger call. */
+export const fingerprint = (provider: string, model: string, sensitivity: string, prompt: string, estUsd: number): string =>
+  crypto.createHash('sha256').update(JSON.stringify([provider, model, sensitivity, prompt, estUsd])).digest('hex');
 
 const dayKey = () => new Date().toISOString().slice(0, 10);
 const monthKey = () => new Date().toISOString().slice(0, 7);
@@ -100,22 +103,25 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   const d = dlp(r.prompt);
   if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { findings: d.findings });
 
-  const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt);
   // pricingKnown: the stored record wins; with NO record the declared free-tier default applies,
   //  so a fresh install never pauses free providers for an approval (mirrors the network overview read).
   const priced = pol ? pol.pricingKnown === true : FREE_PRICING_KNOWN.has(r.provider);
   const est = estimateUsd(priced, r.prompt);
+  const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt, est);
   const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || !priced);
   const appr = db.collection('net_approvals');
   if (needsApproval) {
     const rec: Doc | null = r.approvalId ? await appr.findOne({ _id: r.approvalId }) : null;
-    if (!rec || rec.fingerprint !== fp || rec.status !== 'approved' || new Date(rec.expiresAt) < new Date()) {
+    // Who may say yes: only the owner. An approval decided by anything else (the gateway itself, a model,
+    //  an agent) is not an approval, and the caller that runs the work is never the one that approves it.
+    const decidedByOwner = rec?.decidedBy === 'owner';
+    if (!rec || rec.fingerprint !== fp || rec.status !== 'approved' || !decidedByOwner || new Date(rec.expiresAt) < new Date()) {
       const id = crypto.randomUUID();
-      await appr.insertOne({ _id: id, fingerprint: fp, provider: r.provider, model, sensitivity: r.sensitivity, estUsd: est, status: 'pending', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60000).toISOString() });
+      await appr.insertOne({ _id: id, fingerprint: fp, provider: r.provider, model, sensitivity: r.sensitivity, estUsd: est, status: 'pending', requestedBy: 'gateway', createdAt: new Date().toISOString(), expiresAt: new Date(Date.now() + 10 * 60000).toISOString() });
       await brainAudit(db, 'approval_requested', r.provider, `est $${est}`);
       return { status: 'approval_required', approvalId: id, fingerprint: fp, estUsd: est, provider: r.provider, model, reason: rec ? 'approval does not match this exact request, expired or already used' : 'paid or unpriced call needs your approval' };
     }
-    const claimed = await appr.updateOne({ _id: rec._id, status: 'approved' }, { $set: { status: 'consumed', consumedAt: new Date().toISOString() } });
+    const claimed = await appr.updateOne({ _id: rec._id, status: 'approved' }, { $set: { status: 'consumed', consumedAt: new Date().toISOString(), consumedBy: 'gateway' } });
     if (!claimed.modifiedCount) return deny('approval already used');
   }
 
@@ -171,13 +177,14 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   return { status: 'ok', provider: r.provider, model, text, costUsd: est, fingerprint: fp };
 }
 
-export async function decideApproval(db: any, id: string, fp: string, approve: boolean): Promise<Doc> {
+export async function decideApproval(db: any, id: string, fp: string, approve: boolean, by = 'owner'): Promise<Doc> {
   const appr = db.collection('net_approvals');
   const rec: Doc | null = await appr.findOne({ _id: id });
   if (!rec || rec.status !== 'pending') return { ok: false, error: 'approval not pending' };
   if (rec.fingerprint !== fp) return { ok: false, error: 'fingerprint mismatch' };
   if (new Date(rec.expiresAt) < new Date()) return { ok: false, error: 'approval expired' };
-  await appr.updateOne({ _id: id }, { $set: { status: approve ? 'approved' : 'rejected', decidedAt: new Date().toISOString() } });
+  // The record says who decided. Only the owner's decision counts as approval later on.
+  await appr.updateOne({ _id: id }, { $set: { status: approve ? 'approved' : 'rejected', decidedAt: new Date().toISOString(), decidedBy: by } });
   await brainAudit(db, approve ? 'approval_granted' : 'approval_rejected', rec.provider, `est $${rec.estUsd}`);
   return { ok: true, status: approve ? 'approved' : 'rejected' };
 }

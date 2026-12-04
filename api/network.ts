@@ -12,6 +12,7 @@ import { usageAlertsScan, usageAlertsOpen } from './_lib/usage-alerts.js';
 import dns from 'node:dns/promises';
 import net from 'node:net';
 import { countedFilter } from './_lib/budget.js';
+import { providerBlockReason } from './_lib/block-reason.js';
 
 /** A provider URL is "local" when its host is on the user's own machine or LAN; the cloud can never reach it. */
 async function detectLocal(raw: string): Promise<boolean> {
@@ -184,6 +185,8 @@ export async function overview(db: any): Promise<Doc> {
   const dayUsd = new Map<string, number>();
   for (const r of budgetRows.filter((x) => x.day === day)) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + (r.usd ?? 0)).toFixed(4)));
   for (const r of mediaRows) if (r.provider && Number(r.spentUsd) > 0) dayUsd.set(String(r.provider), +(((dayUsd.get(String(r.provider)) ?? 0) + Number(r.spentUsd)).toFixed(4)));
+  const monthUsd = new Map<string, number>();
+  for (const r of budgetRows) monthUsd.set(String(r.provider), +(((monthUsd.get(String(r.provider)) ?? 0) + (r.usd ?? 0)).toFixed(4)));
   const spend = { day: budgetRows.filter((r) => r.day === day).reduce((a, r) => a + (r.usd ?? 0), 0), month: budgetRows.reduce((a, r) => a + (r.usd ?? 0), 0) };
   const providers = all.map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
@@ -200,6 +203,8 @@ export async function overview(db: any): Promise<Doc> {
       health: healthOf(p.id),
       dayUsd: dayUsd.get(p.id) ?? 0,
       state: regLocal.has(p.id) ? (pol.enabled ? 'ready' : 'disabled') : !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+      // One sentence saying why this provider cannot run right now ('' when it can). Shown on the network screen.
+      blockedReason: providerBlockReason({ provider: p.id, credential: c ?? null, policy: pol, global: { ...GLOBAL_DEFAULT, ...(gl ?? {}) }, spentMonth: monthUsd.get(p.id) ?? 0, spentDay: dayUsd.get(p.id) ?? 0 }),
     };
   });
   const brainDoc: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });

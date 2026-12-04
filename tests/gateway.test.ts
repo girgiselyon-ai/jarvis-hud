@@ -69,7 +69,7 @@ test('approvals are bound to the exact request, single use and expiring', async 
   const db = await setup({}, { pricingKnown: false });
   const a = await dispatch(db, req());
   assert.equal(a.status, 'approval_required');
-  assert.equal(a.fingerprint, fingerprint('openai', 'gpt-4o-mini', 'internal', 'hello'));
+  assert.equal(a.fingerprint, fingerprint('openai', 'gpt-4o-mini', 'internal', 'hello', a.estUsd));
   assert.equal((await dispatch(db, req({ approvalId: a.approvalId }))).status, 'approval_required');
   assert.equal((await decideApproval(db, a.approvalId, 'wrong', true)).ok, false);
   assert.equal((await decideApproval(db, a.approvalId, a.fingerprint, true)).ok, true);
@@ -80,6 +80,33 @@ test('approvals are bound to the exact request, single use and expiring', async 
   const b = await dispatch(db, req());
   await decideApproval(db, b.approvalId, b.fingerprint, false);
   assert.equal((await dispatch(db, req({ approvalId: b.approvalId }))).status, 'approval_required');
+});
+
+test('an approval dies when the amount it was shown with changes', async () => {
+  // threshold 0 so every amount needs an approval, which isolates the amount itself.
+  const db = await setup({ approvalThresholdUsd: 0 }, { pricingKnown: false });
+  const a = await dispatch(db, req());
+  assert.equal(a.status, 'approval_required');
+  assert.equal((await decideApproval(db, a.approvalId, a.fingerprint, true)).ok, true);
+  // The provider's price becomes known, so the same request now costs a different amount.
+  await db.collection('net_policy').updateOne({ _id: 'openai' }, { $set: { pricingKnown: true } });
+  const after = await dispatch(db, req({ approvalId: a.approvalId }));
+  assert.equal(after.status, 'approval_required', 'a cheaper or dearer call needs a fresh approval');
+  assert.notEqual(after.fingerprint, a.fingerprint);
+});
+
+test('an approval only counts when the owner decided it', async () => {
+  const db = await setup({}, { pricingKnown: false });
+  const a = await dispatch(db, req());
+  assert.equal((await decideApproval(db, a.approvalId, a.fingerprint, true, 'gateway')).ok, true);
+  assert.equal((await dispatch(db, req({ approvalId: a.approvalId }))).status, 'approval_required');
+  const b = await dispatch(db, req());
+  await decideApproval(db, b.approvalId, b.fingerprint, true);
+  const ok = await dispatch(db, req({ approvalId: b.approvalId }));
+  assert.notEqual(ok.status, 'approval_required');
+  const rec = db.collection('net_approvals').rows.find((r: any) => r._id === b.approvalId);
+  assert.equal(rec.decidedBy, 'owner');
+  assert.equal(rec.requestedBy, 'gateway');
 });
 
 test('budget: reserve then release on failure; provider monthly is the hard stop, daily never blocks, no global pool', async () => {
