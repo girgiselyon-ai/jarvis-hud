@@ -12,6 +12,7 @@ import { runAnalyticsNow, runYoutubeNow } from './_lib/gmedia.js';
 import { decideGwAction, gwCallback, gwDisconnect, gwDisconnectAll, gwLast, gwProbe, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghReview, ghSaveRepos } from './_lib/gitpr.js';
+import { goalAdd, goalLink, goalList, goalProgress, goalReview, goalStatus } from './_lib/goals.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
 import { agentMetrics } from './_lib/data/agent-metrics.js';
@@ -272,6 +273,18 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'profile_decide') r = await profileDecide(db, String(b.id ?? ''), b.approve === true, typeof b.text === 'string' ? b.text : undefined);
         else if (a === 'profile_delete') r = b.confirm === true ? await profileDelete(db, String(b.id ?? '')) : { ok: false, error: 'delete needs confirm' };
         else if (a === 'profile_distill') r = await profileDistill(db);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      if (a.startsWith('goal_')) {
+        let r: any;
+        if (a === 'goal_list') r = { ok: true, ...(await goalList(db)) };
+        else if (a === 'goal_add') r = await goalAdd(db, b);
+        else if (a === 'goal_progress') r = await goalProgress(db, b.id, b.current, b.note);
+        else if (a === 'goal_review') r = await goalReview(db, b.id, b.note);
+        else if (a === 'goal_status') r = await goalStatus(db, b.id, b.status);
+        else if (a === 'goal_link') r = await goalLink(db, b.id, b.kind, b.ref);
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;

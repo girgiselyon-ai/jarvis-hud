@@ -5,6 +5,7 @@ export const DESTS: { id: Dest; label: string; sections: Section[] }[] = [
   { id: 'home', label: 'HOME', sections: [] },
   { id: 'work', label: 'WORK', sections: [
     { id: 'projects', label: 'PROJECTS', desc: 'Your projects and goals.' },
+    { id: 'goals', label: 'GOALS', desc: 'Long-term goals with their measure, review date, and the tasks and promises under them.' },
     { id: 'tasks', label: 'TASKS & ROUTINES', desc: 'One-off tasks and recurring jobs.' },
     { id: 'runs', label: 'RUNS', desc: 'Start an agent run and read its steps and result.' },
     { id: 'pr', label: 'PULL REQUESTS', desc: 'Proposals to change a repo. You approve the exact hash.' },

@@ -46,6 +46,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'selfscan_report',
   // inbound hooks and incidents (phase 3): a delivery or an incident must reach him
   'hook_received', 'incident_opened', 'incident_closed',
+  // goals: a recorded goal, a review he wrote, a status he set
+  'goal_added', 'goal_reviewed', 'goal_status',
   // a due reminder must reach him
   'reminder_due',
   // memory and knowledge outcomes
@@ -70,6 +72,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
   'hook_ignored',
+  'goal_progress', 'goal_link',
   // a review-state check is the owner pressing a button; the state itself shows on the proposal row
   'gh_pr_review',
   // routine success noise

@@ -52,6 +52,7 @@ import { CaptureModeSelector } from './components/CaptureModeSelector';
 import { Viewer } from './components/Viewer';
 import { RoutinesPanel } from './components/RoutinesPanel';
 import { TasksPanel } from './components/TasksPanel';
+import { GoalsPanel } from './components/GoalsPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
 import { TabFrame, SubTabs } from './components/TabFrame';
@@ -180,6 +181,7 @@ function Shell() {
           </>
         )}
         {secId === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
+        {secId === 'goals' && <TabFrame id="goals"><GoalsPanel /></TabFrame>}
         {secId === 'tasks' && (
           <TabFrame id="tasks">
             <SubTabs name="tasks" items={[

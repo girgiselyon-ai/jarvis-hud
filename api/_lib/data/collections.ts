@@ -31,6 +31,7 @@ export const COLLECTIONS = Object.freeze({
   drive_state: { kind: 'config' },
   gh_actions: { kind: 'queue' },
   gh_conf: { kind: 'config' },
+  goals: { kind: 'records' },
   gw_actions: { kind: 'queue' },
   gw_conn: { kind: 'secret' },
   gw_last: { kind: 'config' },

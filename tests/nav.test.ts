@@ -4,7 +4,7 @@ import { DESTS } from '../src/lib/nav.ts';
 
 const EXPECTED: Record<string, string[]> = {
   home: [],
-  work: ['PROJECTS', 'TASKS & ROUTINES', 'RUNS', 'PULL REQUESTS', 'ACTIVITY'],
+  work: ['PROJECTS', 'GOALS', 'TASKS & ROUTINES', 'RUNS', 'PULL REQUESTS', 'ACTIVITY'],
   chat: [],
   library: ['FILES', 'MEMORY & KNOWLEDGE', 'WIKI', 'HELPERS', 'TOOLS (MCP)'],
   settings: ['PROVIDERS', 'ACCESS CENTER', 'USAGE', 'DEVICES & ACCESS', 'SECURITY & AUDIT', 'GOOGLE', 'PREFERENCES', 'HELP'],
@@ -19,7 +19,7 @@ test('every sub-menu item is still there, in its own tab', () => {
 test('section ids are unique across all tabs, so the sidebar can never show the wrong panel', () => {
   const ids = DESTS.flatMap((d) => d.sections.map((s) => s.id));
   assert.equal(new Set(ids).size, ids.length);
-  assert.equal(ids.length, 18);
+  assert.equal(ids.length, 19);
 });
 
 test('every section has an English label and a one-line description', () => {

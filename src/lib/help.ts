@@ -106,6 +106,12 @@ export const TAB_HELP: Record<string, TabHelp> = {
     note: 'Keys and tokens are never in backups or exports.',
   },
 
+  goals: {
+    title: 'GOALS',
+    what: 'A long-term aim with a measure you set, a review you write on a date you chose, and the tasks and promises that sit under it.',
+    steps: ['Add a goal with its measure, unit, target and current number, and how often it should be reviewed. A goal with no measure shows progress as UNKNOWN, never a made-up percentage.', 'PROGRESS writes the real number you give it and is recorded. RECORD REVIEW needs your note: what changed and what is next. That note is the review, and it sets the next date from the cadence.', 'LINK puts an existing task or promise under the goal, so it appears there with its own state. PAUSE, RESUME and MARK DONE are your clicks; JARVIS never marks a goal done for you.', 'When a review date passes, the goal shows REVIEW DUE at the top of the panel and on its card.'],
+    note: 'Everything on this screen is a record you wrote. Nothing here is estimated.',
+  },
   audit: {
     title: 'SECURITY & AUDIT',
     what: 'A read-only self check of this app, plus plain-words defensive notes. It is not a penetration test and cannot prove the app is safe.',

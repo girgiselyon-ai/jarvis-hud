@@ -167,6 +167,16 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'goals', title: 'Goals, their measure and their review', tags: 'goal measure target review cadence progress task promise link due',
+    lines: [
+      'A goal is a long-term aim you record once: the aim, why it matters, a measure with a unit and a target, and how many days between reviews. It lives in WORK > GOALS.',
+      'Progress is the number you write, divided by your target. A goal with no measure shows UNKNOWN, not zero, because there is nothing to divide by.',
+      'A review is a dated note you write: what changed and what is next. Recording it sets the next review date from the cadence, and a goal whose date has passed shows REVIEW DUE.',
+      'A task or a promise can be linked to a goal, and then it appears under that goal with its own state. Linking does not change the task or the promise itself.',
+      'PAUSE, RESUME and MARK DONE are your clicks. JARVIS never marks a goal done, and nothing on the goals screen is an estimate.',
+    ],
+  },
+  {
     id: 'environments', title: 'Data environments, run branches and review', tags: 'environment staging preview production database separate branch run review merge deploy',
     lines: [
       'Three data environments, kept apart by database name. A production deployment uses the production database. A preview deployment uses its own, and a local run uses its own, so nothing built for a test can read or write the live data.',
