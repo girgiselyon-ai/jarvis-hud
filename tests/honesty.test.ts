@@ -143,3 +143,27 @@ test('a claim of logging a fact with no tool behind it is flagged (his coffee ca
   assert.deepEqual(honestyPass(reply, [{ role: 'user', parts: [{ functionResponse: { name: 'core_propose', response: { status: 'executed' } } }] }]).flags, []);
   assert.equal(auditClaims('Noted.', []).length, 1);
 });
+
+test('"safe/kept" without an executed memory tool is flagged (his 17:00 reply)', () => {
+  const reply = 'Your secret is safe with Sirius and Trinity.';
+  assert.equal(honestyPass(reply, []).flags.length, 1);
+  assert.match(honestyPass(reply, []).flags[0], /kept\/safe/);
+  // A memory tool that was called but did not execute proves nothing.
+  const failed = [{ role: 'user', parts: [{ functionResponse: { name: 'remember_fact', response: { status: 'failed' } } }] }];
+  assert.equal(honestyPass(reply, failed).flags.length, 1);
+  // An executed memory tool backs it.
+  const saved = [{ role: 'user', parts: [{ functionResponse: { name: 'remember_fact', response: { status: 'executed' } } }] }];
+  assert.deepEqual(honestyPass(reply, saved).flags, []);
+});
+
+test('SOURCE "your words" is only kept when the reply is mostly made of his words', () => {
+  const his = (text: string) => [{ role: 'user', parts: [{ text }] }];
+  // The exact exchange: he wrote "coffee is the worst thing ever" and got a general statement labelled as his.
+  const invented = honestyPass('Coffee tastes bitter.\nSOURCE: your words', his('coffee is the worst thing ever'));
+  assert.equal(invented.source, 'not your words: general knowledge, not verified');
+  // Restating what he actually wrote keeps the label.
+  const restated = honestyPass('Noted: you hate coffee.\nSOURCE: your words', his('i hate coffe'));
+  assert.equal(restated.source, 'your words');
+  // Any other source is untouched.
+  assert.equal(honestyPass('The sky is blue.\nSOURCE: general knowledge, not verified', his('i hate coffe')).source, 'general knowledge, not verified');
+});

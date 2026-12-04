@@ -48,6 +48,17 @@ export const SYSTEM_INSTRUCTION =
 
 const TEXT_MODEL = 'gemini-flash-lite-latest';
 
+/** A sentence that states a preference or a personal fact has to reach memory before the reply does.
+ *  His case: "i hate coffe" got a chat-only answer with no memory tool call - nothing was saved, and the
+ *  reply still sounded as if it had been. The note below is added per turn, only when the sentence is one. */
+export const PREFERENCE_STATEMENT_RE =
+  /\b(i|i'm|im)\s+(really\s+|honestly\s+|just\s+|kind of\s+|actually\s+)?(love|hate|like|prefer|adore|dislike|can'?t stand|cannot stand|don'?t like|do not like|never|always|stopped|used to)\b|\bremember\b|\bdon'?t forget\b|\bforget that\b|(بحب|بكره|بفضّل|بفضل|مش بحب|مش باحب|عايز|عاوز|دايماً|دائماً|بطلت|افتكر|متنساش|متنسانيش|بكرهه)/i;
+
+export function memoryStatementNote(text: string): string {
+  if (!PREFERENCE_STATEMENT_RE.test(String(text ?? ''))) return '';
+  return ' MEMORY STATEMENT RULE: his last message states a preference or a personal fact about himself. Call remember_fact with that statement (or core_propose when this chat has no project) BEFORE you reply, then say in one short sentence what you saved. If the tool fails, say plainly that nothing was saved and why. Never answer as if it were kept when no memory tool returned ok this turn, and never offer "your secret is safe" or "noted" instead of the tool call. The reply must name what was saved, or say that nothing was.';
+}
+
 /**
  * Native-audio Live models, newest first. The first one the key is entitled
  * to wins; the console logs each refusal before falling through.
@@ -1046,7 +1057,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       // Two-phase like the poll path: peek here, the client renders the RUN RESULTS lines,
       // then confirms via run_announced. A reply that never renders loses nothing.
       runResults = await peekRunResults(dbRef);
-      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef);
+      connNote = await connectionNote(dbRef) + await capabilityNote(dbRef) + await runsNote(dbRef, runResults) + await decisionsNote(dbRef) + recall.note + await paidResultsNote(dbRef) + memoryStatementNote(lastReal);
       ev('context_assembled', { coreChars: coreBlock.length, connChars: connNote.length, project: !!req.body?.project });
       if (recall.hits > 0) ev('memory_recalled', { hits: recall.hits, chars: recall.note.length });
     }

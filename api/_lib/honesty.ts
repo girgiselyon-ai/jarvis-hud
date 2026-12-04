@@ -13,7 +13,7 @@
  */
 
 export const UNCERTAINTY_RULE =
-  'UNCERTAINTY AND SOURCES. When you do not know or are not sure, say "not sure" plainly (in Arabic: "مش متأكد") instead of filling the gap with something plausible. Never invent a fact, a number, a date, a quote, a link or a capability. For every answer that states facts about the world, end the reply with exactly one final line in this form: SOURCE: <where the facts came from>. Name the real origin: the tool that returned it (by name), the web page you read (by name), the user\'s own words in this chat ("your words"), or your own general knowledge, which you must label "general knowledge, not verified". If part of the answer has no source you can name, say that part is not verified instead of guessing. The SOURCE line is metadata for the HUD: keep it short, one line, always in English, and never put anything after it.';
+  'UNCERTAINTY AND SOURCES. When you do not know or are not sure, say "not sure" plainly (in Arabic: "مش متأكد") instead of filling the gap with something plausible. Never invent a fact, a number, a date, a quote, a link or a capability. For every answer that states facts about the world, end the reply with exactly one final line in this form: SOURCE: <where the facts came from>. Name the real origin: the tool that returned it (by name), the web page you read (by name), the user\'s own words in this chat ("your words"), or your own general knowledge, which you must label "general knowledge, not verified". "your words" is only true when the answer repeats what he actually wrote: a fact you added yourself, even on the same subject, is general knowledge and must be labelled that way. If part of the answer has no source you can name, say that part is not verified instead of guessing. The SOURCE line is metadata for the HUD: keep it short, one line, always in English, and never put anything after it.';
 
 export interface HonestyResult {
   /** The reply text with the SOURCE line removed. */
@@ -85,6 +85,14 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
     label: 'a save/store claim',
   },
   {
+    // His case: "Your secret is safe with Sirius and Trinity" about a fact that no memory tool ever saved.
+    // Being kept, safe or noted down is a save claim like any other, and only an executed memory tool backs it.
+    re: /\b(kept|safe with|stored safely|noted down|safely stored)\b|محفوظ|اتحفظ|في أمان|متحفظ/i,
+    backedBy: [],
+    backedByExecuted: ['remember_fact', 'core_propose', 'core_add', 'update_memory', 'core_edit'],
+    label: 'a kept/safe claim',
+  },
+  {
     re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(sent|emailed|mailed|forwarded)\b|بعت|اتبعت|أرسلت|ابعت/i,
     backedBy: ['send', 'mail', 'gmail', 'smtp', 'mcp_call'],
     label: 'a send/email claim',
@@ -147,9 +155,49 @@ export function auditClaims(text: string, toolNames: string[], executedToolNames
   return flags;
 }
 
+/** The words of the last thing the user actually wrote, for judging a "your words" source. */
+export function lastUserTextIn(contents: unknown[]): string {
+  const list = Array.isArray(contents) ? contents : [];
+  for (let i = list.length - 1; i >= 0; i--) {
+    const c = list[i] as { role?: unknown; parts?: unknown[] };
+    if (c?.role !== 'user') continue;
+    const text = (Array.isArray(c.parts) ? c.parts : [])
+      .map((p) => (p as { text?: unknown })?.text)
+      .filter((t): t is string => typeof t === 'string' && t.trim().length > 0)
+      .join(' ')
+      .trim();
+    if (text) return text;
+  }
+  return '';
+}
+
+const contentWords = (text: string): string[] =>
+  String(text ?? '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .split(' ')
+    .filter((w) => w.length > 3);
+
+/** True only when the reply is mostly made of what he actually wrote, so "your words" is a true label. */
+export function sourceIsHisWords(reply: string, userText: string): boolean {
+  const words = contentWords(reply);
+  if (!words.length) return true;
+  const his = contentWords(userText);
+  // Nothing of his in the conversation to compare against: leave the label alone rather than guess.
+  if (!his.length) return true;
+  // A misspelling he typed ("coffe") still counts as his word.
+  const same = (a: string, b: string): boolean => a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b.slice(0, -1)) || b.startsWith(a.slice(0, -1))));
+  const from = words.filter((w) => his.some((h) => same(w, h))).length;
+  return from / words.length >= 0.5;
+}
+
 /** Server-side post-processing for one reply: source extraction + claim audit. */
 export function honestyPass(text: string, contents: unknown[]): HonestyResult {
-  const { text: clean, source } = parseSourceLine(text);
+  const { text: clean, source: parsedSource } = parseSourceLine(text);
+  // A source of "your words" is a claim about where the answer came from, so it is checked like one: an
+  // invented or general-knowledge statement is never labelled as his. His case: "coffee is the worst thing
+  // ever" answered with "Coffee tastes bitter. SOURCE: your words" - he never said that.
+  const source = parsedSource && /your (own )?words/i.test(parsedSource) && !sourceIsHisWords(clean, lastUserTextIn(contents)) ? 'not your words: general knowledge, not verified' : parsedSource;
   const flags = auditClaims(clean, toolNamesIn(contents), executedToolNamesIn(contents));
   return { text: clean, source, flags };
 }
