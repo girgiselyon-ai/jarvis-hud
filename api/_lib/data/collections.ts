@@ -37,6 +37,8 @@ export const COLLECTIONS = Object.freeze({
   gw_products: { kind: 'secret' },
   gw_state: { kind: 'config' },
   gw_watch: { kind: 'config' },
+  hook_events: { kind: 'audit' },
+  incidents: { kind: 'records' },
   know_chunks: { kind: 'records' },
   know_docs: { kind: 'records' },
   limits: { kind: 'config' },

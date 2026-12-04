@@ -44,6 +44,8 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
   'device_paired', 'device_revoked', 'device_pair_failed', 'device_command_expired', 'device_command_hash_mismatch', 'device_command_blocked',
   'mcp_call_failed', 'mcp_call_blocked', 'risk_write_tool', 'dispatch_denied', 'injection_blocked', 'dispatch_retry',
   'selfscan_report',
+  // inbound hooks and incidents (phase 3): a delivery or an incident must reach him
+  'hook_received', 'incident_opened', 'incident_closed',
   // a due reminder must reach him
   'reminder_due',
   // memory and knowledge outcomes
@@ -67,6 +69,7 @@ export const NOTICE_TYPES: ReadonlySet<string> = new Set([
 
 /** Exact types deliberately kept quiet. */
 export const SKIP_TYPES: ReadonlySet<string> = new Set([
+  'hook_ignored',
   // routine success noise
   'mcp_call', 'web_search', 'web_fetch', 'maps_search', 'cf_search', 'paid_tool_proposed', 'paid_tool_approved', 'paid_tool_rejected', 'paid_tool_done', 'manus_task_started', 'manus_task_done', 'run_step', 'wiki_search', 'drive_model_read', 'drive_file_viewed', 'runner_cron_tick', 'dispatch_ok', 'dispatch_mock', 'mock_reply',
   // user-initiated confirmations (the click itself is the feedback)

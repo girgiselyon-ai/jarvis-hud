@@ -19,6 +19,7 @@ import { setLearning } from './_lib/learn.js';
 import { profileList, profileDecide, profileDelete, profileDistill, observeDecision } from './_lib/profile.js';
 import { promiseList, promiseAdd, promisePropose, promiseDecide, promiseClose, findPromise, promiseEdit, promiseCancel } from './_lib/promises.js';
 import { limitsView } from './_lib/limits.js';
+import { listHooks, listIncidents, closeIncident } from './_lib/hooks.js';
 import { studioBuild } from './_lib/studio.js';
 import { runSelfScan } from './_lib/selfscan.js';
 import { mediaCatalog, mediaQuote, mediaRun } from './_lib/media-jobs.js';
@@ -185,6 +186,23 @@ export default async function handler(req: any, res: any): Promise<void> {
         else if (a === 'wiki_approve_draft') r = await wikiApproveDraft(db, String(b.slug ?? ''));
         else if (a === 'wiki_delete') r = b.confirm === true ? await wikiDelete(db, String(b.slug ?? '')) : { ok: false, error: 'delete needs confirm' };
         else if (a === 'wiki_search') r = await wikiSearch(db, String(b.query ?? ''), b.slug ? String(b.slug) : undefined);
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      // Webhooks and incidents live on their own action prefixes: a family without its own block falls through
+      // to "unknown action" and a panel then waits forever, so each new family gets its own branch.
+      if (a.startsWith('hook_')) {
+        let r: any;
+        if (a === 'hook_list') r = { ok: true, rows: await listHooks(db, Number(b.limit) || 40) };
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      if (a.startsWith('incident_')) {
+        let r: any;
+        if (a === 'incident_list') r = { ok: true, rows: await listIncidents(db, b.openOnly === true) };
+        else if (a === 'incident_close') r = b.confirm === true ? await closeIncident(db, String(b.id ?? ''), String(b.note ?? ''), 'owner') : { ok: false, error: 'closing an incident needs confirm' };
         else r = { ok: false, error: 'unknown action' };
         res.status(r.ok ? 200 : 400).json(r);
         return;
