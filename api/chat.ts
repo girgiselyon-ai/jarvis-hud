@@ -430,7 +430,7 @@ const functionDeclarations: ToolDeclaration[] = [
   {
     name: 'core_propose',
     description:
-      'PROPOSE a change to Elyon\'s core memory (personal things and general info that belong to no project). Nothing is saved: Elyon must approve each proposal. Kinds: add, edit, delete. Never include secrets or sensitive data unless he said so.',
+      'PROPOSE a change to Elyon\'s core memory (personal things and general info that belong to no project). Nothing is saved: Elyon must approve each proposal. Kinds: add, edit, delete. Never include secrets or sensitive data unless he said so. If the result carries conflicts, say in plain words what the new entry is in tension with, quoting the other entry\'s own text, and that nothing is saved until he decides. Never resolve it yourself and never overwrite.',
     parameters: { type: 'OBJECT' as const, properties: { kind: { type: 'STRING' as const, enum: ['add', 'edit', 'delete'], description: 'What to propose.' }, text: { type: 'STRING' as const, description: 'Entry text (add/edit), max 500 chars.' }, category: { type: 'STRING' as const, enum: ['personal', 'general'], description: 'personal = about Elyon and his life, general = general info.' }, targetId: { type: 'STRING' as const, description: 'Entry id for edit/delete.' }, importance: { type: 'NUMBER' as const, description: '1-5.' } }, required: ['kind'] },
   },
   {

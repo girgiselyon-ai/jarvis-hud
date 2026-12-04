@@ -57,13 +57,26 @@ export async function coreList(db: any): Promise<Doc> {
   };
 }
 
+/** Every place a saved fact can live. A contradiction is a contradiction whichever store it was saved in, so the
+ *  conflict check reads them all: core memory, and the project memory the chat's remember_fact writes to. */
+export async function allSavedFacts(db: any): Promise<Doc[]> {
+  const core: Doc[] = await db.collection('core_memory').find({}).toArray();
+  let project: Doc[] = [];
+  try {
+    project = await db.collection('memories').find({}).toArray();
+  } catch {
+    project = [];
+  }
+  return [...core, ...project.map((m: Doc) => ({ _id: m._id, text: m.text, category: m.category }))];
+}
+
 export async function coreAdd(db: any, b: Doc, source = 'user'): Promise<Doc> {
   const v = validate(b);
   if (!v.ok) return v;
   const col = db.collection('core_memory');
   if ((await col.countDocuments({})) >= MAX_ENTRIES) return { ok: false, error: `core memory is full (${MAX_ENTRIES}). Delete something first.` };
   const why = sensitiveWhy(v.text);
-  const existing: Doc[] = await col.find({}).toArray();
+  const existing: Doc[] = await allSavedFacts(db);
   const id = 'core-' + crypto.randomBytes(6).toString('hex');
   const now = new Date().toISOString();
   // Sensitive entries start NOT shared with the model. Elyon can switch sharing on for himself.
@@ -88,7 +101,7 @@ export async function coreEdit(db: any, id: string, b: Doc): Promise<Doc> {
   // Becoming sensitive turns sharing off; Elyon can turn it back on.
   const share = sensitive && !cur.sensitive ? false : typeof b.share === 'boolean' ? b.share : cur.share;
   await col.updateOne({ _id: id }, { $set: { text: v.text, category: v.category, importance: v.importance, sensitive, share, updatedAt: new Date().toISOString() } });
-  const conflicts = findConflicts(await col.find({}).toArray(), { _id: id, text: v.text, category: v.category });
+  const conflicts = findConflicts(await allSavedFacts(db), { _id: id, text: v.text, category: v.category });
   await brainAudit(db, 'core_edited', id, v.category);
   return { ok: true, sensitive: why, shared: share, conflicts };
 }
@@ -120,7 +133,7 @@ export async function corePropose(db: any, b: Doc): Promise<Doc> {
   if (pend.length >= 10) return { ok: false, error: 'too many proposals waiting, Elyon must decide on some first' };
   const id = 'cp-' + crypto.randomBytes(6).toString('hex');
   // What it would contradict is recorded with the proposal, so he sees it before deciding, not after.
-  const conflicts = kind === 'delete' ? [] : findConflicts(await db.collection('core_memory').find({}).toArray(), { text: v.text, category: v.category });
+  const conflicts = kind === 'delete' ? [] : findConflicts(await allSavedFacts(db), { text: v.text, category: v.category });
   await col.insertOne({ _id: id, kind, targetId, text: v.text, category: v.category, importance: v.importance, status: 'pending', source: 'model', origin: b.origin ?? null, createdAt: new Date().toISOString(), conflicts });
   await brainAudit(db, 'core_proposed', id, kind);
   return { ok: true, id, conflicts };

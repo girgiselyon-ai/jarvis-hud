@@ -115,3 +115,10 @@ test('a finished-action claim with no tool behind it is flagged', () => {
   assert.deepEqual(auditClaims('The answer is 42.', []), []);
   assert.deepEqual(auditClaims('That is done.', []), []);
 });
+
+test('a claim of logging a fact with no tool behind it is flagged (his coffee case)', () => {
+  const reply = 'Got it, logged that down. You hate coffee.';
+  assert.equal(honestyPass(reply, []).flags.length, 1);
+  assert.deepEqual(honestyPass(reply, [{ role: 'user', parts: [{ functionResponse: { name: 'core_propose', response: { status: 'executed' } } }] }]).flags, []);
+  assert.equal(auditClaims('Noted.', []).length, 1);
+});

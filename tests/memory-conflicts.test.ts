@@ -85,3 +85,16 @@ test('opposite feelings about the same thing are a conflict, typos and all (his 
   assert.equal(conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Loves the coffee machine', 'preference')), null);
   assert.equal(conflictBetween(row('a', 'Hates coffee', 'preference'), row('b', 'Lives in Suez', 'preference')), null);
 });
+
+test('a fact saved in project memory is compared against a core proposal (his coffee case across stores)', async () => {
+  const db = fakeDb();
+  // The first fact went in through remember_fact in a project chat: it lives in `memories`, not in core_memory.
+  await db.collection('memories').insertOne({ _id: 'm1', projectId: 'p1', text: 'Hates coffee', category: 'preferences', at: new Date().toISOString() });
+  const r: any = await corePropose(db, { kind: 'add', text: 'Loves coffee', category: 'preference' });
+  assert.equal(r.ok, true);
+  assert.equal(r.conflicts.length, 1, JSON.stringify(r));
+  assert.match(String(r.conflicts[0].why), /opposite feelings/);
+  // And the entry itself reports the same tension when it is saved straight into core.
+  const added: any = await coreAdd(db, { text: 'Loves coffee', category: 'preference' });
+  assert.equal(added.conflicts.length, 1);
+});

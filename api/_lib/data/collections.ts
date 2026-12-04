@@ -44,6 +44,7 @@ export const COLLECTIONS = Object.freeze({
   mcp_servers: { kind: 'config' },
   media_jobs: { kind: 'queue' },
   media_results: { kind: 'queue' },
+  memories: { kind: 'records' },
   net_active: { kind: 'ephemeral' },
   net_approvals: { kind: 'queue' },
   net_audit: { kind: 'audit' },

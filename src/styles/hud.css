@@ -430,7 +430,11 @@
 /* Cosmos story bar: one row, everything keeps its size, overflow scrolls sideways (Elyon's rule). */
 .cosmos-storybar > * { flex-shrink: 0; }
 .cosmos-chips { display: flex; flex-wrap: wrap; gap: 4px; }
-.cosmos-chip { padding: 2px 6px; font-family: var(--font-mono, monospace); font-size: 9px; letter-spacing: .1em; opacity: .55; }
+/* In the full-screen stage the side panel is narrow: keep the chips on one scrollable row so they can never wrap
+   onto each other or slide under the first card. */
+.cosmos-stage .cosmos-chips { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.cosmos-stage .cosmos-chip { flex: 0 0 auto; }
+.cosmos-chip { padding: 2px 6px; font-family: var(--font-mono, monospace); font-size: 9px; letter-spacing: .1em; opacity: .55; line-height: 1.5; min-height: 18px; }
 .cosmos-chip.active { opacity: 1; }
 .cosmos-side > * { flex-shrink: 0; min-width: 0; }
 .cb { flex-shrink: 0; min-width: 0; }

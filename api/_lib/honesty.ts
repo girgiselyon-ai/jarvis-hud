@@ -80,8 +80,8 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
   {
     // Progressive forms (saving/storing/writing) are audited like completed ones: a false
     // "storing files now" is the same lie as a false "stored".
-    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote|saving|storing|writing)\b|حفظت|اتحفظ|سجلت|اتسجل|بحفظ|بسجل|بكتب/i,
-    backedBy: ['save', 'write', 'store', 'drive', 'file_write', 'mcp_call'],
+    re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(saved|stored|written|wrote|saving|storing|writing|logged|noted|recorded|jotted)\b|حفظت|اتحفظ|سجلت|اتسجل|بحفظ|بسجل|بكتب/i,
+    backedBy: ['save', 'write', 'store', 'drive', 'file_write', 'mcp_call', 'core_propose', 'core_add', 'remember_fact', 'update_memory'],
     label: 'a save/store claim',
   },
   {
