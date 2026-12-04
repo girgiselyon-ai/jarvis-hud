@@ -76,7 +76,7 @@ export function executedToolNamesIn(contents: unknown[]): string[] {
  * tool that ran in this conversation. Matching is deliberately generous:
  * a false flag is a visible note, a false pass is an invented success.
  */
-const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[]; label: string }> = [
+const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[]; exclude?: string[]; label: string }> = [
   {
     // Progressive forms (saving/storing/writing) are audited like completed ones: a false
     // "storing files now" is the same lie as a false "stored".
@@ -91,7 +91,13 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
   },
   {
     re: /\b(i(?:'ve| have)?\s*(?:already\s*)?)?(deleted|removed|trashed|erased|wiped|purged|cleared)\b|مسحت|اتمسح|حذفت|اتحذف/i,
-    backedBy: ['delete', 'trash', 'remove', 'wipe', 'purge', 'clear', 'file_delete', 'mcp_call'],
+    // A deletion is never backed by a tool that was only CALLED: a queued or parked
+    // action deleted nothing. Only a tool whose own result says it executed counts.
+    backedBy: [],
+    backedByExecuted: ['delete', 'trash', 'remove', 'wipe', 'purge', 'clear', 'file_delete', 'mcp_call'],
+    // delete_project only asks the user to press CONFIRM on screen: nothing is deleted
+    // when it runs, so its name must never back a deletion claim.
+    exclude: ['delete_project'],
     label: 'a delete/remove claim',
   },
   {
@@ -99,7 +105,9 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
     // announces a finished action must be backed by a tool that could have done it; a brain answering
     // from general knowledge has run nothing, so the sentence is an invented result, not a report.
     re: /\b(wipe|reset|purge|clear|erase|delete|deletion|removal|cleanup|clean[\s-]?up|uninstall|restore|backup|migration|migrate|import|export|logout)\b\s*(?:is\s+|was\s+|now\s+)*(?:complete|completed|done|finished|successful|succeeded)\b|تم\s*(?:المسح|الحذف|التصفير|النسخ|النقل)/i,
-    backedBy: ['delete', 'trash', 'remove', 'wipe', 'reset', 'clear', 'purge', 'erase', 'restore', 'backup', 'export', 'import', 'logout', 'mcp_call'],
+    backedBy: [],
+    backedByExecuted: ['delete', 'trash', 'remove', 'wipe', 'reset', 'clear', 'purge', 'erase', 'restore', 'backup', 'export', 'import', 'logout', 'mcp_call'],
+    exclude: ['delete_project'],
     label: 'a finished-action claim',
   },
   {
@@ -128,9 +136,11 @@ const CLAIMS: Array<{ re: RegExp; backedBy: string[]; backedByExecuted?: string[
 /** Finds action claims in a reply that no tool result in the conversation backs. */
 export function auditClaims(text: string, toolNames: string[], executedToolNames: string[] = []): string[] {
   const flags: string[] = [];
-  const joined = toolNames.join(' ');
-  const joinedExecuted = executedToolNames.join(' ');
   for (const c of CLAIMS) {
+    // A tool the claim explicitly excludes never backs it, called or executed.
+    const skip = new Set(c.exclude ?? []);
+    const joined = toolNames.filter((n) => !skip.has(n)).join(' ');
+    const joinedExecuted = executedToolNames.filter((n) => !skip.has(n)).join(' ');
     const backed = c.backedBy.some((k) => joined.includes(k)) || (c.backedByExecuted ?? []).some((k) => joinedExecuted.includes(k));
     if (c.re.test(text) && !backed) flags.push(c.label);
   }

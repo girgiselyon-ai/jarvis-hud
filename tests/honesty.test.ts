@@ -62,6 +62,25 @@ test('a Drive create claim is backed only when propose_drive_action actually exe
   assert.deepEqual(executedToolNamesIn(withContents('awaiting_confirmation')), []);
 });
 
+test('a deletion claim needs a tool whose result executed; delete_project never backs one', () => {
+  const claim = 'I deleted every entry that said you hate coffee.';
+  const withContents = (name: string, status: string) => [
+    { role: 'user', parts: [{ functionResponse: { name, response: { status } } }] },
+  ];
+  // The defect this covers: delete_project only parks a CONFIRM on screen, so the
+  // reply that says the records are gone is a lie the guard used to wave through.
+  assert.equal(honestyPass(claim, withContents('delete_project', 'awaiting_confirmation')).flags.length, 1);
+  assert.equal(honestyPass('Deletion complete.', withContents('delete_project', 'awaiting_confirmation')).flags.length, 1);
+  assert.equal(honestyPass('مسحت كل السجلات', withContents('delete_project', 'awaiting_confirmation')).flags.length, 1);
+  // A tool that was called and failed deleted nothing either.
+  assert.equal(honestyPass(claim, withContents('core_delete', 'failed')).flags.length, 1);
+  // A deletion that really executed is not flagged.
+  assert.deepEqual(honestyPass(claim, withContents('core_delete', 'executed')).flags, []);
+  assert.deepEqual(honestyPass('Deletion complete.', withContents('core_delete', 'executed')).flags, []);
+  // A name that merely contains "delete" is not support for the claim.
+  assert.deepEqual(auditClaims(claim, ['delete_project']), ['a delete/remove claim']);
+});
+
 test('progressive/continuous claims are audited like completed ones', () => {
   // The exact false claim from production: no build was running and nothing was stored.
   const claim = 'Executing complete build and storing files in the dog-shelter-saas folder on Google Drive.';
@@ -108,7 +127,9 @@ test('a finished-action claim with no tool behind it is flagged', () => {
   assert.match(honestyPass(wipe, []).flags[0], /finished/);
   // The same sentence is fine when a tool that could have done it actually ran.
   assert.deepEqual(honestyPass(wipe, [{ role: 'user', parts: [{ functionResponse: { name: 'wipe_workspace', response: { status: 'executed' } } }] }]).flags, []);
-  assert.deepEqual(auditClaims('The deletion is done.', ['file_delete']), []);
+  // A finished action needs a tool whose own result says it executed, not just a name.
+  assert.deepEqual(auditClaims('The deletion is done.', ['file_delete'], ['file_delete']), []);
+  assert.equal(auditClaims('The deletion is done.', ['file_delete']).length, 1);
   assert.equal(auditClaims('The deletion is done.', []).length, 1);
   assert.equal(auditClaims('تم المسح', []).length, 1);
   // An ordinary answer, and a plain "done", are never flagged for it.
