@@ -192,12 +192,21 @@ export default async function handler(req: any, res: any): Promise<void> {
         res.status(r.ok ? 200 : 400).json(r);
         return;
       }
-      if (a.startsWith('core_')) {
+      // The agent catalog lives on its own action prefix. It used to sit inside the core_ block, where its name
+      // never matched, so every agent_catalog call fell through to 'unknown action' and the ceilings block could
+      // never load. A prefix of its own is what keeps that from happening again.
+      if (a.startsWith('agent_')) {
         let r: any;
         if (a === 'agent_catalog') r = { ok: true, agents: await agentCatalog(db) };
         else if (a === 'agent_metrics') r = { ok: true, agents: await agentMetrics(db) };
         else if (a === 'agent_ceiling_set') r = await setCeiling(db, String(b.agent ?? b.id ?? ''), b);
-        else if (a === 'core_list') r = { ok: true, ...(await coreList(db)) };
+        else r = { ok: false, error: 'unknown action' };
+        res.status(r.ok ? 200 : 400).json(r);
+        return;
+      }
+      if (a.startsWith('core_')) {
+        let r: any;
+        if (a === 'core_list') r = { ok: true, ...(await coreList(db)) };
         else if (a === 'core_add') r = await coreAdd(db, b);
         else if (a === 'core_edit') r = await coreEdit(db, String(b.id ?? ''), b);
         else if (a === 'core_share') r = await coreShare(db, String(b.id ?? ''), b.share === true);

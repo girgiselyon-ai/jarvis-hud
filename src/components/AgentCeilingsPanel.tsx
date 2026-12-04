@@ -6,43 +6,79 @@ type Signal = { id: string; name: string; runs: number; running: number; done: n
 
 const field = 'min-w-0 bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded-lg px-2.5 py-1.5 font-mono-tech text-xs text-[var(--text-main)] outline-none';
 
+/** One POST to the companion API with a real deadline, so a slow or failing call can never leave the panel waiting. */
+async function post(body: Record<string, unknown>): Promise<{ ok: boolean; status: number; json: any }> {
+  const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify(body), signal: AbortSignal.timeout(15000) });
+  const json = await r.json().catch(() => ({}));
+  return { ok: r.ok, status: r.status, json };
+}
+const why = (r: { ok: boolean; status: number; json: any }): string =>
+  r.ok ? '' : String(r.json?.error ?? r.json?.detail ?? `HTTP ${r.status}`);
+
 /**
  * The agent catalog as the owner sees it: the highest risk and the most spend each agent may reach (declared and
  * changeable here), then what each one actually did, computed on the server from the run and audit records.
  * One block, mounted on HELPERS > AGENT CEILINGS and on the AGENTS tab of REGISTRY, so a ceiling is changed in one
- * place and the numbers are read in one place.
+ * place and the numbers are read in one place. It always ends in one of three visible states: the agents, or a
+ * named error with RETRY, or a load in progress. It never sits on a spinner with no way forward.
  */
 export function AgentCeilings() {
   const [ceilings, setCeilings] = useState<Ceiling[]>([]);
-  const [msg, setMsg] = useState('');
   const [signals, setSignals] = useState<Signal[]>([]);
-  const loadCeilings = async () => {
-    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_catalog' }) });
-    const j = await r.json().catch(() => ({}));
-    if (Array.isArray(j.agents)) setCeilings(j.agents);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const [msg, setMsg] = useState('');
+
+  const load = async (): Promise<void> => {
+    setBusy(true);
+    setErr('');
+    try {
+      const cat = await post({ action: 'agent_catalog' });
+      if (!cat.ok) { setErr(`The agent catalog could not be read: ${why(cat)}.`); return; }
+      const agents = Array.isArray(cat.json?.agents) ? (cat.json.agents as Ceiling[]) : [];
+      if (!agents.length) { setErr('The agent catalog came back empty: no agent to show.'); return; }
+      setCeilings(agents);
+      // The signals are a second, independent read; if it fails the ceilings still work and the failure is named.
+      const met = await post({ action: 'agent_metrics' });
+      if (met.ok && Array.isArray(met.json?.agents)) setSignals(met.json.agents as Signal[]);
+      else setSignals([]);
+    } catch (e) {
+      setErr(`The agent catalog did not answer: ${e instanceof Error ? e.message : 'network error'}.`);
+    } finally {
+      setBusy(false);
+    }
   };
-  useEffect(() => { void loadCeilings(); }, []);
-  useEffect(() => {
-    (async () => {
-      const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_metrics' }) });
-      const j = await r.json().catch(() => ({}));
-      if (Array.isArray(j.agents)) setSignals(j.agents);
-    })();
-  }, []);
+  useEffect(() => { void load(); }, []);
+
   const editCeiling = (id: string, patch: Partial<{ riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }>) =>
     setCeilings((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const saveCeiling = async (c: Ceiling) => {
-    const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_ceiling_set', agent: c.id, riskCeiling: c.riskCeiling, runBudgetUsd: c.runBudgetUsd, monthlyBudgetUsd: c.monthlyBudgetUsd }) });
-    const j = await r.json().catch(() => ({}));
-    setMsg(j.ok ? `${c.name}: saved (${j.agent.riskCeiling}, $${j.agent.runBudgetUsd} a run, $${j.agent.monthlyBudgetUsd} a month).` : String(j.error ?? 'refused'));
-    await loadCeilings();
+    setMsg('');
+    try {
+      const r = await post({ action: 'agent_ceiling_set', agent: c.id, riskCeiling: c.riskCeiling, runBudgetUsd: c.runBudgetUsd, monthlyBudgetUsd: c.monthlyBudgetUsd });
+      const j = r.json;
+      setMsg(r.ok && j?.ok ? `${c.name}: saved (${j.agent.riskCeiling}, $${j.agent.runBudgetUsd} a run, $${j.agent.monthlyBudgetUsd} a month).` : `${c.name}: not saved. ${why(r) || 'refused'}`);
+      if (r.ok && Array.isArray(j?.agents)) setCeilings(j.agents as Ceiling[]);
+      else await load();
+    } catch (e) {
+      setMsg(`${c.name}: not saved. ${e instanceof Error ? e.message : 'network error'}.`);
+    }
   };
+
   return (
     <>
       <div className="flex flex-col gap-1 font-mono-tech text-[10px]" aria-label="Agent ceilings">
         <span className="font-orbitron text-[10px] tracking-widest text-[var(--primary)]">AGENT CEILINGS // R0 read . R1 change inside JARVIS . R2 write to a connected account . R3 send or publish as you . R4 money, deletion, permissions</span>
         <span className="text-[var(--text-soft)]">The highest risk and the most spend each agent may reach, checked at every action. An approval cannot lift a ceiling. Default is R4 and $0 a month, so nothing that runs today is restricted until you lower one.</span>
-        {ceilings.length === 0 && <span className="text-[var(--text-soft)]">Loading the agent catalog...</span>}
+        {ceilings.length > 0 && <span className="text-[var(--text-soft)]">{ceilings.length} agents in the catalog, read from the server just now. Each SAVE is one agent.</span>}
+        {busy && ceilings.length === 0 && <span className="text-[var(--text-soft)]">Reading the agent catalog...</span>}
+        {!busy && ceilings.length === 0 && !err && <span className="text-[var(--text-soft)]">The agent catalog is not loaded.</span>}
+        {err && (
+          <div className="flex flex-wrap items-center gap-2" role="alert">
+            <span className="text-[var(--alert)]">{err}</span>
+            <button type="button" className="hud-btn px-2.5 py-1 tracking-widest" disabled={busy} onClick={() => void load()}>{busy ? 'RETRYING...' : 'RETRY'}</button>
+          </div>
+        )}
         {ceilings.map((c) => (
           <div key={c.id} className="flex items-center gap-2 flex-wrap border border-[rgba(var(--primary-rgb),0.2)] rounded px-2 py-1">
             <span className="min-w-[170px] text-[var(--text-main)]">{c.name}</span>

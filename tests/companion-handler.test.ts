@@ -111,3 +111,22 @@ test('run_announce peeks without marking; run_announced confirms; run_unannounce
   const r4 = await call('POST', { action: 'run_announce' }, s);
   assert.equal(r4.json.runResults.length, 1);
 });
+
+test('the agent catalog actions reach the server: the ceilings block can load, and a save sticks', async () => {
+  const s = await session();
+  // Before the fix these three actions fell through to 'unknown action' and the block could never load.
+  const cat = await call('POST', { action: 'agent_catalog' }, s);
+  assert.equal(cat.status, 200, JSON.stringify(cat.json));
+  assert.ok(Array.isArray(cat.json.agents) && cat.json.agents.length >= 16, 'the catalog comes back');
+  const met = await call('POST', { action: 'agent_metrics' }, s);
+  assert.equal(met.status, 200);
+  assert.ok(Array.isArray(met.json.agents));
+  const id = String(cat.json.agents[0].id);
+  const set = await call('POST', { action: 'agent_ceiling_set', agent: id, riskCeiling: 'R2', runBudgetUsd: 0.25, monthlyBudgetUsd: 2 }, s);
+  assert.equal(set.status, 200, JSON.stringify(set.json));
+  assert.equal(set.json.agent.riskCeiling, 'R2');
+  const again = await call('POST', { action: 'agent_catalog' }, s);
+  const saved = again.json.agents.find((x: any) => x.id === id);
+  assert.equal(saved.riskCeiling, 'R2');
+  assert.equal(saved.monthlyBudgetUsd, 2);
+});

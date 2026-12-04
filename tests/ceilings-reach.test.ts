@@ -26,3 +26,12 @@ test('the registry agents tab shows the same ceilings block, from one component'
   assert.match(panel, /AGENT SIGNALS/);
   assert.match(panel, /Every agent in the catalog/);
 });
+
+test('the ceilings block ends in the agents or a named error with RETRY, never a bare spinner', () => {
+  const panel = rd('components/AgentCeilingsPanel.tsx');
+  assert.match(panel, /RETRY/);
+  assert.match(panel, /role="alert"/);
+  assert.match(panel, /AbortSignal\.timeout\(15000\)/);
+  assert.match(panel, /came back empty/);
+  assert.match(panel, /could not be read/);
+});
