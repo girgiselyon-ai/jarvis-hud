@@ -167,6 +167,16 @@ export const SECTIONS: GuideSection[] = [
     ],
   },
   {
+    id: 'computeruse', title: 'Computer use on your own machine', tags: 'computer use companion paired device approve selftest xdotool powershell screencapture input click',
+    lines: [
+      'Computer use runs on a machine you pair yourself, not on a paid server. SETTINGS -> DEVICES & ACCESS gives you a pairing code, and the companion program in the repository pairs with it and saves its own token to your home folder with owner-only permissions.',
+      'Before pairing, run the companion with --selftest. It prints every command this build knows, whether it is LOW or HIGH risk, what each one needs on this machine (powershell on Windows, osascript on macOS, xdotool and scrot on Linux), and the result of a ping and a system read. It approves nothing and changes nothing.',
+      'Every command goes through the HUD first: it is queued, you approve the exact payload hash, it expires after two minutes, and the device claims it once. A payload whose hash does not match never runs.',
+      'High-risk commands (shell, file writes, launching apps, keyboard and mouse, clipboard write) are marked HIGH both on the server and in the companion, and --local-confirm asks y/N in the companion window before each of them.',
+      'The companion never opens a port. It only makes outbound calls, so it works behind a home router without forwarding anything.',
+    ],
+  },
+  {
     id: 'reply', title: 'Suggesting a reply to an email', tags: 'reply suggestion email gmail approve send thread draft',
     lines: [
       'GOOGLE -> REPLY SUGGESTION takes the id of the email you are answering and the words you want to say. It builds the reply from those words only and shows the exact recipient, subject and body back to you.',

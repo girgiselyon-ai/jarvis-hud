@@ -20,7 +20,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let cfg = {};
 try { cfg = JSON.parse(fs.readFileSync(CFG, 'utf8')); } catch {}
 const base = (arg('url') || cfg.url || '').replace(/\/$/, '');
-if (!base.startsWith('https://') && !base.startsWith('http://localhost') && !base.startsWith('http://127.0.0.1')) {
+const SELFTEST = process.argv.includes('--selftest');
+if (!SELFTEST && !base.startsWith('https://') && !base.startsWith('http://localhost') && !base.startsWith('http://127.0.0.1')) {
   console.error('Need --url https://... (https only)'); process.exit(1);
 }
 
@@ -42,7 +43,7 @@ if (arg('code')) {
   cfg = { url: base, token: j.token, deviceId: j.deviceId };
   console.log('Paired. Token saved to', CFG, '(never shown, never sent anywhere else).');
 }
-if (!cfg.token) { console.error('Not paired. Run with --code.'); process.exit(1); }
+if (!cfg.token && !SELFTEST) { console.error('Not paired. Run with --code.'); process.exit(1); }
 
 const WIN = os.platform() === 'win32', MAC = os.platform() === 'darwin';
 const run = (cmd, args, opts = {}, input) => new Promise((res) => {
@@ -238,6 +239,46 @@ const HANDLERS = {
   },
 };
 const HIGH = new Set(['run_command', 'file_write', 'file_write_binary', 'file_delete', 'open_app', 'input_type', 'input_key', 'mouse_click', 'clipboard_set']);
+// --selftest: prove this machine can serve the commands, before pairing and without approving anything.
+// It runs only the two harmless handlers (ping, system_info) and looks for the tools each command needs.
+if (SELFTEST) {
+  const rows = [];
+  const check = async (name, fn) => {
+    let detail = '';
+    let ok = false;
+    try { const r = await fn(); ok = r.ok !== false; detail = String(typeof r.result === 'object' ? JSON.stringify(r.result) : r.result).slice(0, 120); } catch (e) { detail = e instanceof Error ? e.message : 'error'; }
+    rows.push(`${ok ? 'OK  ' : 'NO  '} ${name}${detail ? ' - ' + detail : ''}`);
+  };
+  console.log('JARVIS companion self-test on ' + os.platform() + ' ' + os.arch() + ', node ' + process.version);
+  await check('ping', () => HANDLERS.ping());
+  await check('system_info', () => HANDLERS.system_info());
+  const tools = WIN ? ['powershell', 'where'] : MAC ? ['osascript', 'screencapture', 'open'] : ['xdotool', 'scrot', 'xclip', 'which'];
+  for (const t of tools) await check('tool ' + t, async () => ({ ok: await which(t), result: (await which(t)) ? 'found' : 'not found' }));
+  const needs = {
+    notify: WIN ? 'powershell' : MAC ? 'osascript' : 'notify-send',
+    open_url: 'the desktop browser',
+    run_command: 'a shell on this machine',
+    file_read: 'nothing extra', file_list: 'nothing extra', file_write: 'nothing extra', file_write_binary: 'nothing extra', file_delete: 'nothing extra',
+    open_app: 'nothing extra',
+    input_type: WIN ? 'powershell' : MAC ? 'osascript' : 'xdotool',
+    input_key: WIN ? 'powershell' : MAC ? 'osascript' : 'xdotool',
+    mouse_click: WIN ? 'powershell' : MAC ? 'osascript' : 'xdotool',
+    screenshot: WIN ? 'powershell' : MAC ? 'screencapture' : 'scrot or import',
+    clipboard_get: WIN ? 'powershell' : MAC ? 'osascript' : 'xclip',
+    clipboard_set: WIN ? 'powershell' : MAC ? 'osascript' : 'xclip',
+    browser_read: 'nothing extra (headless browser inside this file)',
+    browser_shot: 'nothing extra (headless browser inside this file)',
+  };
+  console.log('');
+  console.log('Commands this build knows, and what each one needs here:');
+  for (const [name, need] of Object.entries(needs)) console.log(`  ${HIGH.has(name) ? 'HIGH' : 'LOW '} ${name.padEnd(18)} needs: ${need}`);
+  console.log('');
+  console.log(rows.join('\n'));
+  console.log('');
+  console.log('Nothing was approved, queued or changed by this test. High-risk commands still need your APPROVE in the HUD, and --local-confirm asks y/N here as well.');
+  process.exit(0);
+}
+
 const rl = process.argv.includes('--local-confirm') ? readline.createInterface({ input: process.stdin, output: process.stdout }) : null;
 
 console.log('Polling', base, 'every 5s. Ctrl+C to stop.');
