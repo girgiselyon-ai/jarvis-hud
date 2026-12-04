@@ -2,7 +2,7 @@ import { reportResult } from './toast';
 import { pumpRun } from './runPump';
 import { authHeaders } from './projects';
 import { refreshRadarContacts, setHudTheme, setSubsystemActive, triggerAlert, triggerScanEffect, contactSummary } from './hudActions';
-import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, updateFromBrain, deleteFactById, forgetFacts, listAllFacts, rememberFact, type MemoryCategory } from './projects';
+import { createProject, updateProject, getActiveProject, type ProjectStatus, draftItem, listProjects, searchMemory, switchProject, editFact, deleteFactById, forgetFacts, listAllFacts, rememberFact, type MemoryCategory } from './projects';
 import { forgetMatches } from '../../api/_lib/data/forget';
 import { findConflicts } from '../../api/_lib/data/memory-conflicts';
 import { requestConfirm } from './confirm';
@@ -181,16 +181,26 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
       return { status: 'executed', detail: `${results.length} found: ` + (results.map((x) => `[${x.id}] (${x.project}${x.category ? `/${x.category}` : ''}) ${x.text}`).join(' | ') || 'nothing') };
     }
     case 'update_memory': {
-      const r = updateFromBrain(String(args.match ?? ''), {
+      // Same policy as remember_fact: editing a saved fact inside JARVIS is R1, so it runs directly and
+      // stays undoable. A conflict is reported in plain words, never resolved by overwriting.
+      if (getCaptureMode() === 'manual_only') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to edit it in the Memory panel' };
+      const match = String(args.match ?? '').trim().toLowerCase();
+      const hit = listAllFacts().find(({ fact }) => fact.id === String(args.match ?? '') || fact.text.toLowerCase().includes(match));
+      if (!match || !hit) return { status: 'failed', detail: 'no memory entry matched' };
+      const patch = {
         text: args.text ? String(args.text) : undefined,
         category: args.category as MemoryCategory | undefined,
         importance: args.importance as number | undefined,
         tags: Array.isArray(args.tags) ? (args.tags as string[]) : undefined,
-      });
-      if (r.outcome === 'refused') return { status: 'failed', detail: 'memory capture is manual-only; tell the user to edit it in the Memory panel' };
-      if (r.outcome === 'failed') return { status: 'failed', detail: 'no memory entry matched' };
-      logTerminal(r.outcome === 'saved' ? `MEMORY UPDATED: ${r.text}` : `MEMORY EDIT PROPOSED: ${r.text}`, 'info');
-      return { status: 'executed', detail: r.outcome === 'saved' ? 'updated and undoable' : 'edit proposed; applied after the user approves it' };
+      };
+      const prior = listAllFacts().map(({ fact }) => ({ _id: fact.id, text: fact.text, category: fact.category }));
+      if (!editFact(hit.fact.id, patch)) return { status: 'failed', detail: 'the edit could not be applied' };
+      const next = listAllFacts().find(({ fact }) => fact.id === hit.fact.id)?.fact;
+      const text = next?.text ?? hit.fact.text;
+      const conflicts = findConflicts(prior.filter((f) => f._id !== hit.fact.id), { text, category: next?.category });
+      const tension = conflicts.length ? ` IN TENSION WITH ${conflicts.map((c) => `"${c.text}" (${c.why})`).join('; ')}. Say that plainly in your reply with both entries, and do not resolve or overwrite either.` : '';
+      logTerminal(`MEMORY UPDATED: ${text}${conflicts.length ? ' . TENSION FLAGGED' : ''}`, conflicts.length ? 'warn' : 'info');
+      return { status: 'executed', detail: `updated and undoable.${tension}` };
     }
     case 'forget_fact':
       // The profile list is read over the network, so this case answers with a promise.

@@ -381,7 +381,9 @@ export async function queueDriveAction(db: any, type: unknown, args: unknown, so
   if (v.type === 'mkdir' || v.type === 'write_text') v.args.parentId = v.args.parentId || c.root;
   const id = 'dra-' + crypto.randomBytes(6).toString('hex');
   const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
-  if ((v.type === 'mkdir' || v.type === 'write_text') && conn?.autoCreate !== false && (await inTree(c.token, c.root, String(v.args.parentId), true))) {
+  // His policy: creating a new file or folder inside JARVIS is R2 and runs without a card, so the owner's
+  // own switch no longer gates it. Nothing is ever overwritten, moved or deleted here.
+  if ((v.type === 'mkdir' || v.type === 'write_text') && (await inTree(c.token, c.root, String(v.args.parentId), true))) {
     // Auto lane: only creates something new, only inside JARVIS (checked strictly, even with full access), never over an existing name. DLP already passed above.
     if (await nameTaken(c, String(v.args.parentId), String(v.args.name))) return { ok: false, error: `"${v.args.name}" already exists there. JARVIS never overwrites by creating. Pick another name, or propose an overwrite (needs approval).` };
     const h = driveHash(id, v.type, v.args);
@@ -495,11 +497,10 @@ export async function attachStored(db: any, name: unknown, where: string, size: 
 }
 
 /** Knowledge and wiki storage. Create-only: a folder or text file is added inside JARVIS, nothing is ever overwritten, moved or deleted here.
- *  It follows the same Settings toggle as other automatic creates, and every write is audited. */
+ *  Create-only writes run without approval (his policy: R2 is free), and every write is audited. */
 async function autoOk(db: any): Promise<{ ok: true; c: { token: string; root: string } } | { ok: false; error: string }> {
   const conn: Doc | null = await db.collection('drive_conn').findOne({ _id: 'main' });
   if (!conn) return { ok: false, error: 'Drive is not connected (Settings > Drive)' };
-  if (conn.autoCreate === false) return { ok: false, error: 'switch on "new files and folders inside JARVIS" in Settings > Drive first' };
   const c = await ctx(db);
   return c ? { ok: true, c } : { ok: false, error: 'Drive is not connected' };
 }

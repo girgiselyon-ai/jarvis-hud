@@ -403,7 +403,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
         )}
         {drive?.connected && (
           <label className="flex items-center justify-between font-mono-tech text-[11px] text-[var(--text-main)]">
-            <span>Auto-create new files and folders in JARVIS, no approval <b className="text-[var(--text-dim)]">(delete, overwrite, move always ask)</b></span>
+            <span>New files and folders in JARVIS are created without approval (his policy) <b className="text-[var(--text-dim)]">(delete, overwrite and move always ask; this switch is kept from older setups and no longer asks)</b></span>
             <input type="checkbox" aria-label="Auto-create in Drive" checked={autoV} onChange={(e) => setDAuto(e.target.checked === (drive?.autoCreate !== false) ? null : e.target.checked)} />
           </label>
         )}
