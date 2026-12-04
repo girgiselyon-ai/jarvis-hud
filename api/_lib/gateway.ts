@@ -5,6 +5,7 @@ import { FREE_PRICING_KNOWN } from './provider-records.js';
 import { closeHold, reserveHold } from './budget.js';
 import { screenText } from './guard.js';
 import { classifyFault, withRetry, MAX_ATTEMPTS } from './fault.js';
+import { readPolicies, readGlobalPolicy } from './data/policy.js';
 
 type Doc = Record<string, any>;
 
@@ -90,9 +91,9 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   if (!ad) return deny('unknown provider');
   if (!SENS.includes(r.sensitivity)) return deny('unknown sensitivity');
   if (!r.prompt || r.prompt.length > 8000) return deny('prompt empty or too long');
-  const [gl, pol, cred] = await Promise.all([
-    db.collection('net_policy').findOne({ _id: 'global' }),
-    db.collection('net_policy').findOne({ _id: r.provider }),
+  // Policy and the stored key are read through the data layer: one registry, one written contract per record.
+  const [{ global: gl, policy: pol }, cred] = await Promise.all([
+    readPolicies(db, r.provider),
     db.collection('net_credentials').findOne({ _id: r.provider }),
   ]);
   if (gl?.killSwitch?.active) return deny('kill switch active');
@@ -171,7 +172,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       const ctl = new AbortController();
       const watch = setInterval(async () => {
         try {
-          const g: Doc | null = await db.collection('net_policy').findOne({ _id: 'global' });
+          const g = await readGlobalPolicy(db);
           if (g?.killSwitch?.active) ctl.abort();
         } catch {
           /* ignore */
@@ -193,7 +194,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
         }, {
           maxAttempts: MAX_ATTEMPTS,
           shouldStop: async () => {
-            const g: Doc | null = await db.collection('net_policy').findOne({ _id: 'global' });
+            const g = await readGlobalPolicy(db);
             return !!g?.killSwitch?.active;
           },
           onAttempt: async (fault, attempt) => {
