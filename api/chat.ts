@@ -292,6 +292,19 @@ const functionDeclarations: ToolDeclaration[] = [
     parameters: { type: 'OBJECT' as const, properties: { match: { type: 'STRING' as const, description: 'The conversation id, or a word from its title.' } }, required: ['match'] },
   },
   {
+    name: 'delete_memory_entry',
+    description:
+      'Delete one entry from the knowledge base or the wiki. Nothing is deleted by this call: it asks the user to press CONFIRM on a card naming the entry, and deletion cannot be undone. Found by its title, slug or id; if several match the result lists them and you ask which one. The original Drive files are NOT touched and stay in FILES for a separate approved delete, so say that. Never claim a deletion before it ran.',
+    parameters: {
+      type: 'OBJECT' as const,
+      properties: {
+        kind: { type: 'STRING' as const, enum: ['knowledge', 'wiki'], description: 'knowledge = a document in the knowledge base; wiki = a wiki page.' },
+        match: { type: 'STRING' as const, description: 'Its title, slug or id, or a distinctive part of the title.' },
+      },
+      required: ['kind', 'match'],
+    },
+  },
+  {
     name: 'undo_last',
     description:
       'Undo the last change JARVIS made inside JARVIS that has an undo step: a memory fact added, edited or removed, or a project deleted or edited. Only what the UNDO button can reverse is reversible here. Say plainly what was undone; when the result says there is nothing to undo, say that nothing was undone and do not imply otherwise.',

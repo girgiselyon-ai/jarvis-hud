@@ -42,3 +42,15 @@ test('create_routine is declared and handled, and never claims a run', () => {
   assert.match(gemini, /has not run yet/, 'the reply cannot claim a run');
   assert.match(chat, /can never lift an agent ceiling/, 'the ceiling rule is stated to the model');
 });
+
+test('delete_memory_entry is declared and handled, and only a CONFIRM deletes', () => {
+  const chat = fs.readFileSync('api/chat.ts', 'utf8');
+  const gemini = fs.readFileSync('src/lib/gemini.ts', 'utf8');
+  assert.match(chat, /name: 'delete_memory_entry'/);
+  assert.match(gemini, /case 'delete_memory_entry':/);
+  assert.match(gemini, /know_delete|wiki_delete/, 'deletes through the audited server action');
+  assert.match(gemini, /confirm: true/, 'the server door is only opened by the confirmed card');
+  assert.match(gemini, /cannot be undone/, 'the card says a delete cannot be undone');
+  assert.match(gemini, /Drive files stay untouched/, 'the card says the Drive originals are kept');
+  assert.match(chat, /Never claim a deletion before it ran/, 'the model is told not to claim it early');
+});

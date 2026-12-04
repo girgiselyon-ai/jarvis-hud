@@ -262,6 +262,51 @@ export function executeToolCall(name: string, args: Record<string, unknown>): To
         })
         .catch(() => ({ status: 'failed', detail: 'could not reach the scheduler' } as ToolResult));
     }
+    case 'delete_memory_entry': {
+      // Deleting an entry removes data, so this can only ask: the card names the entry, and only his CONFIRM
+      // runs the delete on the server. The Drive originals are untouched - they are deleted from FILES with
+      // the normal Drive approval - and the reply says so rather than implying the document is gone.
+      const kind = String(args.kind ?? '').trim().toLowerCase() === 'wiki' ? 'wiki' : 'knowledge';
+      const asked = String(args.match ?? '').trim();
+      if (!asked) return { status: 'failed', detail: 'say which entry (its title, slug or id)' };
+      const lower = asked.toLowerCase();
+      const call = async (action: string, extra: Record<string, unknown> = {}) =>
+        fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action, ...extra }) })
+          .then((r) => r.json().catch(() => ({})) as Promise<{ ok?: boolean; error?: string; pages?: unknown[]; docs?: unknown[] }>);
+      const rowsOf = (j: { pages?: unknown[]; docs?: unknown[] }) =>
+        kind === 'wiki'
+          ? (Array.isArray(j.pages) ? j.pages.map((p: any) => ({ id: String(p.slug), title: String(p.title ?? p.slug) })) : [])
+          : (Array.isArray(j.docs) ? j.docs.map((d: any) => ({ id: String(d.id), title: String(d.title ?? d.id) })) : []);
+      return call(kind === 'wiki' ? 'wiki_list' : 'know_list')
+        .then((j) => {
+          const rows = rowsOf(j);
+          if (!rows.length) return { status: 'failed', detail: `there are no ${kind} entries to delete. Nothing changed.` } as ToolResult;
+          const hits = rows.filter((r) => r.id.toLowerCase() === lower || r.title.toLowerCase().includes(lower));
+          if (!hits.length) return { status: 'failed', detail: `no ${kind} entry matches "${asked}". Nothing changed.` } as ToolResult;
+          if (hits.length > 1) return { status: 'failed', detail: `more than one ${kind} entry matches: ${hits.map((h) => `"${h.title}"`).join(', ')}. Ask which one.` } as ToolResult;
+          const target = hits[0];
+          const keeps = 'The original Drive files stay untouched and are deleted separately from FILES with the normal approval.';
+          const r = requestConfirm(
+            `Delete the ${kind} entry "${target.title}"`,
+            kind === 'wiki' ? `The page is removed from the wiki index. ${keeps} This cannot be undone.` : `The index and its chunks are removed. ${keeps} This cannot be undone.`,
+            async () => {
+              const post = await call(kind === 'wiki' ? 'wiki_delete' : 'know_delete', kind === 'wiki' ? { slug: target.id, confirm: true } : { id: target.id, confirm: true });
+              if (post.ok === false) {
+                logTerminal(`${kind.toUpperCase()} DELETE REFUSED: ${String(post.error ?? 'failed').toUpperCase()}`, 'warn');
+                return `the delete was refused: ${String(post.error ?? 'unknown')}`;
+              }
+              const after = rowsOf(await call(kind === 'wiki' ? 'wiki_list' : 'know_list'));
+              const gone = !after.some((x) => x.id === target.id);
+              logTerminal(gone ? `${kind.toUpperCase()} DELETED: ${target.title}` : `${kind.toUpperCase()} DELETE UNVERIFIED: ${target.title}`, gone ? 'info' : 'warn');
+              return gone ? `${kind} entry deleted, and its Drive files were left in place` : 'the delete could not be verified';
+            },
+          );
+          return (r.parked
+            ? { status: 'awaiting_confirmation', outcome: 'pending', detail: `${r.say} It is "${target.title}", and it cannot be undone.` }
+            : { status: 'failed', detail: r.say }) as ToolResult;
+        })
+        .catch(() => ({ status: 'failed', detail: `could not reach the ${kind} store` } as ToolResult));
+    }
     case 'rename_conversation':
     case 'delete_conversation': {
       // Renaming is a change inside JARVIS (R1, no card). Deleting a conversation removes data, so this can
