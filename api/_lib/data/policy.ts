@@ -6,12 +6,18 @@ import { parseNetPolicy } from './contracts.js';
 
 type Doc = Record<string, any>;
 
+// One warning per (row, problem) per instance: a hot read path must not fill the audit with the same line.
+const warned = new Set<string>();
+
 async function readOne(db: any, id: string): Promise<Doc | null> {
   const c = collection(db, 'net_policy');
   const doc = (await c.raw.findOne({ _id: id })) as Doc | null;
   if (!doc) return null;
   const parsed = parseNetPolicy(doc);
   if (!parsed.ok) {
+    const sig = `${id}:${parsed.errors.join('|')}`;
+    if (warned.has(sig) || warned.size > 50) return doc;
+    warned.add(sig);
     try {
       await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type: 'policy_contract', target: id, detail: parsed.errors.join('; ').slice(0, 160) });
     } catch {
