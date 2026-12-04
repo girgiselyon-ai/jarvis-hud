@@ -13,6 +13,22 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Rajdhani:wght@400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet" />
+    <!-- GA4 for the JARVIS property (567259832 / stream "JARVIS HUD"). One tag for the whole app; the SPA
+         route changes are counted by src/lib/analytics.ts. Local hosts never report. -->
+    <script>
+      (function () {
+        var h = location.hostname;
+        if (!h || h === 'localhost' || h === '127.0.0.1' || h === '0.0.0.0' || /\.local$/.test(h)) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-R2S3BY3P1C';
+        document.head.appendChild(s);
+        window.dataLayer = window.dataLayer || [];
+        window.gtag = function () { window.dataLayer.push(arguments); };
+        window.gtag('js', new Date());
+        window.gtag('config', 'G-R2S3BY3P1C', { send_page_view: true });
+      })();
+    </script>
 </head>
 <body data-theme="base">
     <div id="root"></div>

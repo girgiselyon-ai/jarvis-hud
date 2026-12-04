@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client';
 import App from './App';
 import { CrashGuard } from './components/CrashGuard';
 import { COPY } from './lib/copy';
+import { watchRouteChanges } from './lib/analytics';
 import './styles/hud.css';
 
 const container = document.getElementById('root');
@@ -14,6 +15,9 @@ createRoot(container).render(
     <CrashGuard><App /></CrashGuard>
   </StrictMode>,
 );
+
+// GA4: count every hash route change (the tag in index.html counts only the first load).
+watchRouteChanges();
 
 // PWA: register the service worker so the HUD is installable. No push subscription
 // here: closed-app reminders need Elyon's own VAPID keys step (roadmap, parked).
