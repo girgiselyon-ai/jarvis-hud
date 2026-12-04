@@ -215,22 +215,44 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
     } catch { /* keep last known */ }
   }, []);
   useEffect(() => { void loadDrive(); }, [loadDrive]);
-  type GwProduct = { id: string; label: string; connected: boolean; level: 'read' | 'write' | null; since: string | null; levels: string[] };
+  type GwProduct = { id: string; label: string; connected: boolean; level: 'read' | 'write' | null; since: string | null; levels: string[]; note?: string; email?: string | null };
+  type GwProbeRow = { id: string; label: string; live: boolean; error: string | null };
   const [gw, setGw] = useState<{ configured: boolean; connected: boolean; email: string | null; scopes?: string | null; products?: GwProduct[] } | null>(null);
-  const [dGw, setDGw] = useState<boolean | null>(null);
   const [dGwp, setDGwp] = useState<Record<string, { on: boolean; level: 'read' | 'write' } | null>>({});
+  const [gwLast, setGwLast] = useState<{ at: string; partial: { product: string; level: string }[]; missing: string[] } | null>(null);
+  const [gwProbe, setGwProbe] = useState<{ at: string; rows: GwProbeRow[] } | null>(null);
+  const [gwProbing, setGwProbing] = useState(false);
   const [gwNote, setGwNote] = useState(() => {
     const q = new URLSearchParams(window.location.search).get('gw');
-    return q === 'connected' ? 'Google connected.' : q === 'failed' ? 'The Google connection failed or expired, or the granted permissions did not match the request exactly. Nothing was saved. Try again.' : '';
+    if (q === 'connected') return 'Google connected. Checking every product against Google now.';
+    if (q === 'partial') return 'Google connected part of it. What it did not grant is listed under STEP 2 OF 2 below.';
+    if (q === 'failed') return 'The Google connection failed or expired, or the granted permissions did not match the request exactly. Nothing was saved. Try again.';
+    return '';
   });
   const loadGw = useCallback(async () => {
     try {
       const r = await fetch('/api/companion?gwstatus=1', { headers: authHeaders() });
-      if (r.ok) setGw(await r.json());
+      if (r.ok) { const j = await r.json(); setGw(j); setGwLast(j.last ?? null); }
     } catch { /* keep last known */ }
   }, []);
+  const runGwProbe = useCallback(async () => {
+    setGwProbing(true);
+    try {
+      const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'gw_probe' }) });
+      const j = await r.json();
+      if (r.ok) {
+        setGwProbe({ at: String(j.at ?? ''), rows: (j.probe ?? []) as GwProbeRow[] });
+        if (j.products) setGw((cur) => (cur ? { ...cur, products: j.products as GwProduct[] } : cur));
+        setGwLast(j.last ?? null);
+      } else setGwNote(String(j.error ?? 'the connection check failed'));
+    } catch { setGwNote('the connection check failed'); }
+    setGwProbing(false);
+  }, []);
   useEffect(() => { void loadGw(); }, [loadGw]);
-  const gwOn = dGw ?? !!gw?.connected;
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get('gw');
+    if (q === 'connected' || q === 'partial') void runGwProbe();
+  }, [runGwProbe]);
   const [web, setWeb] = useState<{ enabled: boolean; keyed: boolean } | null>(null);
   const [dWeb, setDWeb] = useState<boolean | null>(null);
   useEffect(() => { void fetch('/api/companion?webstatus=1', { headers: authHeaders() }).then((r) => r.json()).then(setWeb).catch(() => undefined); }, []);
@@ -247,7 +269,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
   const [dBrain, setDBrain] = useState<string | null>(null);
   const [dWake, setDWake] = useState<boolean | null>(null);
   const wake = useWake();
-  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null || dGw !== null || Object.values(dGwp).some(Boolean);
+  const dirty = dIdle !== null || dTitle !== null || dBrain !== null || dWake !== null || dDrive !== null || dAuto !== null || dWeb !== null || Object.values(dGwp).some(Boolean);
   const idleV = dIdle ?? getIdleMinutes();
   const titleV = dTitle ?? getAutoTitle();
   const saveSettings = async () => {
@@ -258,12 +280,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
     if (dBrain !== null) { await loadBrain({ action: 'set_brain', brain: dBrain }); changed.push(`brain=${dBrain}`); }
     if (dWeb !== null) { const r = await driveCall('web_enable', { on: dWeb }); setWeb(r.j as never); changed.push(`webSearch=${dWeb}`); }
     if (dAuto !== null) { await driveCall('drive_auto_create', { on: dAuto }); changed.push(`driveAutoCreate=${dAuto}`); }
-    if (dGw === false) { await driveCall('gw_disconnect'); changed.push('gmailCalendar=off'); setGwNote('Gmail and Calendar disconnected. Access revoked at Google and the saved token deleted.'); }
-    if (dGw === true) {
-      const r = await driveCall('gw_start');
-      if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, 'gmailCalendar=connect requested'].join(' ') }); window.location.href = r.j.url; return; }
-      setGwNote(r.j.error ?? 'could not start the connection');
-    }
+    // ONE path for every Google row, Gmail + Calendar included: one checklist, one SAVE, one consent.
     const appliedProducts: string[] = [];
     const connectAll: { product: string; level: 'read' | 'write' }[] = [];
     for (const [pid, d] of Object.entries(dGwp)) {
@@ -278,6 +295,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
       if (r.ok && r.j.url) { await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: [...changed, `google combined consent requested: ${connectAll.map((x) => `${x.product}(${x.level})`).join(',')}`].join(' ') }); window.location.href = r.j.url; return; }
       setGwNote(r.j.error ?? 'could not start the connection');
     }
+    if (appliedProducts.length) { await loadGw(); await runGwProbe(); }
     if (dDrive === false) { await driveCall('drive_disconnect'); changed.push('drive=off'); setDriveNote('Google Drive disconnected. Big files are not stored anywhere until Drive is connected again. Files already in your Drive stay there.'); }
     if (dDrive === true) {
       const r = await driveCall('drive_start');
@@ -287,9 +305,9 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
     await loadDrive();
     await loadGw();
     await loadBrain({ action: 'log_settings_save', scope: 'settings', detail: changed.join(' ') });
-    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); setDGwp((m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => v && !appliedProducts.includes(k))));
+    setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGwp((m) => Object.fromEntries(Object.entries(m).filter(([k, v]) => v && !appliedProducts.includes(k))));
   };
-  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGw(null); setDGwp({}); };
+  const discardSettings = () => { setDIdle(null); setDTitle(null); setDBrain(null); setDWake(null); setDDrive(null); setDAuto(null); setDWeb(null); setDGwp({}); };
   const brainSel = dBrain ?? brain;
   const brainState = brainSel === 'groq' ? 'real' : brainInfo[brainSel] ?? '';
   const [pending, setPending] = useState<{ bundle: unknown; counts: ImportCounts; name: string } | null>(null);
@@ -298,7 +316,7 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
   const secs = [
     { id: 'general', label: 'GENERAL', badge: dIdle !== null || dTitle !== null || dBrain !== null ? '*' : '' },
     { id: 'drive', label: 'DRIVE AND BACKUP', badge: dDrive !== null || dAuto !== null ? '*' : '' },
-    { id: 'google', label: 'GOOGLE', badge: dGw !== null || Object.values(dGwp).some(Boolean) ? '*' : '' },
+    { id: 'google', label: 'GOOGLE', badge: Object.values(dGwp).some(Boolean) || (gwLast?.partial.length ?? 0) > 0 ? '*' : '' },
     { id: 'web', label: 'SEARCH AND VOICE', badge: dWeb !== null || dWake !== null ? '*' : '' },
     { id: 'data', label: 'EXPORT AND IMPORT' },
     { id: 'security', label: 'SECURITY AND ABOUT' },
@@ -405,47 +423,29 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
       )}
       {sec === 'google' && (
         <>
-          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Your Google products in one place. Each product has its own switch, its own permission level. Tick the ones you want, pick levels, press SAVE once: ONE Google consent screen covers them all. The consent you give at connect time covers what that product may do at that level: JARVIS never asks again for a permission a connection already granted, and anything beyond the level waits until you raise it here.</div>
-      <div className="flex flex-col gap-1">
-        <div className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
-          <span>Gmail and Calendar{gw?.connected ? <b className="text-[var(--primary)]"> CONNECTED{gw.email ? ` . ${gw.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
-          {gwOn ? (
-            <button type="button" aria-label="Disconnect Gmail and Calendar" className="hud-btn px-2.5 py-1 text-[10px] shrink-0" style={{ color: 'var(--alert)' }} onClick={() => setDGw(gw?.connected ? false : null)}>{gw?.connected ? (dGw === false ? 'DISCONNECT (UNSAVED)' : 'DISCONNECT') : 'CANCEL CONNECT'}</button>
-          ) : (
-            <button type="button" aria-label="Connect with Google" className="google-btn shrink-0" onClick={() => setDGw(gw?.connected ? null : true)}>
-              <svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.9 1.2 8 3l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>
-              {dGw === true ? 'CONNECT WITH GOOGLE (UNSAVED)' : 'CONNECT WITH GOOGLE'}
-            </button>
-          )}
-        </div>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Separate from Drive: its own Google consent with exactly four permissions: read mail, send mail, move mail to the trash (never a permanent delete), and events on calendars you own. Turn on, press SAVE, and Google asks you to allow JARVIS. Every read, send, trash and calendar change is a proposal below that you approve or reject: nothing runs on its own, and approvals expire after 15 minutes. Turning it off revokes the access at Google and deletes the saved token.{gw && !gw.configured && ' Server setup is still missing (Google client id and secret), so connecting is not possible yet.'}</span>
-        {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
-        {gw?.connected && <GwApprovals />}
-        {gw?.connected && <GwWatch />}
-      </div>
-      <div className="flex flex-col gap-2 border-t border-[var(--panel-border)] pt-2">
-        <span className="font-mono-tech text-[10px] tracking-widest text-[var(--text-dim)]">MORE GOOGLE PRODUCTS</span>
+          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every Google product in ONE checklist, Gmail and Calendar included. Tick what you want, pick a level for each, press SAVE once: ONE Google consent screen covers everything you ticked, at the level you chose. The consent covers that row at that level, so JARVIS never asks again for a permission a connection already granted. After every connect the screen checks each row against Google for real and shows the answer per row.</div>
+      <div className="flex flex-col gap-2">
         {(gw?.products ?? []).map((p) => {
           const d = dGwp[p.id];
           const on = d?.on ?? p.connected;
           const lvl: 'read' | 'write' = d?.level ?? (p.level ?? 'read');
-          const unchanged = on === p.connected && lvl === (p.level ?? 'read');
+          const changed = on !== p.connected || lvl !== (p.level ?? 'read');
+          const pr = gwProbe?.rows.find((x) => x.id === p.id);
           return (
-            <div key={p.id} className="flex flex-col gap-1">
+            <div key={p.id} className="flex flex-col gap-1 border-t border-[var(--panel-border)] pt-1.5">
               <label className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
-                <span>{p.label}{p.connected ? <b className="text-[var(--primary)]"> CONNECTED . {p.level === 'write' ? 'READ + WRITE + EDIT' : 'READ ONLY'}</b> : <b className="text-[var(--alert)]"> OFF</b>}</span>
+                <span>{p.label}{p.connected ? <b className="text-[var(--primary)]"> CONNECTED . {p.level === 'write' ? 'READ + WRITE + EDIT' : 'READ ONLY'}{p.email ? ` . ${p.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
                 <input type="checkbox" aria-label={`${p.label} on off`} checked={on} onChange={(e) => {
                   const nextOn = e.target.checked;
                   setDGwp((m) => {
-                    const next = { on: nextOn, level: lvl };
                     const same = nextOn === p.connected && lvl === (p.level ?? 'read');
-                    return { ...m, [p.id]: same ? null : next };
+                    return { ...m, [p.id]: same ? null : { on: nextOn, level: lvl } };
                   });
                 }} />
               </label>
               {on && p.levels.length > 1 && (
                 <label className="flex items-center justify-between gap-3 font-mono-tech text-[10px] text-[var(--text-dim)]">
-                  <span>Permission level{d && !unchanged ? ' (UNSAVED)' : ''}</span>
+                  <span>Permission level</span>
                   <select aria-label={`${p.label} permission level`} className="hud-btn px-2 py-0.5 text-[10px]" value={lvl} onChange={(e) => {
                     const nextLvl = e.target.value as 'read' | 'write';
                     setDGwp((m) => {
@@ -459,11 +459,32 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
                 </label>
               )}
               {on && p.levels.length === 1 && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read only: this product has no write level here.</span>}
-              {d && !unchanged && on && (!p.connected || (p.level ?? 'read') !== lvl) && <span className="font-mono-tech text-[10px] text-[var(--alert)]">UNSAVED - SAVE takes you to Google's consent for exactly this product.</span>}
+              {p.note && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{p.note}</span>}
+              {pr && <span className="font-mono-tech text-[10px]" style={{ color: pr.live ? 'var(--primary)' : 'var(--alert)' }}>{pr.live ? 'Google accepts the saved access.' : `Google says: ${pr.error ?? 'not connected'}`}</span>}
+              {d && changed && on && <span className="font-mono-tech text-[10px] text-[var(--alert)]">UNSAVED - SAVE asks Google once for every row you changed.</span>}
             </div>
           );
         })}
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Turning a product on, or raising its level, opens Google's consent for exactly that product when you press SAVE (ONE Google consent screen covers everything you ticked, each product at the level you chose). Turning one off revokes its access at Google and deletes the saved token.</span>
+        {gwLast && gwLast.partial.length > 0 && (
+          <div className="flex flex-col gap-1 border border-[var(--alert)] p-2">
+            <span className="font-mono-tech text-[10px] tracking-widest" style={{ color: 'var(--alert)' }}>STEP 2 OF 2: GOOGLE DID NOT GRANT EVERYTHING</span>
+            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Google came back without granting {gwLast.partial.map((x) => gw?.products?.find((q) => q.id === x.product)?.label ?? x.product).join(', ')}. Google treats the mail permissions as sensitive and can ask for them in a separate screen: that is why this is a second step and not a silent gap. Nothing else was changed.</span>
+            <button type="button" className="hud-btn px-2 py-0.5 text-[10px] self-start" onClick={async () => {
+              const r = await driveCall('gw_products_start', { selection: gwLast.partial });
+              if (r.ok && r.j.url) { window.location.href = r.j.url; return; }
+              setGwNote(r.j.error ?? 'could not start step 2');
+            }}>ASK GOOGLE FOR THE REST (STEP 2 OF 2)</button>
+          </div>
+        )}
+        <div className="flex items-center justify-between gap-3 border-t border-[var(--panel-border)] pt-2 font-mono-tech text-[10px] text-[var(--text-dim)]">
+          <span>{gwProbing ? 'Checking every row against Google...' : gwProbe ? `${gwProbe.rows.filter((r) => r.live).length} of ${gwProbe.rows.length} row(s) live at the last check${gwProbe.at ? ` (${new Date(gwProbe.at).toLocaleString()})` : ''}.` : 'Not checked against Google yet in this session.'}</span>
+          <button type="button" className="hud-btn px-2 py-0.5 text-[10px] shrink-0" onClick={() => void runGwProbe()} disabled={gwProbing}>{gwProbing ? 'CHECKING...' : 'CHECK EVERY ROW NOW'}</button>
+        </div>
+        {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
+        {gw && !gw.configured && <span className="font-mono-tech text-[10px] text-[var(--alert)]">Server setup is still missing (Google client id and secret), so connecting is not possible yet.</span>}
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Switching a row off deletes its saved access here. When several rows came from the same Google consent they share one grant, so nothing is revoked at Google until the last row sharing it is switched off. Google's own rule: revoking one token cancels every token the project holds for that account, which is exactly why JARVIS now shares one consent instead of revoking one row and killing the rest.</span>
+        {gw?.connected && <GwApprovals />}
+        {gw?.connected && <GwWatch />}
       </div>
         </>
       )}

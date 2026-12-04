@@ -45,15 +45,95 @@ export const gwProductScope = (product: unknown, level: unknown): string | null 
   return p?.levels[String(level)] ?? null;
 };
 
-/** Live per-product state for the Google settings tab and the brain's connection note. */
+/** Gmail + Calendar as ONE entry in the same checklist (Elyon, 2026-12-04: one checklist, one SAVE, one consent).
+ *  They stay one row because the four approved scopes are the only mail/calendar scopes he approved: there is no
+ *  calendar-only read scope in the bundle, so splitting the row would mean asking Google for a NEW scope.
+ *  Storage stays the gw_conn document, so every existing Gmail/Calendar action keeps working unchanged.
+ *  READ ONLY asks for read mail + events on calendars you own; READ + WRITE + EDIT adds send mail and trash. */
+export const GW_GMAILCAL = Object.freeze({
+  id: 'gmailcal',
+  label: 'Gmail + Calendar',
+  levels: Object.freeze({
+    read: Object.freeze(['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.events.owned']),
+    write: GW_SCOPES,
+  }) as Readonly<Record<string, readonly string[]>>,
+});
+
+/** Every row the unified checklist can ask for: the five products plus Gmail + Calendar. */
+export const GW_SELECTION_IDS: readonly string[] = Object.freeze([GW_GMAILCAL.id, ...Object.keys(GW_PRODUCTS)]);
+
+/** The exact scope list a checklist row+level asks for, or null when the pair is not allowed. */
+export function gwSelectionScopes(product: unknown, level: unknown): string[] | null {
+  const id = String(product ?? '');
+  if (id === GW_GMAILCAL.id) {
+    const lv = GW_GMAILCAL.levels[String(level)];
+    return lv ? [...lv] : null;
+  }
+  const one = gwProductScope(id, level);
+  return one ? [one] : null;
+}
+
+/** Live per-row state for the Google settings checklist and the brain's connection note. */
 export async function gwProductsStatus(db: any): Promise<Doc[]> {
   const out: Doc[] = [];
+  const gc: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
+  const gcScopes = String(gc?.scopes ?? '');
+  const gcLevel: GwLevel = /gmail\.send/.test(gcScopes) ? 'write' : 'read';
+  out.push({
+    id: GW_GMAILCAL.id,
+    label: GW_GMAILCAL.label,
+    connected: !!gc?.ct,
+    level: gc?.ct ? gcLevel : null,
+    scope: gc?.ct ? GW_GMAILCAL.levels[gcLevel].join(' ') : null,
+    since: gc?.since ?? null,
+    levels: ['read', 'write'],
+    email: gc?.email ?? null,
+    note: 'One Google permission covers Gmail and Calendar together: read mail, send mail, move mail to the trash (never a permanent delete) and events on calendars you own. At READ ONLY, sending and trashing stay off.',
+  });
   for (const [id, p] of Object.entries(GW_PRODUCTS)) {
     const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
     const level: GwLevel = c?.level === 'write' && 'write' in p.levels ? 'write' : 'read';
     out.push({ id, label: p.label, connected: !!c?.ct, level: c?.ct ? level : null, scope: c?.ct ? gwProductScope(id, level) : null, since: c?.since ?? null, levels: Object.keys(p.levels) });
   }
   return out;
+}
+
+/** What the last combined consent actually got from Google, so the HUD can show "step 2 of 2" instead of a silent gap. */
+export async function gwLast(db: any): Promise<Doc | null> {
+  const d: Doc | null = await db.collection('gw_last').findOne({ _id: 'main' });
+  return d ? { at: d.at, partial: d.partial ?? [], missing: d.missing ?? [] } : null;
+}
+
+/** Probe every connected row against Google's token endpoint and report the REAL state per row.
+ *  A stored connection that Google no longer accepts is switched off here, with Google's own error kept.
+ *  This is what stops a product from sitting there marked CONNECTED while it is dead. */
+export async function gwProbe(db: any): Promise<Doc> {
+  const key = masterKey();
+  const rows = await gwProductsStatus(db);
+  const out: Doc[] = [];
+  for (const p of rows) {
+    if (!p.connected) { out.push({ id: p.id, label: p.label, live: false, error: 'not connected' }); continue; }
+    const rec: Doc | null = p.id === GW_GMAILCAL.id ? await db.collection('gw_conn').findOne({ _id: 'main' }) : await db.collection('gw_products').findOne({ _id: p.id });
+    if (!rec?.ct || !key || !gwConfigured()) { out.push({ id: p.id, label: p.label, live: false, error: 'no saved access on the server' }); continue; }
+    let err = '';
+    try {
+      const r = await fetch('https://oauth2.googleapis.com/token', {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ client_id: process.env.GOOGLE_CLIENT_ID as string, client_secret: process.env.GOOGLE_CLIENT_SECRET as string, refresh_token: open(rec, key), grant_type: 'refresh_token' }),
+      });
+      const j: any = await r.json().catch(() => ({}));
+      if (r.ok && j.access_token) { out.push({ id: p.id, label: p.label, live: true, error: null }); continue; }
+      err = `${String(j?.error ?? `HTTP ${r.status}`)}${j?.error_description ? `: ${String(j.error_description).replace(/\s+/g, ' ').slice(0, 120)}` : ''}`;
+      if (j?.error === 'invalid_grant') {
+        if (p.id === GW_GMAILCAL.id) await db.collection('gw_conn').deleteOne({ _id: 'main' });
+        else await db.collection('gw_products').deleteOne({ _id: p.id });
+        await audit(db, p.id === GW_GMAILCAL.id ? 'gw_disconnected' : 'gw_product_disconnected', 'gworkspace', `${p.label}: Google rejected the saved access (${err}), so JARVIS switched it off`);
+      }
+    } catch (e: any) { err = String(e?.message ?? e).slice(0, 120); }
+    out.push({ id: p.id, label: p.label, live: false, error: err || 'Google did not answer' });
+  }
+  await audit(db, 'gw_probe', 'gworkspace', out.map((x) => `${x.id}:${x.live ? 'live' : 'dead'}`).join(' '));
+  return { at: new Date().toISOString(), products: out };
 }
 
 const audit = async (db: any, type: string, target: string, detail = ''): Promise<void> => {
@@ -124,12 +204,40 @@ export async function gwCallback(db: any, host: string, code: string, state: str
   if (Array.isArray(st.selection)) {
     const sel: { product: string; level: string }[] = st.selection;
     const want = new Set<string>();
-    for (const x of sel) { const sc = gwProductScope(x.product, x.level); if (sc) want.add(sc); }
-    if (!sel.length || want.size !== sel.length) { await audit(db, 'gw_product_connect_failed', 'gworkspace', 'combined selection invalid, refused'); return { ok: false, error: 'scope' }; }
-    if (granted.size !== want.size || ![...want].every((x) => granted.has(x))) { await audit(db, 'gw_product_connect_failed', 'gworkspace', `combined consent: granted scopes do not match the ${want.size} selected exactly, refused`); return { ok: false, error: 'scope' }; }
+    let bad = !sel.length;
+    for (const x of sel) {
+      const sc = gwSelectionScopes(x.product, x.level);
+      if (!sc) { bad = true; break; }
+      for (const s of sc) want.add(s);
+    }
+    if (bad) { await audit(db, 'gw_product_connect_failed', 'gworkspace', 'combined selection invalid, refused'); return { ok: false, error: 'scope' }; }
+    const missing = [...want].filter((s) => !granted.has(s));
+    if (granted.size !== want.size || missing.length) {
+      // Google granted less than we asked for. Remember exactly which rows are still missing their consent so the
+      // HUD can show it as "step 2 of 2" with the real reason, instead of leaving a product silently unconnected.
+      const stillNeeded = sel
+        .filter((x) => (gwSelectionScopes(x.product, x.level) as string[]).some((s) => !granted.has(s)))
+        .map((x) => ({ product: x.product, level: x.level }));
+      await db.collection('gw_last').updateOne({ _id: 'main' }, { $set: { at: new Date().toISOString(), partial: stillNeeded, missing: missing.map((s) => s.split('/auth/').pop() ?? s) } }, { upsert: true });
+      await audit(db, 'gw_product_connect_failed', 'gworkspace', `combined consent: Google granted ${granted.size} of ${want.size} scopes, ${stillNeeded.length} row(s) still need consent`);
+      return { ok: false, error: 'partial' };
+    }
     const grp = crypto.randomBytes(8).toString('hex');
     const since = new Date().toISOString();
-    for (const x of sel) await db.collection('gw_products').updateOne({ _id: x.product }, { $set: { ...seal(j.refresh_token, key), level: x.level === 'write' ? 'write' : 'read', since, grp } }, { upsert: true });
+    const gc = sel.find((x) => x.product === GW_GMAILCAL.id);
+    for (const x of sel) {
+      if (x.product === GW_GMAILCAL.id) continue;
+      await db.collection('gw_products').updateOne({ _id: x.product }, { $set: { ...seal(j.refresh_token, key), level: x.level === 'write' ? 'write' : 'read', since, grp } }, { upsert: true });
+    }
+    if (gc) {
+      let email: string | null = null;
+      try {
+        const a: any = await (await fetch('https://gmail.googleapis.com/gmail/v1/users/me/profile?fields=emailAddress', { headers: { authorization: `Bearer ${j.access_token}` } })).json();
+        email = typeof a?.emailAddress === 'string' ? a.emailAddress.slice(0, 120) : null;
+      } catch { /* the account label is optional */ }
+      await db.collection('gw_conn').updateOne({ _id: 'main' }, { $set: { ...seal(j.refresh_token, key), email, scopes: (gwSelectionScopes(GW_GMAILCAL.id, gc.level) as string[]).join(' '), since, grp } }, { upsert: true });
+    }
+    await db.collection('gw_last').deleteOne({ _id: 'main' });
     await audit(db, 'gw_product_connected', 'gworkspace', `combined consent: ${sel.map((x) => `${x.product} ${x.level === 'write' ? 'read+write+edit' : 'read-only'}`).join(', ')}`.slice(0, 150));
     return { ok: true };
   }
@@ -161,7 +269,11 @@ export async function gwDisconnect(db: any): Promise<{ ok: boolean; revoked: boo
   const c: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
   let revoked = false;
   const key = masterKey();
-  if (c?.ct && key) {
+  // Google's revoke endpoint kills EVERY token for the whole Cloud project, not just this one (see
+  // https://developers.google.com/identity/protocols/oauth2/native-app: "Revocation removes all OAuth 2.0 scopes
+  // previously granted to a project"). So when other connected products share this consent, only the local copy goes.
+  const shared = c?.grp ? (await db.collection('gw_products').find({ grp: c.grp }).toArray()).length > 0 : false;
+  if (c?.ct && key && !shared) {
     try {
       const rt = open(c, key);
       const r = await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: rt }) });
@@ -169,7 +281,7 @@ export async function gwDisconnect(db: any): Promise<{ ok: boolean; revoked: boo
     } catch { /* we still delete our copy below */ }
   }
   await db.collection('gw_conn').deleteOne({ _id: 'main' });
-  await audit(db, 'gw_disconnected', 'gworkspace', revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)');
+  await audit(db, 'gw_disconnected', 'gworkspace', shared ? 'local copy deleted (the Google consent is shared with other connected products, so it is not revoked at Google)' : revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)');
   return { ok: true, revoked };
 }
 
@@ -191,19 +303,19 @@ export async function gwProductStart(db: any, host: string, product: unknown, le
 
 /** Start ONE Google consent screen for several products at once (each with its own level). */
 export async function gwProductsStart(db: any, host: string, selection: unknown): Promise<{ ok: true; url: string; count: number } | { ok: false; error: string }> {
-  if (!Array.isArray(selection) || !selection.length || selection.length > Object.keys(GW_PRODUCTS).length) return { ok: false, error: 'pick at least one Google product' };
+  if (!Array.isArray(selection) || !selection.length || selection.length > GW_SELECTION_IDS.length) return { ok: false, error: 'pick at least one Google product' };
   const seen = new Set<string>();
   const sel: { product: string; level: string }[] = [];
   for (const x of selection) {
     const product = String((x as Doc)?.product ?? ''); const level = String((x as Doc)?.level ?? '');
-    if (seen.has(product) || !gwProductScope(product, level)) return { ok: false, error: 'unknown Google product or permission level' };
+    if (seen.has(product) || !gwSelectionScopes(product, level)) return { ok: false, error: 'unknown Google product or permission level' };
     seen.add(product); sel.push({ product, level });
   }
   if (!gwConfigured()) return { ok: false, error: 'Google OAuth is not set up on the server yet (needs the Google client id and secret).' };
   const state = crypto.randomBytes(24).toString('hex');
   await db.collection('gw_state').deleteMany({});
   await db.collection('gw_state').insertOne({ _id: state, at: Date.now(), selection: sel });
-  const scope = sel.map((x) => gwProductScope(x.product, x.level) as string).join(' ');
+  const scope = sel.map((x) => (gwSelectionScopes(x.product, x.level) as string[]).join(' ')).join(' ');
   const p = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID as string, redirect_uri: gwRedirectUri(host), response_type: 'code', scope,
     access_type: 'offline', prompt: 'consent', include_granted_scopes: 'false', state,
@@ -215,13 +327,33 @@ export async function gwProductsStart(db: any, host: string, selection: unknown)
 /** Disconnect one product: revoke its token at Google, delete the sealed local copy. */
 export async function gwProductDisconnect(db: any, product: unknown): Promise<{ ok: boolean; revoked: boolean }> {
   const id = String(product ?? '');
+  const key = masterKey();
+  if (id === GW_GMAILCAL.id) {
+    const gc: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
+    const shared = gc?.grp ? (await db.collection('gw_products').find({ grp: gc.grp }).toArray()).length > 0 : false;
+    let revoked = false;
+    if (gc?.ct && key && !shared) {
+      try {
+        const r = await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: open(gc, key) }) });
+        revoked = r.ok;
+      } catch { /* we still delete our copy below */ }
+    }
+    await db.collection('gw_conn').deleteOne({ _id: 'main' });
+    await audit(db, 'gw_disconnected', 'gworkspace', `${GW_GMAILCAL.label}: ${shared ? 'local copy deleted (the Google consent is shared with other connected products, so it is not revoked at Google)' : revoked ? 'token revoked at Google, local copy deleted' : 'local copy deleted, Google revoke not confirmed (remove JARVIS in your Google account permissions too)'}`);
+    return { ok: true, revoked };
+  }
   const meta = (GW_PRODUCTS as Record<string, { label: string }>)[id];
   if (!meta) return { ok: false, revoked: false };
   const c: Doc | null = await db.collection('gw_products').findOne({ _id: id });
   let revoked = false;
-  const key = masterKey();
   // Products connected in one combined consent share one Google token: revoke it only when the last of them goes.
-  const shared = c?.grp ? (await db.collection('gw_products').find({ grp: c.grp }).toArray()).some((x: Doc) => String(x._id) !== id) : false;
+  // The Gmail + Calendar connection can share that same consent, so it counts too.
+  let shared = false;
+  if (c?.grp) {
+    const same = (await db.collection('gw_products').find({ grp: c.grp }).toArray()).filter((x: Doc) => String(x._id) !== id);
+    const gcRow: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
+    shared = same.length > 0 || String(gcRow?.grp ?? '') === String(c.grp);
+  }
   if (c?.ct && key && !shared) {
     try {
       const rt = open(c, key);
@@ -422,6 +554,13 @@ export async function queueGwAction(db: any, type: unknown, args: unknown, sourc
   const isYt = String(type) === 'yt_publish';
   const token = isYt ? 'yt' : await accessToken(db);
   if (!token) return { ok: false, error: 'Gmail/Calendar is not connected' };
+  // A READ ONLY Gmail + Calendar connection must not pretend a send or a trash is possible.
+  if (String(type) === 'gmail_send' || String(type) === 'gmail_trash') {
+    const conn: Doc | null = await db.collection('gw_conn').findOne({ _id: 'main' });
+    const sc = String(conn?.scopes ?? '');
+    const okLevel = String(type) === 'gmail_send' ? /gmail\.send/.test(sc) : /gmail\.modify/.test(sc);
+    if (!okLevel) return { ok: false, error: `Gmail + Calendar is connected READ ONLY, so ${String(type) === 'gmail_send' ? 'nothing was sent' : 'nothing was moved'}. Raise it to READ + WRITE + EDIT in Settings > Google.` };
+  }
   if (String(type) === 'gmail_send' && typeof rawArgs.replyToMessageId === 'string' && MSG_ID_RE.test(rawArgs.replyToMessageId)) {
     const ctx = await gmailReplyCtx(token, rawArgs.replyToMessageId);
     if (!ctx) return { ok: false, error: 'cannot reply: that email was not found or has no usable Message-ID' };

@@ -6,7 +6,7 @@ process.env.JARVIS_MASTER_KEY = 'x'.repeat(48);
 process.env.GOOGLE_CLIENT_ID = 'cid';
 process.env.GOOGLE_CLIENT_SECRET = 'csecret';
 
-import { GW_PRODUCTS, gwCallback, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStatus, gwProductToken } from '../api/_lib/gworkspace';
+import { GW_GMAILCAL, GW_PRODUCTS, GW_SCOPES, GW_SELECTION_IDS, gwCallback, gwLast, gwProductDisconnect, gwProductScope, gwProductStart, gwProductsStart, gwProductsStatus, gwProductToken, gwProbe, gwSelectionScopes, queueGwAction } from '../api/_lib/gworkspace';
 import { fakeDb } from './fakedb';
 
 const calls: string[] = [];
@@ -102,7 +102,8 @@ test('status reports each product with its live level, scope and available level
   const db = fakeDb();
   await db.collection('gw_products').insertOne({ _id: 'sheets', ...sealRec('rt-s'), level: 'write', since: 'now' });
   const rows = await gwProductsStatus(db);
-  assert.equal(rows.length, 5);
+  assert.equal(rows.length, 6);
+  assert.equal(rows[0].id, 'gmailcal');
   const sheets = rows.find((x) => x.id === 'sheets');
   assert.equal(sheets.connected, true);
   assert.equal(sheets.level, 'write');
@@ -133,7 +134,6 @@ test('a product access token refreshes from that product own sealed grant', asyn
   assert.equal(await gwProductToken(db, 'bogus'), null);
 });
 
-import { gwProductsStart } from '../api/_lib/gworkspace';
 test('combined consent: one URL carries every selected scope, callback needs the exact set, products share one token group', async () => {
   const db = fakeDb();
   const r: any = await gwProductsStart(db, 'h.example', [{ product: 'sheets', level: 'write' }, { product: 'docs', level: 'read' }, { product: 'youtube', level: 'read' }]);
@@ -179,4 +179,89 @@ test('disconnecting one of a combined group keeps the shared Google token until 
   assert.ok(!calls.some((c) => c.includes('revoke')));
   await gwProductDisconnect(db, 'docs');
   assert.ok(calls.some((c) => c.includes('revoke')));
+});
+
+test('one checklist: Gmail + Calendar is a row with its own levels, first in the list', () => {
+  assert.equal(GW_SELECTION_IDS[0], 'gmailcal');
+  assert.deepEqual(GW_SELECTION_IDS.slice(1), Object.keys(GW_PRODUCTS));
+  assert.deepEqual(gwSelectionScopes('gmailcal', 'read'), ['https://www.googleapis.com/auth/gmail.readonly', 'https://www.googleapis.com/auth/calendar.events.owned']);
+  assert.deepEqual(gwSelectionScopes('gmailcal', 'write'), [...GW_SCOPES]);
+  assert.equal(gwSelectionScopes('gmailcal', 'bogus'), null);
+  assert.deepEqual(gwSelectionScopes('sheets', 'read'), [GW_PRODUCTS.sheets.levels.read]);
+  assert.equal(GW_GMAILCAL.label, 'Gmail + Calendar');
+});
+
+test('one SAVE: a single consent that includes Gmail + Calendar stores every row and puts mail+calendar in gw_conn', async () => {
+  const db = fakeDb();
+  const r: any = await gwProductsStart(db, 'h.example', [{ product: 'gmailcal', level: 'write' }, { product: 'sheets', level: 'write' }]);
+  assert.equal(r.ok, true);
+  const scopes = new URL(r.url).searchParams.get('scope')!.split(' ').sort();
+  assert.equal(scopes.length, 5);
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = scopes.join(' ');
+  assert.equal((await gwCallback(db, 'h.example', 'code', st._id)).ok, true);
+  const conn: any = await db.collection('gw_conn').findOne({ _id: 'main' });
+  assert.ok(conn?.ct, 'Gmail + Calendar saved from the same consent');
+  assert.match(String(conn.scopes), /gmail\.send/);
+  const sh: any = await db.collection('gw_products').findOne({ _id: 'sheets' });
+  assert.equal(sh.grp, conn.grp, 'one consent, one token group');
+  const rows = await gwProductsStatus(db);
+  const gc = rows.find((x) => x.id === 'gmailcal');
+  assert.equal(gc.connected, true);
+  assert.equal(gc.level, 'write');
+  assert.equal(await gwLast(db), null);
+});
+
+test('a consent that grants less than asked comes back as partial with the rows still missing', async () => {
+  const db = fakeDb();
+  await gwProductsStart(db, 'h', [{ product: 'gmailcal', level: 'write' }, { product: 'sheets', level: 'read' }]);
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = 'https://www.googleapis.com/auth/spreadsheets.readonly';
+  const r = await gwCallback(db, 'h', 'code', st._id);
+  assert.equal(r.ok, false);
+  assert.equal((r as any).error, 'partial');
+  const last: any = await gwLast(db);
+  assert.deepEqual(last.partial.map((x: any) => x.product), ['gmailcal']);
+  assert.ok(last.missing.includes('gmail.send'));
+});
+
+test('the probe reports Google own error per row and switches a dead row off', async () => {
+  const db = fakeDb();
+  await db.collection('gw_products').insertOne({ _id: 'docs', ...sealRec('rt-d'), level: 'read', since: 'now' });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (url: any) => {
+    if (String(url).startsWith('https://oauth2.googleapis.com/token')) return jsonRes({ error: 'invalid_grant', error_description: 'Token has been expired or revoked.' }, 400);
+    throw new Error('unexpected fetch ' + url);
+  }) as any;
+  try {
+    const p = await gwProbe(db);
+    const docs = p.products.find((x: any) => x.id === 'docs');
+    assert.equal(docs.live, false);
+    assert.match(String(docs.error), /invalid_grant/);
+    assert.equal(await db.collection('gw_products').findOne({ _id: 'docs' }), null);
+    assert.equal(p.products.find((x: any) => x.id === 'sheets').live, false);
+  } finally { globalThis.fetch = realFetch; }
+});
+
+test('switching off Gmail + Calendar never revokes the consent the other rows share', async () => {
+  const db = fakeDb();
+  await gwProductsStart(db, 'h', [{ product: 'gmailcal', level: 'write' }, { product: 'docs', level: 'read' }]);
+  const st: any = (await db.collection('gw_state').find({}).toArray())[0];
+  grantedScope = [...GW_SCOPES, GW_PRODUCTS.docs.levels.read].join(' ');
+  assert.equal((await gwCallback(db, 'h', 'code', st._id)).ok, true);
+  calls.length = 0;
+  await gwProductDisconnect(db, 'gmailcal');
+  assert.ok(!calls.some((c) => c.includes('revoke')), 'the shared Google grant is left alone');
+  assert.equal(await db.collection('gw_conn').findOne({ _id: 'main' }), null);
+});
+
+test('a READ ONLY Gmail + Calendar connection refuses to send or trash instead of failing at Google', async () => {
+  const db = fakeDb();
+  await db.collection('gw_conn').insertOne({ _id: 'main', ...sealRec('rt-g'), email: 'x@y.z', scopes: 'https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events.owned', since: 'now' });
+  const send = await queueGwAction(db, 'gmail_send', { to: 'a@b.co', subject: 'hi', body: 'there' });
+  assert.equal(send.ok, false);
+  assert.match(String((send as any).error), /READ ONLY/);
+  const trash = await queueGwAction(db, 'gmail_trash', { messageId: 'abcdef123456' });
+  assert.equal(trash.ok, false);
+  assert.match(String((trash as any).error), /READ ONLY/);
 });

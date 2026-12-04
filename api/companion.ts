@@ -9,7 +9,7 @@ import { runSheetsNow } from './_lib/gsheets.js';
 import { runDocsNow } from './_lib/gdocs.js';
 import { runTasksNow } from './_lib/gtasks.js';
 import { runAnalyticsNow, runYoutubeNow } from './_lib/gmedia.js';
-import { decideGwAction, gwCallback, gwDisconnect, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
+import { decideGwAction, gwCallback, gwDisconnect, gwLast, gwProbe, gwProductDisconnect, gwProductStart, gwProductsStart, gwProductsStatus, gwStart, gwStatus, listGwActions, queueGwAction, GW_ACTIONS, runGwNow, getWatch, saveWatch, gwWatchTick } from './_lib/gworkspace.js';
 import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, driveFinish, driveInline, driveList, driveLs, driveMockDelete, driveReadForModel, driveStart, driveStatus, driveUploadSession, driveUserTrash, listDriveActions, queueDriveAction, setDriveAutoCreate, attachForModel, attachStored, DRIVE_ACTIONS } from './_lib/drive.js';
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
@@ -75,9 +75,12 @@ export default async function handler(req: any, res: any): Promise<void> {
     // Google redirects the browser back here (Gmail/Calendar flow, separate from Drive). The one-time state is the proof.
     if (req.method === 'GET' && req.query?.gw === 'callback') {
       const db = await getDb();
-      let ok = false;
-      if (db && req.query?.code) ok = (await gwCallback(db, String(req.headers.host), String(req.query.code), String(req.query.state ?? ''))).ok;
-      res.setHeader('Location', `/?gw=${ok ? 'connected' : 'failed'}#settings`);
+      let landing = 'failed';
+      if (db && req.query?.code) {
+        const r = await gwCallback(db, String(req.headers.host), String(req.query.code), String(req.query.state ?? ''));
+        landing = r.ok ? 'connected' : r.error === 'partial' ? 'partial' : 'failed';
+      }
+      res.setHeader('Location', `/?gw=${landing}#settings`);
       res.status(302).end();
       return;
     }
@@ -265,6 +268,7 @@ export default async function handler(req: any, res: any): Promise<void> {
         if (a === 'gw_products_start') { const r = await gwProductsStart(db, host, b.selection); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_product_start') { const r = await gwProductStart(db, host, b.product, b.level); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_product_disconnect') { const r = await gwProductDisconnect(db, b.product); res.status(r.ok ? 200 : 400).json({ ...r, products: await gwProductsStatus(db) }); return; }
+        if (a === 'gw_probe') { const r = await gwProbe(db); res.status(200).json({ at: r.at, probe: r.products, products: await gwProductsStatus(db), last: await gwLast(db) }); return; }
         if (a === 'gw_disconnect') { res.status(200).json({ ...(await gwDisconnect(db)), status: await gwStatus(db) }); return; }
         if (a === 'gw_run') { const r = await runGwNow(db, b.type, b.args, b.source === 'model' ? 'model' : 'user'); res.status(r.ok ? 200 : 400).json(r); return; }
         if (a === 'gw_watch_get') { res.status(200).json(await getWatch(db)); return; }
@@ -369,7 +373,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       res.status(200).json({ ok: true, kind: j.kind, result: j.result, spentUsd: j.spentUsd, spentNote: j.spentNote ?? null });
       return;
     } else if (req.method === 'GET' && req.query?.gwstatus) {
-      res.status(200).json({ ...(await gwStatus(db)), products: await gwProductsStatus(db) });
+      res.status(200).json({ ...(await gwStatus(db)), products: await gwProductsStatus(db), last: await gwLast(db) });
       return;
     } else if (req.method === 'GET' && req.query?.gwactions) {
       res.status(200).json({ actions: await listGwActions(db), types: GW_ACTIONS });
