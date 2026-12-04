@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { open as openSealed, knownKeys } from './seal.js';
+import { writeAudit } from './data/audit.js';
 import { providersWith, TASK_STRENGTHS, PROVIDER_QUALITY, QUALITY_ROUTED, type TaskType } from './provider-records.js';
 
 type Doc = Record<string, any>;
@@ -60,12 +61,9 @@ export async function geminiServerKey(): Promise<string> {
   }
 }
 
+/** One audit line, written through the data layer so every trail row has the same shape. */
 export async function brainAudit(db: any, type: string, target: string, detail = '', extra: Doc = {}): Promise<void> {
-  try {
-    await db.collection('net_audit').insertOne({ at: new Date().toISOString(), type, target, detail: detail.slice(0, 160), ...extra });
-  } catch {
-    /* audit must never break a chat */
-  }
+  await writeAudit(db, { type, target, detail, ...(extra.code ? { code: String(extra.code) } : {}) });
 }
 
 /** Ordered Gemini models: the base of the brain chain. GEMINI_MODELS wins, else GEMINI_MODEL first, then the rest. */

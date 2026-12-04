@@ -15,6 +15,7 @@ import net from 'node:net';
 import { countedFilter } from './_lib/budget.js';
 import { providerBlockReason } from './_lib/block-reason.js';
 import { healthOfRows } from './_lib/health.js';
+import { readRecentAudit } from './_lib/data/audit.js';
 
 /** A provider URL is "local" when its host is on the user's own machine or LAN; the cloud can never reach it. */
 async function detectLocal(raw: string): Promise<boolean> {
@@ -241,7 +242,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       const from = String(req.query.from ?? '');
       const to = String(req.query.to ?? '');
       const lim = Math.min(5000, Math.max(1, Number(req.query.limit) || 300));
-      const rows = (await db.collection('net_audit').find({}).sort({ at: -1 }).limit(5000).toArray()) as Doc[];
+      const rows = await readRecentAudit(db, 5000);
       const hit = rows.filter((a) => (!from || a.at >= from) && (!to || a.at <= to + 'T23:59:59.999Z') && (!prefixes.length || prefixes.some((p) => String(a.type).startsWith(p))) && (!q || `${a.type} ${a.target} ${a.detail}`.toLowerCase().includes(q)));
       // Entries are written by the server and hold no secrets by design. DLP runs again on the way out as a second lock.
       const out = hit.slice(0, lim).map((a) => ({ at: a.at, type: a.type, target: a.target, detail: dlp(String(a.detail ?? '')).clean ? String(a.detail ?? '') : '[withheld by DLP]' }));
