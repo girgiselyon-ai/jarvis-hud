@@ -14,6 +14,7 @@ import { driveProjectFolder, decideDriveAction, driveCallback, driveDisconnect, 
 import { ghDecide, ghList, ghPropose, ghSaveRepos } from './_lib/gitpr.js';
 import { coreAdd, coreDecide, coreDelete, coreEdit, coreList, corePropose, coreShare } from './_lib/core.js';
 import { agentCatalog, setCeiling } from './_lib/data/agent-catalog.js';
+import { agentMetrics } from './_lib/data/agent-metrics.js';
 import { setLearning } from './_lib/learn.js';
 import { profileList, profileDecide, profileDelete, profileDistill, observeDecision } from './_lib/profile.js';
 import { promiseList, promiseAdd, promisePropose, promiseDecide, promiseClose } from './_lib/promises.js';
@@ -194,6 +195,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (a.startsWith('core_')) {
         let r: any;
         if (a === 'agent_catalog') r = { ok: true, agents: await agentCatalog(db) };
+        else if (a === 'agent_metrics') r = { ok: true, agents: await agentMetrics(db) };
         else if (a === 'agent_ceiling_set') r = await setCeiling(db, String(b.agent ?? b.id ?? ''), b);
         else if (a === 'core_list') r = { ok: true, ...(await coreList(db)) };
         else if (a === 'core_add') r = await coreAdd(db, b);

@@ -44,12 +44,21 @@ export function RegistryPanel() {
   // The agent catalog: the highest risk and spend each agent may reach, declared and changeable here.
   const [ceilings, setCeilings] = useState<Array<{ id: string; name: string; riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }>>([]);
   const [ceilingMsg, setCeilingMsg] = useState('');
+  // Per-agent signals, computed on the server from the run and audit records (no side counters).
+  const [signals, setSignals] = useState<Array<{ id: string; name: string; runs: number; running: number; done: number; failed: number; stopped: number; steps: number; lastRunAt: string | null; refusals: number; failurePct: number | null }>>([]);
   const loadCeilings = async () => {
     const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_catalog' }) });
     const j = await r.json().catch(() => ({}));
     if (Array.isArray(j.agents)) setCeilings(j.agents);
   };
   useEffect(() => { void loadCeilings(); }, []);
+  useEffect(() => {
+    (async () => {
+      const r = await fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'agent_metrics' }) });
+      const j = await r.json().catch(() => ({}));
+      if (Array.isArray(j.agents)) setSignals(j.agents);
+    })();
+  }, []);
   const editCeiling = (id: string, patch: Partial<{ riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }>) =>
     setCeilings((list) => list.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   const saveCeiling = async (c: { id: string; name: string; riskCeiling: string; runBudgetUsd: number; monthlyBudgetUsd: number }) => {
@@ -109,6 +118,18 @@ export function RegistryPanel() {
             </div>
           ))}
           {ceilingMsg && <span className="text-[var(--primary)]">{ceilingMsg}</span>}
+        </div>
+      )}
+      {tab === 'agent' && signals.length > 0 && (
+        <div className="flex flex-col gap-1 font-mono-tech text-[10px]" aria-label="Agent signals">
+          <span className="font-orbitron text-[10px] tracking-widest text-[var(--primary)]">AGENT SIGNALS // COMPUTED FROM THE RUN AND AUDIT RECORDS</span>
+          {signals.map((m) => (
+            <div key={m.id} className="flex items-center gap-2 flex-wrap border-b border-[rgba(var(--primary-rgb),0.15)] py-0.5">
+              <span className="min-w-[170px] text-[var(--text-main)]">{m.name}</span>
+              <span className="text-[var(--text-dim)]">{m.runs === 0 ? 'never ran'
+                : `${m.runs} runs · ${m.done} done · ${m.failed} failed · ${m.stopped} stopped${m.running ? ` · ${m.running} running` : ''} · ${m.steps} steps${m.failurePct == null ? '' : ` · ${m.failurePct}% failed`}${m.lastRunAt ? ` · last ${String(m.lastRunAt).slice(0, 10)}` : ''}`}{m.refusals ? ` · ${m.refusals} refused` : ''}</span>
+            </div>
+          ))}
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2" aria-label="Registry search and filters">
