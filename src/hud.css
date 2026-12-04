@@ -18,3 +18,27 @@
 }
 .google-btn:hover { background: #f8f9fa; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.45); }
 .google-btn:active { background: #f1f3f4; }
+
+/* Phase 8: the eight planets. Positions come from orbitSlot(); nothing here animates the data. */
+.planet-layer { position: absolute; inset: 0; border-radius: 12px; background: radial-gradient(circle at 50% 50%, rgba(10, 16, 30, .92), rgba(4, 7, 14, .96)); overflow: hidden; z-index: 5; }
+.planet-ring { position: absolute; left: 8%; top: 8%; right: 8%; bottom: 8%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
+.planet-sun { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: var(--font-orbitron, monospace); font-size: 11px; letter-spacing: .3em; color: rgba(var(--primary-rgb, 34, 211, 238), .75); border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .3); border-radius: 50%; width: 74px; height: 74px; display: grid; place-items: center; }
+.planet { position: absolute; transform: translate(-50%, -50%); width: 108px; min-height: 84px; padding: 6px 8px; border: 1px solid #5b5670; border-radius: 10px; background: rgba(6, 10, 18, .86); color: var(--text-main, #e6f1ff); display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; text-align: center; transition: transform 369ms ease, box-shadow 369ms ease; }
+.planet:hover, .planet:focus-visible { transform: translate(-50%, -50%) scale(1.06); outline: none; }
+.planet-open { transform: translate(-50%, -50%) scale(1.06); }
+.planet-dot { width: 8px; height: 8px; border-radius: 50%; margin-bottom: 2px; }
+.planet-name { font-family: var(--font-orbitron, monospace); font-size: 9px; letter-spacing: .16em; }
+.planet-count { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.planet-sub { font-size: 9px; color: var(--text-dim, #93a4bd); line-height: 1.15; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.planet-wait { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: #ffb020; color: #10151f; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+.planet-pop { position: absolute; right: 10px; bottom: 10px; width: min(300px, 82%); background: rgba(6, 10, 18, .97); border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .35); border-radius: 10px; padding: 8px 10px; color: var(--text-main, #e6f1ff); font-size: 11px; z-index: 6; }
+.planet-pop-head { display: flex; align-items: center; justify-content: space-between; }
+.planet-pop-title { font-family: var(--font-orbitron, monospace); font-size: 11px; letter-spacing: .18em; color: var(--primary, #22d3ee); }
+.planet-pop-sub { color: var(--text-dim, #93a4bd); font-size: 10px; margin-bottom: 6px; }
+.planet-rows { width: 100%; border-collapse: collapse; }
+.planet-rows th { text-align: left; font-weight: 400; color: var(--text-dim, #93a4bd); padding: 2px 6px 2px 0; white-space: nowrap; vertical-align: top; }
+.planet-rows td { padding: 2px 0; word-break: break-word; }
+.planet-pop-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.planet-pop-actions a { color: var(--primary, #22d3ee); text-decoration: none; border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .4); border-radius: 4px; }
+.planet-pop-actions a:hover { background: rgba(var(--primary-rgb, 34, 211, 238), .12); }
+@media (prefers-reduced-motion: reduce) { .planet { transition: none; } .planet:hover, .planet:focus-visible, .planet-open { transform: translate(-50%, -50%); } }
