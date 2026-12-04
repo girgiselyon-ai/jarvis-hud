@@ -1,4 +1,7 @@
 // Task engine. Idea inspired by Mark-LVII (CC BY-NC 4.0), see NOTICE.md. Independent TypeScript implementation.
+import { collection } from './data/collections.js';
+import { parseTask } from './data/contracts.js';
+import { writeAudit } from './data/audit.js';
 import { IDENTITY } from './identity.js';
 import crypto from 'node:crypto';
 import { brainAudit } from './brain.js';
@@ -12,6 +15,12 @@ export const setFetcher = (f: any) => {
 };
 
 type Doc = Record<string, any>;
+
+/** The tasks collection, reached through the one registry so the name is declared in a single place. */
+const tasksCol = (db: any): any => collection(db, 'tasks').raw;
+
+/** One contract warning per instance: the panel polls this list, and a bad row must not fill the audit. */
+let warnedTaskContract = false;
 export const MAX_STEPS = 8;
 
 export interface TaskInput {
@@ -57,13 +66,13 @@ export async function createTask(db: any, i: TaskInput): Promise<Doc> {
     createdAt: now(),
     updatedAt: now(),
   };
-  await db.collection('tasks').insertOne(t);
+  await tasksCol(db).insertOne(t);
   await brainAudit(db, 'task_created', t.provider, goal.slice(0, 60));
   return { ok: true, task: t };
 }
 
 export async function control(db: any, id: string, action: 'pause' | 'resume' | 'stop' | 'steer', note?: string): Promise<Doc> {
-  const col = db.collection('tasks');
+  const col = tasksCol(db);
   const t: Doc | null = await col.findOne({ _id: id });
   if (!t) return { ok: false, error: 'task not found' };
   if (['done', 'stopped', 'failed'].includes(t.status)) return { ok: false, error: `task already ${t.status}` };
@@ -83,7 +92,7 @@ export async function control(db: any, id: string, action: 'pause' | 'resume' | 
 
 /** Delete a task outright. Live tasks (queued/running/paused) refuse: stop them first. */
 export async function deleteFinishedTasks(db: any): Promise<Doc> {
-  const col = db.collection('tasks');
+  const col = tasksCol(db);
   const finished: Doc[] = await col.find({ status: { $nin: ['queued', 'running', 'paused'] } }).limit(200).toArray();
   for (const t of finished) {
     await col.deleteOne({ _id: t._id });
@@ -94,7 +103,7 @@ export async function deleteFinishedTasks(db: any): Promise<Doc> {
 }
 
 export async function deleteTask(db: any, id: string): Promise<Doc> {
-  const col = db.collection('tasks');
+  const col = tasksCol(db);
   const t: Doc | null = await col.findOne({ _id: id });
   if (!t) return { ok: false, error: 'task not found' };
   if (['queued', 'running', 'paused'].includes(t.status)) return { ok: false, error: `task is ${t.status} - stop it before deleting` };
@@ -122,7 +131,7 @@ export function buildReport(t: Doc): Doc {
 
 /** Execute exactly one checkpointed step. State lives in the database, so a restart resumes where it stopped. */
 export async function tick(db: any, id: string): Promise<Doc> {
-  const col = db.collection('tasks');
+  const col = tasksCol(db);
   const t: Doc | null = await col.findOne({ _id: id });
   if (!t) return { ok: false, error: 'task not found' };
   if (t.status !== 'queued' && t.status !== 'running') return { ok: true, task: t, idle: true };
@@ -199,7 +208,14 @@ export async function tick(db: any, id: string): Promise<Doc> {
 }
 
 export async function listTasks(db: any): Promise<Doc[]> {
-  const rows: Doc[] = await db.collection('tasks').find({}).sort({ createdAt: -1 }).limit(30).toArray();
+  const rows: Doc[] = await tasksCol(db).find({}).sort({ createdAt: -1 }).limit(30).toArray();
+  // Checked against the written contract on the way out; a row that fails it is still listed, and the problem is
+  // written to the audit once rather than hiding a task from him.
+  const bad = rows.filter((r) => !parseTask(r).ok);
+  if (bad.length && !warnedTaskContract) {
+    warnedTaskContract = true;
+    await writeAudit(db, { type: 'task_contract', target: 'tasks', detail: `${bad.length} row(s): ${String(bad[0]._id)}` });
+  }
   return rows.map((r) => ({ ...r, id: r._id }));
 }
 
@@ -208,7 +224,7 @@ export async function advanceTasks(db: any, maxSteps?: number): Promise<number> 
   const cfg: Doc | null = await db.collection('net_policy').findOne({ _id: 'scheduler' });
   const maxLive = Math.min(11, Math.max(1, Math.floor(Number(cfg?.maxLive) || 3)));
   const budget = Math.min(60, Math.max(1, Math.floor(Number(maxSteps ?? cfg?.maxStepsPerTick) || 6)));
-  const live: Doc[] = await db.collection('tasks').find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).limit(maxLive).toArray();
+  const live: Doc[] = await tasksCol(db).find({ status: { $in: ['queued', 'running'] } }).sort({ createdAt: 1 }).limit(maxLive).toArray();
   let n = 0;
   for (const t of live) {
     while (n < budget) {

@@ -87,7 +87,14 @@ test('a sealed row needs its three parts and nothing is read out of it', () => {
 });
 
 test('parseRow falls back safely for a collection with no contract yet', () => {
-  assert.equal(parseRow('tasks', { _id: 't1', title: 'x' }).ok, true);
-  assert.equal(parseRow('tasks', 'not a record' as any).ok, false);
-  assert.ok(CONTRACTED.length >= 8, 'the core records carry a written contract');
+  assert.equal(parseRow('wiki_pages', { _id: 'w1', title: 'x' }).ok, true);
+  assert.equal(parseRow('wiki_pages', 'not a record' as any).ok, false);
+  assert.ok(CONTRACTED.length >= 9, 'the core records carry a written contract');
+});
+
+test('a task must carry a goal and a known state', () => {
+  const good = { _id: 't1', goal: 'check the inbox', status: 'queued', createdAt: new Date().toISOString() };
+  assert.equal(parseRow('tasks', good).ok, true);
+  assert.equal(parseRow('tasks', { _id: 't2', status: 'queued' }).ok, false, 'no goal');
+  assert.equal(parseRow('tasks', { _id: 't3', goal: 'x', status: 'whatever' }).ok, false, 'unknown state');
 });

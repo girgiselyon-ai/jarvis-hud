@@ -107,6 +107,20 @@ export function parseMediaJob(doc: unknown): Parsed<MediaJobRow> {
   return errors.length ? { ok: false, errors } : { ok: true, value: doc as MediaJobRow };
 }
 
+export interface TaskRow { _id: string; goal: string; status: string; createdAt?: string }
+
+const TASK_STATES = ['queued', 'running', 'done', 'failed', 'stopped'];
+
+export function parseTask(doc: unknown): Parsed<TaskRow> {
+  const errors: string[] = [];
+  if (!isObj(doc)) return { ok: false, errors: ['not an object'] };
+  if (!str(doc._id, 120)) errors.push('_id missing');
+  if (!str(doc.goal, 2000)) errors.push('goal missing');
+  if (!TASK_STATES.includes(String(doc.status))) errors.push(`status must be one of ${TASK_STATES.join('/')}`);
+  if (doc.createdAt !== undefined && !isoDate(doc.createdAt)) errors.push('createdAt must be a date');
+  return errors.length ? { ok: false, errors } : { ok: true, value: doc as TaskRow };
+}
+
 const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> = {
   net_policy: parseNetPolicy,
   net_approvals: parseApproval,
@@ -116,6 +130,7 @@ const CONTRACTS: Partial<Record<CollectionName, (doc: unknown) => Parsed<any>>> 
   gw_conn: parseSealedRow,
   gw_products: parseSealedRow,
   media_jobs: parseMediaJob,
+  tasks: parseTask,
 };
 
 /** The single entry point. A collection with no contract still refuses a non-object or an id-less record. */
