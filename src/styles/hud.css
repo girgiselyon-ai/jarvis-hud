@@ -670,7 +670,9 @@ body.hud-flash-red::after {
 .planet-customize-row .cv-card-sub { margin-left: auto; }
 
 /* Zoom: the system falls back and the focused planet opens its own orbit of moons. */
-.planet-system { transition: transform 420ms ease, opacity 420ms ease, filter 420ms ease; }
+/* The system fills the layer. Without this the container collapses to zero height and every planet is
+   laid out above the top edge: the mind looks empty even though all eight bodies are in the DOM. */
+.planet-system { position: absolute; inset: 0; transition: transform 420ms ease, opacity 420ms ease, filter 420ms ease; }
 .planet-zoomed .planet-system { transform: scale(.56); opacity: 0; filter: blur(1.2px); pointer-events: none; }
 .planet-moons { position: absolute; inset: 0; }
 .moon-orbit { position: absolute; inset: 0; }
