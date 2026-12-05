@@ -4,56 +4,18 @@ import { setupNeeded } from '../lib/setup';
 import { FirstRunSetup } from './FirstRunSetup';
 import { say, setVoice, voiceOn as voiceIsOn } from '../lib/lockvoice';
 import { initHudTheme } from '../lib/hudActions';
+import { JarvisCore } from './JarvisCore';
 
 type Phase = 'checking' | 'locked' | 'open' | 'setup';
 
 const voiceOn = () => voiceIsOn();
 
 const CSS = `
-@keyframes jv-spin { to { transform: rotate(360deg); } }
-@keyframes jv-spin-r { to { transform: rotate(-360deg); } }
-@keyframes jv-pulse { 0%,100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.06); } }
 @keyframes jv-scan { 0% { transform: translateY(-110%); } 100% { transform: translateY(110%); } }
 @keyframes jv-shake { 0%,100% { transform: translateX(0); } 20% { transform: translateX(-8px); } 40% { transform: translateX(8px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(5px); } }
 @keyframes jv-flash { 0%,100% { opacity: .15; } 50% { opacity: .45; } }
-.jv-ring { transform-origin: 100px 100px; }
-.jv-a { animation: jv-spin 22s linear infinite; }
-.jv-b { animation: jv-spin-r 14s linear infinite; }
-.jv-c { animation: jv-spin 8s linear infinite; }
-.jv-core { transform-origin: 100px 100px; animation: jv-pulse 2.4s ease-in-out infinite; }
-.jv-orbit { animation: jv-spin 12s linear infinite; }
-.jv-def .jv-orbit { animation-duration: 1.6s !important; } .jv-def .jv-core { animation-duration: .6s; }
-@media (prefers-reduced-motion: reduce) { .jv-orbit,.jv-core,.jv-shake,.jv-scanline,.jv-flash { animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { .jv-shake,.jv-scanline,.jv-flash { animation: none !important; } }
 `;
-
-function Reactor({ red }: { red: boolean }) {
-  const c = red ? 'var(--danger)' : 'var(--primary)';
-  // Atom orbit: 7 elliptical rings around the same centre, each tilted differently and spinning at its own speed and direction, one electron per ring.
-  const rings = Array.from({ length: 7 }, (_, i) => ({ tilt: (i * 180) / 7, rx: 92 - (i % 3) * 6, ry: 20 + i * 5, dur: 9 + i * 3, dir: i % 2 ? -1 : 1 }));
-  return (
-    <svg viewBox="0 0 200 200" className={`w-56 h-56 ${red ? 'jv-def' : ''}`} aria-hidden="true">
-      <defs>
-        <radialGradient id="jvg" cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#fff" stopOpacity=".95" />
-          <stop offset="40%" stopColor={c} stopOpacity=".9" />
-          <stop offset="100%" stopColor={c} stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      {rings.map((r, i) => (
-        <g key={i} transform={`rotate(${r.tilt} 100 100)`}>
-          <g className="jv-ring jv-orbit" style={{ animationDuration: `${r.dur}s`, animationDirection: r.dir > 0 ? 'normal' : 'reverse' }}>
-            <ellipse cx="100" cy="100" rx={r.rx} ry={r.ry} fill="none" stroke={c} strokeWidth="1.3" opacity=".75" />
-            <circle cx={100 + r.rx} cy="100" r="3.2" fill="#fff" />
-            <circle cx={100 + r.rx} cy="100" r="6" fill={c} opacity=".35" />
-          </g>
-        </g>
-      ))}
-      <circle className="jv-core" cx="100" cy="100" r="16" fill="url(#jvg)" />
-      <circle cx="100" cy="100" r="5" fill="#fff" />
-    </svg>
-  );
-}
-
 
 export function LockGate({ children }: { children: ReactNode }) {
   const [phase, setPhase] = useState<Phase>('checking');
@@ -136,7 +98,7 @@ export function LockGate({ children }: { children: ReactNode }) {
           }
         }}
       >
-        <Reactor red={defense} />
+        <JarvisCore size={224} tone={defense ? 'danger' : 'primary'} state={defense ? 'working' : 'idle'} />
         <div className="font-orbitron text-2xl font-bold tracking-[0.35em]" style={{ color: defense ? 'var(--danger)' : 'var(--primary)' }}>J.A.R.V.I.S.</div>
         <div className="font-mono-tech text-[11px] tracking-widest text-[var(--text-dim)]">
           {phase === 'checking' ? 'VERIFYING...' : defense ? 'DEFENSE MODE . INTRUDER' : 'IDENTIFY YOURSELF, SIR'}

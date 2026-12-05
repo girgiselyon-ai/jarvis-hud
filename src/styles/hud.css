@@ -462,18 +462,36 @@ body.hud-flash-red::after {
 }
 /* Phase 8: the eight planets. Positions come from orbitSlot(); nothing here animates the data. */
 .planet-layer { position: absolute; inset: 0; border-radius: 12px; background: radial-gradient(circle at 50% 50%, #0a1020, #04070e 70%); overflow: hidden; z-index: 5; }
-.planet-ring { position: absolute; left: 8%; top: 8%; right: 8%; bottom: 8%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
-.planet-sun { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: var(--font-orbitron, monospace); font-size: 11px; letter-spacing: .3em; color: rgba(var(--primary-rgb, 34, 211, 238), .75); border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .3); border-radius: 50%; width: 74px; height: 74px; display: grid; place-items: center; }
-.planet { position: absolute; transform: translate(-50%, -50%); width: 108px; min-height: 84px; padding: 6px 8px; border: 1px solid #5b5670; border-radius: 10px; background: rgba(6, 10, 18, .86); color: var(--text-main, #e6f1ff); display: flex; flex-direction: column; align-items: center; gap: 1px; cursor: pointer; text-align: center; transition: transform 369ms ease, box-shadow 369ms ease; }
+.planet-ring { position: absolute; left: 12%; top: 12%; right: 12%; bottom: 12%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
+.planet-sun { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
+.sun-stack { position: relative; display: grid; place-items: center; }
+.sun-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: -4px; font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .3em; color: rgba(var(--primary-rgb, 34, 211, 238), .8); }
+/* A planet is a body, never a card: its own light, a dark limb, a faint atmosphere, its name underneath. */
+.planet { position: absolute; transform: translate(-50%, -50%); width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--cv-text, #e6f1ff); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; text-align: center; transition: transform 369ms ease; }
 .planet:hover, .planet:focus-visible { transform: translate(-50%, -50%) scale(1.06); outline: none; }
-.planet-open { transform: translate(-50%, -50%) scale(1.06); }
-.planet-dot { width: 8px; height: 8px; border-radius: 50%; margin-bottom: 2px; }
-.planet-name { font-family: var(--font-orbitron, monospace); font-size: 9px; letter-spacing: .16em; }
-.planet-count { font-size: 19px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.planet-sub { font-size: 9px; color: var(--text-dim, #93a4bd); line-height: 1.15; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.planet-wait { position: absolute; top: -7px; right: -7px; min-width: 18px; height: 18px; border-radius: 9px; background: #ffb020; color: #10151f; font-size: 10px; font-weight: 700; display: grid; place-items: center; padding: 0 4px; }
+.planet-open { transform: translate(-50%, -50%) scale(1.08); }
+.planet-body-wrap { position: relative; display: grid; place-items: center; }
+.planet-body { position: relative; display: block; width: 52px; height: 52px; border-radius: 50%;
+  background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--tone, #5b5670) 40%, #ffffff) 0%, color-mix(in srgb, var(--tone, #5b5670) 82%, #0b141c) 38%, color-mix(in srgb, var(--tone, #5b5670) 26%, #05080e) 78%, #04070d 100%);
+  box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tone, #5b5670) 38%, transparent), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .10); }
+.planet-body::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(ellipse at 66% 74%, rgba(2, 10, 18, .42) 0%, transparent 58%), radial-gradient(ellipse at 34% 62%, rgba(255, 255, 255, .14) 0%, transparent 42%); }
+.planet:nth-of-type(3n) .planet-body { width: 44px; height: 44px; }
+.planet:nth-of-type(3n+1) .planet-body { width: 56px; height: 56px; }
+/* A real run step: one pulse of light leaving the star for the node that is actually working. */
+.planet-pulse { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #eafcff; box-shadow: 0 0 12px 3px rgba(130, 220, 255, .65); pointer-events: none; animation: planet-pulse 900ms cubic-bezier(.4, 0, .6, 1) forwards; }
+@keyframes planet-pulse { 0% { left: 50%; top: 50%; opacity: 0; } 12% { opacity: 1; } 100% { left: var(--px); top: var(--py); opacity: 0; } }
+.planet-working .planet-body { box-shadow: 0 0 28px 7px color-mix(in srgb, var(--tone, #5b5670) 55%, transparent), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .10); }
+@media (prefers-reduced-motion: reduce) { .planet-pulse { animation-duration: 1ms; } }
+
+/* Something waits on him here: a ring around the body, not a badge stuck on a corner. */
+.planet.has-wait .planet-body { outline: 1px solid rgba(232, 178, 58, .5); outline-offset: 7px; }
+.planet-news { position: absolute; inset: -8px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1px rgba(47, 212, 200, .45), 0 0 20px 6px rgba(47, 212, 200, .26); animation: planet-news 2.6s ease-in-out infinite; }
+@keyframes planet-news { 0%, 100% { opacity: .22; transform: scale(.96); } 50% { opacity: .8; transform: scale(1.04); } }
+.planet-name { font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .16em; color: rgba(232, 237, 245, .92); }
+.planet-count { font-size: 16px; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--cv-text, #e6f1ff); }
+.planet-sub { font-size: 10px; color: var(--cv-text-dim, #93a4bd); line-height: 1.15; white-space: nowrap; }
 .planet-nav { position: absolute; left: 10px; top: 8px; z-index: 7; display: flex; gap: 8px; align-items: center; }
-.planet-news { position: absolute; top: -4px; left: -4px; width: 8px; height: 8px; border-radius: 50%; background: #22d3ee; box-shadow: 0 0 8px #22d3ee; }
 .planet-pop { position: absolute; right: 10px; bottom: 10px; width: min(300px, 82%); background: rgba(6, 10, 18, .97); border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .35); border-radius: 10px; padding: 8px 10px; color: var(--text-main, #e6f1ff); font-size: 11px; z-index: 6; }
 .planet-pop-head { display: flex; align-items: center; justify-content: space-between; }
 .planet-pop-title { font-family: var(--font-orbitron, monospace); font-size: 11px; letter-spacing: .18em; color: var(--primary, #22d3ee); }
@@ -613,19 +631,62 @@ body.hud-flash-red::after {
 .planet-system { transition: transform 420ms ease, opacity 420ms ease, filter 420ms ease; }
 .planet-zoomed .planet-system { transform: scale(.56); opacity: 0; filter: blur(1.2px); pointer-events: none; }
 .planet-moons { position: absolute; inset: 0; }
-.moon-host { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 2px; width: 150px; padding: 12px; border: 1px solid var(--cv-line); border-radius: var(--cv-r-md); background: var(--cv-surface); box-shadow: var(--cv-shadow); }
-.moon-host-name { font-size: 13px; font-weight: 650; letter-spacing: .08em; color: var(--cv-text); }
+.moon-orbit { position: absolute; inset: 0; }
+
+/* The parent keeps its body at the centre of its own orbit, so planet and moons read as one system. */
+.moon-host { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 8px; width: auto; padding: 0; border: 0; background: none; box-shadow: none; }
+.moon-host-orb { position: relative; width: 100px; height: 100px; border-radius: 50%; overflow: hidden;
+  background: radial-gradient(circle at 34% 28%, #d8f7ff 0%, #6fd0e2 24%, #22758f 60%, #07202d 100%);
+  box-shadow: inset -12px -14px 26px rgba(0, 0, 0, .55), inset 8px 8px 20px rgba(190, 245, 255, .22), 0 0 38px rgba(78, 208, 228, .26); }
+.moon-host-orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(ellipse at 66% 72%, rgba(3, 18, 28, .45) 0%, transparent 58%),
+              radial-gradient(ellipse at 30% 60%, rgba(255, 255, 255, .12) 0%, transparent 46%); }
+.moon-host-name { font-size: 13px; font-weight: 650; letter-spacing: .1em; color: var(--cv-text); }
 .moon-host-count { font-size: 12px; color: var(--cv-text-dim); }
-.moon { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 4px; background: transparent; border: 0; color: var(--cv-text); cursor: pointer; }
-.moon-dot { width: 12px; height: 12px; border-radius: 50%; background: var(--cv-accent); box-shadow: 0 0 10px rgba(47, 212, 200, .45); }
-.moon-label { font-size: 12px; color: var(--cv-text-dim); white-space: nowrap; }
+
+/* A moon is a body, not a dot: its own size, its own light, its own surface, its label underneath. */
+.moon { position: absolute; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 2px; background: transparent; border: 0; color: var(--cv-text); cursor: pointer; }
+.moon-orb { position: relative; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+  background: radial-gradient(circle at 32% 27%, #eafcff 0%, #93dcea 26%, #2f8fa8 62%, #0a2b3c 100%);
+  box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(200, 250, 255, .22), 0 0 14px rgba(78, 208, 228, .22);
+  transition: transform 160ms ease, box-shadow 160ms ease; }
+.moon-orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
+  background: radial-gradient(circle at 64% 70%, rgba(4, 20, 30, .48) 0%, rgba(4, 20, 30, .28) 22%, transparent 46%),
+              radial-gradient(circle at 36% 58%, rgba(255, 255, 255, .18) 0%, transparent 32%); }
+/* Depth without noise: alternating sizes and two cooler bodies, so the ring is not one flat row of circles. */
+.moon:nth-of-type(2n) .moon-orb { width: 26px; height: 26px; }
+.moon:nth-of-type(3n) .moon-orb { width: 34px; height: 34px; background: radial-gradient(circle at 30% 26%, #f2f6ff 0%, #b9c7e4 26%, #55648f 62%, #141a2c 100%); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(235, 240, 255, .22), 0 0 14px rgba(140, 160, 210, .22); }
+.moon-label { font-size: 12px; line-height: 1.25; color: var(--cv-text-dim); white-space: nowrap; text-align: center; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
+.moon:hover .moon-orb, .moon:focus-visible .moon-orb { transform: scale(1.09); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(200, 250, 255, .22), 0 0 22px rgba(78, 208, 228, .5); }
 .moon:hover .moon-label, .moon:focus-visible .moon-label { color: var(--cv-text); }
-.moon:focus-visible { outline: 2px solid var(--cv-accent); outline-offset: 4px; border-radius: 6px; }
-.moon-more .moon-dot { background: var(--cv-warn); box-shadow: 0 0 10px rgba(232, 178, 58, .45); }
+.moon:focus-visible { outline: 2px solid var(--cv-accent); outline-offset: 4px; border-radius: 8px; }
+.moon-more .moon-orb { background: radial-gradient(circle at 32% 27%, #fff3d6 0%, #f0cf86 26%, #a97f2b 62%, #33260c 100%); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(255, 240, 200, .22), 0 0 14px rgba(232, 178, 58, .26); }
+@media (prefers-reduced-motion: reduce) { .moon-orb { transition: none; } .moon:hover .moon-orb { transform: none; } }
 .planet-crumb { position: absolute; left: 12px; top: 44px; z-index: 8; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cv-text-dim); }
 .planet-crumb-here { color: var(--cv-text); }
 @media (prefers-reduced-motion: reduce) { .planet-system { transition: none; } }
 
-/* A line is a relationship the system knows: a moon belongs to its planet, so the web is drawn from the host out. */
+/* A line is a relationship the system knows: a moon belongs to its planet, so the web is drawn from the host out.
+   The ring is the orbit the moons actually sit on (radius 38% of the layer), so the drawing never lies. */
 .planet-web { position: absolute; inset: 0; width: 100%; height: 100%; }
-.planet-web line { stroke: rgba(47, 212, 200, .28); stroke-width: .18; vector-effect: non-scaling-stroke; }
+.planet-web circle { fill: none; stroke: rgba(126, 196, 214, .16); stroke-width: 1; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
+.planet-web line { stroke: rgba(126, 196, 214, .22); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* The shared core: Sirius A inside the seven orbits the login page had. State changes the pace, nothing else. */
+.jc { --jc-speed: 1; overflow: visible; }
+.jc-listening { --jc-speed: .72; }
+.jc-working { --jc-speed: .5; }
+.jc-speaking { --jc-speed: .85; }
+.jc .jc-orbit { transform-origin: 100px 100px; animation-name: jc-spin; animation-timing-function: linear; animation-iteration-count: infinite; }
+.jc-glow { transform-origin: 100px 100px; }
+.jc-listen { transform-origin: 100px 100px; }
+.jc-listening .jc-listen { animation: jc-listen 2.6s ease-out infinite; }
+.jc-working .jc-orbit ellipse { opacity: .88; }
+@keyframes jc-listen { 0% { opacity: .45; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.24); } }
+@keyframes jc-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .jc .jc-orbit, .jc-listen { animation: none !important; } }
+
+/* One calm red flash when an approval arrives, then back to normal. */
+.cosmos-flash { position: absolute; inset: 0; z-index: 9; pointer-events: none; border-radius: 12px; background: rgba(228, 97, 95, .16); box-shadow: inset 0 0 0 2px rgba(228, 97, 95, .5); animation: cv-approval-flash 600ms ease-in-out infinite alternate; }
+@keyframes cv-approval-flash { from { opacity: .55; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .cosmos-flash { animation: none; opacity: 1; } }
