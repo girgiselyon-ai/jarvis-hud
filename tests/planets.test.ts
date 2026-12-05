@@ -75,8 +75,8 @@ test('the planets read their own live data, in every layout, not only inside the
   assert.ok(src.includes('if (!planetView) return;'), 'there is a planets loader keyed on the view');
   assert.ok(src.includes('}, [planetView]);'), 'it re-runs when the planets view is switched on');
   assert.ok(
-    (src.match(/setPlanets\(planetsOf\(\{/g) ?? []).length >= 2,
-    'the loader sets the planets on its own, not only from inside the big-layout block',
+    (src.match(/setPlanets\(planetsFromGraph\(buildCosmos\(\{/g) ?? []).length >= 2,
+    'the loader sets the planets from the one graph, on its own, not only from inside the big-layout block',
   );
 });
 
