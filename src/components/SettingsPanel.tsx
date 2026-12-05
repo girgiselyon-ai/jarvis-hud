@@ -162,6 +162,16 @@ function RestoreFromBackup({ onNote }: { onNote: (s: string) => void }) {
   );
 }
 
+/** Explanations live behind a help line, not in the body: a panel is rows you act on, not prose. */
+function HelpNote({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <details className="hud-help">
+      <summary>{title}</summary>
+      <div className="hud-help-body">{children}</div>
+    </details>
+  );
+}
+
 export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'google' | 'web' | 'data' | 'security' }) {
   const [curPass, setCurPass] = useState('');
   const [nextPass, setNextPass] = useState('');
@@ -450,16 +460,24 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
               }}>{allConfirm ? 'PRESS AGAIN TO DISCONNECT ALL' : 'DISCONNECT ALL GOOGLE SERVICES'}</button>
             )}
           </div>
-          <div className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every Google product in ONE checklist, Gmail and Calendar included. Tick what you want, pick a level for each, press SAVE once: ONE Google consent screen covers everything you ticked, at the level you chose. The consent covers that row at that level, so JARVIS never asks again for a permission a connection already granted. After every connect the screen checks each row against Google for real and shows the answer per row.</div>
+          <div className="gw-lead">Each product is its own switch and its own level. One SAVE asks Google once for everything you changed.</div>
+          <HelpNote title="How the Google connection works">
+            <p>One checklist, Gmail and Calendar included. Tick what you want, pick a level for each, press SAVE once: one Google consent screen covers everything you ticked, at the level you chose.</p>
+            <p>The consent covers that row at that level, so JARVIS never asks again for a permission a connection already granted. After every connect the screen checks each row against Google for real and shows the answer per row.</p>
+          </HelpNote>
       <div className="flex flex-col gap-2">
         {drive && (
-          <div className="flex flex-col gap-1 border-t border-[var(--panel-border)] pt-1.5">
-            <label className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
-              <span>Google Drive{drive.connected ? <b className="text-[var(--primary)]"> CONNECTED{drive.email ? ` . ${drive.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
+          <div className="gw-row">
+            <div className="gw-head">
+              <span className="gw-name">Google Drive{drive.email ? <span className="gw-mail"> . {drive.email}</span> : null}</span>
+              <span className={drive.connected ? 'gw-state on' : 'gw-state off'}>{drive.connected ? 'CONNECTED' : 'OFF'}</span>
               <input type="checkbox" aria-label="Google Drive on off" checked={driveOn} onChange={(e) => setDDrive(e.target.checked === !!drive?.connected ? null : e.target.checked)} />
-            </label>
-            <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Drive rides in the SAME Google consent as every other row you tick: one SAVE, one Google screen, never two. By default JARVIS only sees the files it creates in a "JARVIS" folder; the whole Drive only if you press GRANT FULL DRIVE ACCESS and approve it at Google.</span>
-            {driveNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{driveNote}</span>}
+            </div>
+            <HelpNote title="What Drive access means">
+              <p>Drive rides in the same Google consent as every other row you tick: one SAVE, one Google screen, never two.</p>
+              <p>By default JARVIS only sees the files it creates in a "JARVIS" folder. The whole Drive only if you press GRANT FULL DRIVE ACCESS and approve it at Google.</p>
+            </HelpNote>
+            {driveNote && <span className="gw-note">{driveNote}</span>}
           </div>
         )}
         {(gw?.products ?? []).map((p) => {
@@ -469,9 +487,12 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
           const changed = on !== p.connected || lvl !== (p.level ?? 'read');
           const pr = gwProbe?.rows.find((x) => x.id === p.id);
           return (
-            <div key={p.id} className="flex flex-col gap-1 border-t border-[var(--panel-border)] pt-1.5">
-              <label className="flex items-center justify-between gap-3 font-mono-tech text-[11px] text-[var(--text-main)]">
-                <span>{p.label}{p.connected ? <b className="text-[var(--primary)]"> CONNECTED . {p.level === 'write' ? 'READ + WRITE + EDIT' : 'READ ONLY'}{p.email ? ` . ${p.email}` : ''}</b> : <b className="text-[var(--alert)]"> NOT CONNECTED</b>}</span>
+            <div key={p.id} className="gw-row">
+              <div className="gw-head">
+                <span className="gw-name">{p.label}{p.email ? <span className="gw-mail"> . {p.email}</span> : null}</span>
+                <span className={p.connected ? 'gw-state on' : 'gw-state off'}>
+                  {p.connected ? (p.level === 'write' ? 'READ + WRITE + EDIT' : 'READ ONLY') : 'OFF'}
+                </span>
                 <input type="checkbox" aria-label={`${p.label} on off`} checked={on} onChange={(e) => {
                   const nextOn = e.target.checked;
                   setDGwp((m) => {
@@ -479,9 +500,9 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
                     return { ...m, [p.id]: same ? null : { on: nextOn, level: lvl } };
                   });
                 }} />
-              </label>
+              </div>
               {on && p.levels.length > 1 && (
-                <label className="flex items-center justify-between gap-3 font-mono-tech text-[10px] text-[var(--text-dim)]">
+                <label className="gw-level">
                   <span>Permission level</span>
                   <select aria-label={`${p.label} permission level`} className="hud-btn px-2 py-0.5 text-[10px]" value={lvl} onChange={(e) => {
                     const nextLvl = e.target.value as 'read' | 'write';
@@ -495,10 +516,10 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
                   </select>
                 </label>
               )}
-              {on && p.levels.length === 1 && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Read only: this product has no write level here.</span>}
-              {p.note && <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{p.note}</span>}
-              {pr && <span className="font-mono-tech text-[10px]" style={{ color: pr.live ? 'var(--primary)' : 'var(--alert)' }}>{pr.live ? 'Google accepts the saved access.' : `Google says: ${pr.error ?? 'not connected'}`}</span>}
-              {d && changed && on && <span className="font-mono-tech text-[10px] text-[var(--alert)]">UNSAVED - SAVE asks Google once for every row you changed.</span>}
+              {on && p.levels.length === 1 && <span className="gw-note">Read only: this product has no write level here.</span>}
+              {pr && <span className={pr.live ? 'gw-probe ok' : 'gw-probe bad'}>{pr.live ? 'Google accepts the saved access.' : `Google says: ${pr.error ?? 'not connected'}`}</span>}
+              {d && changed && on && <span className="gw-probe bad">UNSAVED. SAVE asks Google once for every row you changed.</span>}
+              {p.note && <HelpNote title="What this product can do"><p>{p.note}</p></HelpNote>}
             </div>
           );
         })}
@@ -519,7 +540,10 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
         </div>
         {gwNote && <span className="font-mono-tech text-[10px] text-[var(--primary)]">{gwNote}</span>}
         {gw && !gw.configured && <span className="font-mono-tech text-[10px] text-[var(--alert)]">Server setup is still missing (Google client id and secret), so connecting is not possible yet.</span>}
-        <span className="font-mono-tech text-[10px]" style={{ color: 'var(--alert)' }}>WARNING: disconnecting any ONE row can cancel Google access for the whole project, Drive and mail included. That is Google own rule (revoking one token cancels every token the project holds for that account). So switching a row off here deletes its saved access and does NOT revoke at Google while any other Google connection still lives; JARVIS revokes only when the last one is switched off. To remove JARVIS completely, remove it in your Google account permissions.</span>
+        <HelpNote title="Before you switch a row off">
+          <p>Disconnecting any one row can cancel Google access for the whole project, Drive and mail included. That is Google's own rule: revoking one token cancels every token the project holds for that account.</p>
+          <p>So switching a row off here deletes its saved access and does not revoke at Google while any other Google connection still lives. JARVIS revokes only when the last one is switched off. To remove JARVIS completely, remove it in your Google account permissions.</p>
+        </HelpNote>
         {gw?.connected && <GwApprovals />}
         {gw?.connected && <GwWatch />}
       </div>

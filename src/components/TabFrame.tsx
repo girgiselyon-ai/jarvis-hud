@@ -2,14 +2,14 @@ import { useState, type ReactNode } from 'react';
 import { TAB_HELP } from '../lib/help';
 
 const seenKey = (id: string) => `jarvis.help.seen.${id}`;
-const wasSeen = (id: string) => { try { return localStorage.getItem(seenKey(id)) === '1'; } catch { return true; } };
 const markSeen = (id: string) => { try { localStorage.setItem(seenKey(id), '1'); } catch { /* storage blocked */ } };
 
-// Common frame for every tab after HOME: title, one line of purpose, and a
-// HOW TO USE block that is open on the first visit and closed afterwards.
+// Common frame for every tab after HOME: title, one line of purpose, and the HOW TO USE steps
+// behind a help affordance. Closed by default: a panel is rows you act on, and an open wall of
+// instructions on arrival is the opposite of that.
 export function TabFrame({ id, children }: { id: string; children: ReactNode }) {
   const h = TAB_HELP[id];
-  const [open, setOpen] = useState(() => !wasSeen(id));
+  const [open, setOpen] = useState(false);
   if (!h) return <>{children}</>;
   const toggle = () => { if (open) markSeen(id); setOpen(!open); };
   return (
