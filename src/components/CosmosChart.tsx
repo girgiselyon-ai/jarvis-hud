@@ -385,11 +385,13 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     const loadPlanets = async () => {
       const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
       const post = (action: string) => J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
-      const reg = listRegistry();
       // Each source paints the moment it lands. /api/network takes about ten seconds (it runs the vault
       // rotation and the usage scans), and waiting for it held all eight bodies on zero.
       const facts: { [k: string]: any } = { loaded: { projects: true } as Record<string, boolean> };
       const paint = () => {
+        // Read the registry at paint time: it is seeded a moment after boot, and a captured copy
+        // would paint an empty tool count as if it were the truth.
+        const reg = listRegistry();
         const devs = ((facts.dv?.devices ?? []) as any[]).filter((d: any) => !d.revoked);
         setPlanets(planetsOf({
           providers: facts.n?.providers ?? [],
@@ -409,7 +411,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             memory: ((facts.cm?.proposals ?? []) as any[]).length,
             pr: ((facts.gh?.proposals ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
           },
-          loaded: { ...facts.loaded },
+          loaded: { ...facts.loaded, tools: facts.loaded.tools === true && reg.length > 0 },
         }));
       };
       paint();

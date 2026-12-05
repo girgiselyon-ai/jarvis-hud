@@ -234,7 +234,9 @@ export async function lightOverview(db: any): Promise<Doc> {
   const since = Date.now() - 24 * 3600 * 1000;
   const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
   delete (global as Doc)._id;
-  const providers = PROVIDERS.map((p) => {
+  // Same rows the full overview counts, key rows included: a body that says "of 9" must not drop to 6
+  // just because the bar asked a lighter question.
+  const providers = [...PROVIDERS, ...KEY_ROWS].map((p) => {
     const c = creds.find((x: Doc) => x._id === p.id);
     const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
     return {
