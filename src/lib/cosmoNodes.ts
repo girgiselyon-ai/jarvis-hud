@@ -120,8 +120,22 @@ export function buildCosmos(facts: CosmosFacts = {}): Cosmos {
     return node;
   });
 
+  // A node can be asked for by id alone, from a path the caller kept while a fresh paint replaced the
+  // map. Rebuild just the chain it names, so the drill never goes blank under the user's cursor.
+  const ensureNode = (id: string): CosmoNode | null => {
+    const have = byId.get(id);
+    if (have) return have;
+    const parts = id.split('/');
+    let cur = byId.get(parts[0]) ?? null;
+    for (let i = 1; cur && i < parts.length; i++) {
+      for (const k of childrenFrom(cur, facts)) byId.set(k.id, k);
+      cur = byId.get(parts.slice(0, i + 1).join('/')) ?? null;
+    }
+    return cur ?? null;
+  };
+
   const childrenOf = (id: string): CosmoNode[] => {
-    const parent = byId.get(id);
+    const parent = ensureNode(id);
     if (!parent) return [];
     const kids = childrenFrom(parent, facts);
     for (const k of kids) byId.set(k.id, k);
@@ -194,8 +208,9 @@ function fieldsOf(parent: CosmoNode): CosmoNode[] {
     : Object.entries(item);
   const structural = entries.filter(([, v]) => v !== null && typeof v === 'object');
   const scalars = entries.filter(([, v]) => v === null || typeof v !== 'object');
-  // A record with parts drills into its parts; a flat record drills into its own values.
-  const chosen = (structural.length ? structural : scalars).slice(0, FIELD_CAP);
+  // Parts first, then the record's own values: a provider's health and policy come before its state,
+  // but its state is a fact too, and dropping it would hide the one thing he looks at.
+  const chosen = [...structural, ...scalars].slice(0, FIELD_CAP);
   const kind: CosmoKind = structural.length ? 'parameter' : parent.depth >= 5 ? 'action' : 'parameter';
   return chosen.map(([k, v]) => {
     const isArr = Array.isArray(v);

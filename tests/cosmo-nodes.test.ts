@@ -124,7 +124,7 @@ test('the six levels are all reachable through the graph, and every one is a rea
   assert.equal(entity.nodeId, undefined, 'an entity does not pretend to be an old view');
 
   const l4 = cosmos.childrenOf(entity.id);
-  assert.deepEqual(l4.map((n) => n.name).sort(), ['models', 'usage'], 'level 4 is the record’s own parts, nothing invented');
+  assert.deepEqual(l4.map((n) => n.name).sort(), ['id', 'label', 'models', 'state', 'usage'], 'level 4 is the record’s own parts and values, nothing invented');
   const models = l4.find((n) => n.name === 'models')!;
   const l5 = cosmos.childrenOf(models.id);
   assert.equal(l5.length, 2, 'level 5 is what that part really holds');
@@ -165,4 +165,17 @@ test('the orbit drills the graph itself: on-demand children, a path, and Escape 
   assert.ok(orbit.includes('setPath([])'), 'stepping out drops the path, so the children go with it');
   assert.ok(chart.includes('cosmosRef.current?.childrenOf(id)'), 'the canvas hands over the same graph it painted from');
   assert.ok(chart.includes('const g = buildCosmos(facts);'), 'one build per paint, shared by the canvas and the drill');
+});
+
+test('a node can be asked for by its id alone, even after a fresh paint rebuilt the graph', () => {
+  const factsNow = {
+    providers: [{ id: 'gemini', state: 'ready', policy: { enabled: true }, health: { ok24h: 3 } }],
+    loaded: { providers: true },
+  };
+  const first = buildCosmos(factsNow);
+  const entityId = first.childrenOf('providers')[0].id;   // the caller keeps this id in its path
+  const fresh = buildCosmos(factsNow);                     // a new paint, a new map, nothing below level 2 in it
+  assert.equal(fresh.byId.get(entityId), undefined, 'the fresh graph really does not hold it yet');
+  const kids = fresh.childrenOf(entityId);
+  assert.deepEqual(kids.map((n) => n.name).sort(), ['health', 'id', 'policy', 'state'], 'the record still answers, by id alone');
 });
