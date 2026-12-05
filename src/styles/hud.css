@@ -527,7 +527,7 @@ body.hud-flash-red::after {
 
 .cv-win {
   /* the cosmos palette wins inside a window, so the panels that grew up in the old HUD read calmly here too */
-  --primary: var(--cv-accent); --primary-rgb: 47, 212, 200; --text-main: var(--cv-text); --text-dim: var(--cv-text-dim); --alert: var(--cv-bad);
+  --primary: var(--cv-accent); --primary-rgb: 47, 212, 200; --alert: var(--cv-bad);
   display: flex; flex-direction: column; color: var(--cv-text); background: var(--cv-surface); border: 1px solid var(--cv-line); border-radius: var(--cv-r-lg); box-shadow: var(--cv-shadow); overflow: hidden; font-size: var(--cv-fs-body); line-height: var(--cv-lh-body); }
 .cv-win-head { display: flex; align-items: center; gap: var(--cv-s3); padding: var(--cv-s3) var(--cv-s4); border-bottom: 1px solid var(--cv-line); background: var(--cv-surface-2); }
 .cv-win-title { font-size: var(--cv-fs-h3); font-weight: 650; letter-spacing: .01em; }
