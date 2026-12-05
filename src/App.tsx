@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { setHudState, useHud } from './lib/store';
-import { CosmosBoxes } from './components/CosmosBox';
+import { CosmosBoxes, CosmosPanelMenu } from './components/CosmosBox';
 import { Background } from './components/Background';
 import { ResultToasts } from './components/ResultToasts';
 import { ConfirmBanner } from './components/ConfirmBanner';
@@ -33,6 +33,16 @@ import { groupedSections } from './lib/navTools';
 import { QuickNav } from './components/QuickNav';
 import { StatusStrip } from './components/StatusStrip';
 import { StartChecklist } from './components/StartChecklist';
+
+// Every panel the field can show, in the order the panel menu lists them.
+const PANEL_LIST = [
+  { id: 'waiting', title: 'WAITING FOR YOU' },
+  { id: 'projects', title: 'PROJECTS' },
+  { id: 'radar', title: 'RADAR' },
+  { id: 'activity', title: 'ACTIVITY' },
+  { id: 'tasks', title: 'TASKS' },
+  { id: 'chat', title: 'CHAT' },
+];
 
 const LEGACY: Record<string, string> = { agents: 'runs' };
 interface Loc { dest: Dest; section: string }
@@ -114,13 +124,18 @@ function Shell() {
             <div className="cosmos-stage" onScroll={(e) => { const t = e.currentTarget; if (t.scrollLeft || t.scrollTop) { t.scrollLeft = 0; t.scrollTop = 0; } }}>
               <CosmosChart full />
               {/* The header lives inside the cosmos now: same controls, no bar above the field. */}
-              <div className="cosmos-chrome"><Header /></div>
-              <div className="absolute z-20 right-3 top-14"><ProjectSwitcher /></div>
+              <div className="cosmos-chrome">
+                <div className="cosmos-chrome-row">
+                  <Header />
+                  <CosmosPanelMenu boxes={PANEL_LIST} />
+                  <ProjectSwitcher />
+                </div>
+              </div>
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
-                <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'projects', title: 'PROJECTS', node: <ProjectsDashboard compact /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
+                <CosmosBoxes label="Left boxes" chips={false} boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'projects', title: 'PROJECTS', node: <ProjectsDashboard compact /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </aside>
               <aside className={`cosmos-side right ${sides.r ? '' : 'closed'}`} aria-label="Right panels">
-                <CosmosBoxes label="Right boxes" boxes={[{ id: 'chat', title: 'CHAT', node: <HomeChat /> }]} />
+                <CosmosBoxes label="Right boxes" chips={false} boxes={[{ id: 'chat', title: 'CHAT', node: <HomeChat /> }]} />
               </aside>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ left: 4 }} onClick={() => setSides({ ...sides, l: !sides.l })} aria-label="Toggle left panels">{sides.l ? '‹' : '›'}</button>
               <button type="button" className="hud-btn cosmos-toggle px-1.5 py-3 font-mono-tech text-[10px]" style={{ right: 4 }} onClick={() => setSides({ ...sides, r: !sides.r })} aria-label="Toggle right panels">{sides.r ? '›' : '‹'}</button>

@@ -850,3 +850,23 @@ body.hud-flash-red::after {
 .planet-layer { --planet-ring: 32; }
 .cosmos-stage:has(.cosmos-side.left:not(.closed)) .planet-system,
 .cosmos-stage:has(.cosmos-side.right:not(.closed)) .planet-system { transform: scale(.86); }
+
+/* Top bar layout: one row of controls pinned to the top edge, never a stack. */
+.cosmos-chrome-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.cosmos-chrome-row > header { flex: 1 1 auto; min-width: 0; }
+
+/* Panel menu: the pills that used to float loose on the canvas, inside one control in the bar. */
+.panel-menu { position: relative; flex: 0 0 auto; }
+.panel-menu-btn { padding: 2px 8px; font-family: var(--font-mono, monospace); font-size: 10px; letter-spacing: .1em; white-space: nowrap; }
+.panel-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 210px; display: flex; flex-direction: column; gap: 2px; padding: 6px; border: 1px solid rgba(var(--primary-rgb), .38); border-radius: 10px; background: rgba(4, 8, 18, .96); box-shadow: 0 14px 34px rgba(0, 0, 0, .55); }
+.panel-menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 8px; border-radius: 6px; font-family: var(--font-mono, monospace); font-size: 10px; letter-spacing: .08em; color: var(--text-main); text-align: left; }
+.panel-menu-row:hover, .panel-menu-row.active { background: rgba(var(--primary-rgb), .14); color: var(--primary); }
+.panel-menu-state { color: var(--text-dim); font-size: 9px; }
+.panel-menu-row.active .panel-menu-state { color: var(--primary); }
+
+/* A panel on the field is the same glass as the rest of the mind, not a plain dark box. */
+.cosmos-stage .cb { border: 1px solid rgba(var(--primary-rgb), .3); border-radius: 12px; background: rgba(6, 10, 24, .82); box-shadow: 0 10px 30px rgba(0, 0, 0, .45), inset 0 0 22px rgba(var(--primary-rgb), .05); padding: 8px; overflow: auto; }
+.cosmos-stage .cb .panel-header { border-bottom: 1px solid rgba(var(--primary-rgb), .18); }
+
+/* The ALL drawer sits above the command dock instead of on top of it. */
+.dest-btn { bottom: 58px; }
