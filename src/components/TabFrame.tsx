@@ -38,6 +38,11 @@ export function TabFrame({ id, children }: { id: string; children: ReactNode }) 
   );
 }
 
+/** Land a destination on a specific inner tab: the drawer sets this before the panel mounts. */
+export function openSubTab(name: string, id: string): void {
+  try { sessionStorage.setItem(`jarvis.sub.${name}`, id); } catch { /* storage blocked: the first tab opens */ }
+}
+
 export interface SubItem { id: string; label: string; hint: string; node: ReactNode }
 
 // Inner tabs for a tab that used to stack several long panels in one scroll.

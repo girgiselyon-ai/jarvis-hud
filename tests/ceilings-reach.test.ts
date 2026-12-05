@@ -6,13 +6,14 @@ import { readFileSync } from 'node:fs';
 const rd = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
 
 test('agent ceilings are one click from HELPERS, not hidden inside the registry tabs', () => {
-  const app = rd('App.tsx');
-  const helpers = app.slice(app.indexOf("secId === 'helpers'"), app.indexOf("secId === 'tools'"));
+  // Every destination is rendered from SectionView now, so the panels are checked where they live.
+  const app = rd('components/SectionView.tsx');
+  const helpers = app.slice(app.indexOf("view === 'helpers'"), app.indexOf("view === 'tools'"));
   assert.match(helpers, /id: 'files', label: 'CREATE'/);
   assert.match(helpers, /id: 'registry', label: 'REGISTRY'/);
   assert.match(helpers, /id: 'ceilings', label: 'AGENT CEILINGS'/);
   assert.match(helpers, /node: <AgentCeilingsPanel \/>/);
-  assert.match(app, /import \{ AgentCeilingsPanel \} from '\.\/components\/AgentCeilingsPanel'/);
+  assert.match(app, /import \{ AgentCeilingsPanel \} from '\.\/AgentCeilingsPanel'/);
 });
 
 test('the registry agents tab shows the same ceilings block, from one component', () => {

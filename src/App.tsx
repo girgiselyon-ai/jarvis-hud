@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
 import { setHudState, useHud } from './lib/store';
 import { CosmosBoxes } from './components/CosmosBox';
-import { ActivityPanel } from './components/ActivityPanel';
 import { Background } from './components/Background';
 import { ResultToasts } from './components/ResultToasts';
 import { ConfirmBanner } from './components/ConfirmBanner';
 import { CommandConsole } from './components/CommandConsole';
-import { ConversationsPanel } from './components/ConversationsPanel';
 import { HomeChat } from './components/HomeChat';
 import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { ProjectsDashboard } from './components/ProjectsDashboard';
@@ -18,27 +16,7 @@ import { ProvidersCard } from './components/ProvidersCard';
 import { Header } from './components/Header';
 import { useCosmosOnly } from './lib/cosmosMode';
 import { LockGate } from './components/LockGate';
-import { MemoryPanel } from './components/MemoryPanel';
-import { CoreMemoryPanel } from './components/CoreMemoryPanel';
-import { KnowledgePanel } from './components/KnowledgePanel';
-import { WikiPanel } from './components/WikiPanel';
 import { useView } from './lib/view';
-import { HealthPanel } from './components/HealthPanel';
-import { LadderPanel } from './components/LadderPanel';
-import { NetworkAuditPanel } from './components/NetworkAuditPanel';
-import { CustomProvidersPanel } from './components/CustomProvidersPanel';
-import { GuidePanel } from './components/GuidePanel';
-import { NetworkPanel } from './components/NetworkPanel';
-import { ProjectsPanel } from './components/ProjectsPanel';
-import { McpPanel } from './components/McpPanel';
-import { PullRequestPanel } from './components/PullRequestPanel';
-import { RunsPanel } from './components/RunsPanel';
-import { RegistryPanel } from './components/RegistryPanel';
-import { AgentCeilingsPanel } from './components/AgentCeilingsPanel';
-import { SettingsPanel } from './components/SettingsPanel';
-import { AccessCenter } from './components/AccessCenter';
-import { UsagePanel } from './components/UsagePanel';
-import { SecurityPanel } from './components/SecurityPanel';
 import { SonarPanel } from './components/SonarPanel';
 import { startFrameLoop } from './lib/frameLoop';
 import { bootSequence } from './lib/jarvis';
@@ -46,20 +24,11 @@ import { adoptCatalog, loadProjects, removeRetiredAgents, seedRegistryDrafts, sy
 import { rosterCatalog } from './lib/roster';
 import { baseLibrary, defaultSkills } from './lib/default-skills';
 import { syncThemeColors } from './lib/runtime';
-import { AgentFilesPanel } from './components/AgentFilesPanel';
-import { CompanionPanel } from './components/CompanionPanel';
-import { FilesPanel } from './components/FilesPanel';
-import { CaptureModeSelector } from './components/CaptureModeSelector';
 import { Viewer } from './components/Viewer';
-import { RoutinesPanel } from './components/RoutinesPanel';
-import { TasksPanel } from './components/TasksPanel';
-import { GoalsPanel } from './components/GoalsPanel';
-import { CrmPanel } from './components/CrmPanel';
-import { ReplyDraftPanel } from './components/ReplyDraftPanel';
-import { TelegramPanel } from './components/TelegramPanel';
 import { startTelemetry } from './lib/telemetry';
 import { savedWake, setWake } from './lib/wake';
-import { TabFrame, SubTabs } from './components/TabFrame';
+import { SectionView } from './components/SectionView';
+import { DestinationDrawer } from './components/DestinationDrawer';
 import { DESTS, type Dest } from './lib/nav';
 import { groupedSections } from './lib/navTools';
 import { QuickNav } from './components/QuickNav';
@@ -174,87 +143,8 @@ function Shell() {
         )}
           </>
         )}
-        {loc.dest === 'chat' && (
-          <>
-            <TabFrame id="chat">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 sm:gap-4 items-start">
-                <section className="lg:col-span-7 flex flex-col gap-3"><HomeChat /></section>
-                <section className="lg:col-span-5 flex flex-col gap-3"><LocalApprovals bare /><HomeTasks /><HomeActivity /></section>
-              </div>
-              <ConversationsPanel />
-            </TabFrame>
-          </>
-        )}
-        {secId === 'projects' && <TabFrame id="projects"><ProjectsPanel /></TabFrame>}
-        {secId === 'goals' && <TabFrame id="goals"><GoalsPanel /></TabFrame>}
-        {secId === 'crm' && <TabFrame id="crm"><CrmPanel /></TabFrame>}
-        {secId === 'tasks' && (
-          <TabFrame id="tasks">
-            <SubTabs name="tasks" items={[
-              { id: 'tasks', label: 'TASKS', hint: 'One-off things to do.', node: <TasksPanel /> },
-              { id: 'routines', label: 'ROUTINES', hint: 'Recurring jobs. Every run is logged in ACTIVITY.', node: <RoutinesPanel /> },
-            ]} />
-          </TabFrame>
-        )}
-        {secId === 'runs' && <TabFrame id="runs"><RunsPanel /></TabFrame>}
-        {secId === 'pr' && <TabFrame id="pr"><PullRequestPanel /></TabFrame>}
-        {secId === 'activity' && <TabFrame id="activity"><ActivityPanel /></TabFrame>}
-        {secId === 'files' && <TabFrame id="files"><FilesPanel /></TabFrame>}
-        {secId === 'memory' && (
-          <>
-          <CaptureModeSelector />
-          <TabFrame id="memory">
-            <SubTabs name="memory" items={[
-              { id: 'core', label: 'CORE', hint: 'Facts you approved. Each shows where it came from.', node: <CoreMemoryPanel /> },
-              { id: 'knowledge', label: 'KNOWLEDGE', hint: 'Files and text you chose to keep. Upload, then search.', node: <KnowledgePanel /> },
-              { id: 'list', label: 'LIST', hint: 'The full memory list with sources.', node: <MemoryPanel /> },
-            ]} />
-          </TabFrame>
-          </>
-        )}
-        {secId === 'wiki' && <TabFrame id="wiki"><WikiPanel /></TabFrame>}
-        {secId === 'helpers' && (
-          <TabFrame id="helpers">
-            <SubTabs name="helpers" items={[
-              { id: 'files', label: 'CREATE', hint: 'Choose Agent, Skill, Plugin, Runner or Task. Guided setup first; markdown is optional.', node: <AgentFilesPanel /> },
-              { id: 'registry', label: 'REGISTRY', hint: 'Skills, agents and plugins. Drafts stay inactive until approved.', node: <RegistryPanel /> },
-              { id: 'ceilings', label: 'AGENT CEILINGS', hint: 'The highest risk and the most spend each agent may reach, checked at every action.', node: <AgentCeilingsPanel /> },
-            ]} />
-          </TabFrame>
-        )}
-        {secId === 'tools' && <TabFrame id="tools"><McpPanel /></TabFrame>}
-        {secId === 'providers' && (
-          <TabFrame id="providers">
-            <SubTabs name="providers" items={[
-              { id: 'health', label: 'HEALTH', hint: 'Which provider answered last and which are failing.', node: <HealthPanel /> },
-              { id: 'keys', label: 'KEYS & LIMITS', hint: 'Keys stay on the server and are never shown. Set limits and test.', node: <NetworkPanel /> },
-              { id: 'custom', label: 'CUSTOM PROVIDERS', hint: 'Add your own OpenAI-compatible services, then enable, test or remove them.', node: <CustomProvidersPanel /> },
-              { id: 'order', label: 'ORDER', hint: 'Move up or down, then SAVE. The next request follows it.', node: <LadderPanel /> },
-              { id: 'netaudit', label: 'AUDIT', hint: 'Every network decision JARVIS made, in order.', node: <NetworkAuditPanel /> },
-            ]} />
-          </TabFrame>
-        )}
-        {secId === 'access' && <TabFrame id="access"><AccessCenter /></TabFrame>}
-        {secId === 'usage' && <TabFrame id="usage"><UsagePanel /></TabFrame>}
-        {secId === 'companion' && (
-          <TabFrame id="companion">
-            <SubTabs name="companion" items={[
-              { id: 'devices', label: 'DEVICES', hint: 'Pair a device, whitelist its commands, revoke it.', node: <CompanionPanel /> },
-              { id: 'telegram', label: 'TELEGRAM', hint: 'Notices out, and messages in that wait for your approval.', node: <TelegramPanel /> },
-            ]} />
-          </TabFrame>
-        )}
-        {secId === 'audit' && <TabFrame id="audit"><SecurityPanel /></TabFrame>}
-        {secId === 'google' && (
-          <TabFrame id="google">
-            <SubTabs name="google" items={[
-              { id: 'google', label: 'PRODUCTS & ACCESS', hint: 'Connect each Google product with its own switch and permission level.', node: <SettingsPanel initial="google" /> },
-              { id: 'reply', label: 'REPLY SUGGESTION', hint: 'Draft a reply from your own words. Nothing is sent before you approve it.', node: <ReplyDraftPanel /> },
-            ]} />
-          </TabFrame>
-        )}
-        {secId === 'prefs' && <TabFrame id="prefs"><SettingsPanel /></TabFrame>}
-        {secId === 'guide' && <TabFrame id="guide"><GuidePanel /></TabFrame>}
+        {loc.dest === 'chat' && <SectionView view="chat" />}
+        {secId && <SectionView view={secId} />}
     </>
   );
 
@@ -319,6 +209,7 @@ function Shell() {
       </nav>
       <div className="lg:hidden h-14" aria-hidden="true" />
       <QuickNav />
+      <DestinationDrawer />
       <Viewer />
       <ConfirmBanner />
       <ResultToasts />

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { orbitSlot, type Planet } from '../lib/planets';
 import { moonsOf } from '../lib/planetMoons';
+import { useDestUsage } from '../lib/destUsage';
 import { PlanetDrill } from './PlanetDrill';
 import { setPlanetHidden, useHiddenPlanets } from '../lib/planetPrefs';
 import { listRegistry } from '../lib/projects';
@@ -30,7 +31,8 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const focused = level ? planets.find((p) => p.id === level) ?? null : null;
   const ready = listRegistry().filter((i) => (i.kind === 'skill' || i.kind === 'agent') && i.status === 'approved' && !i.needs);
   const quick = mostUsed(ready).slice(0, 4);
-  const moons = level ? moonsOf(level) : { shown: [], more: [] };
+  const usage = useDestUsage();
+  const moons = level ? moonsOf(level, usage) : { shown: [], more: [] };
   const inbox = useInboxItems();
   const local = useLocalApprovals();
   useEffect(() => { noteApprovalCount(inbox.length + local.count); }, [inbox.length, local.count]);
