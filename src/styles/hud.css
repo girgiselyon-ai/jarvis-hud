@@ -834,6 +834,7 @@ body.hud-flash-red::after {
 .cosmos-chrome { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; pointer-events: auto; }
 .cosmos-chrome > * { margin: 0; }
 
-/* A panel takes the edge, the planets take what is left: a body is never drawn under a panel. */
-.cosmos-stage:has(.cosmos-side.left:not(.closed)) .planet-layer { left: 330px; }
-.cosmos-stage:has(.cosmos-side.right:not(.closed)) .planet-layer { right: 330px; }
+/* A panel takes the edge, the field takes what is left: the canvas and the planets move together, so a body is
+   never drawn under a panel and the core never drifts away from the node web. */
+.cosmos-stage:has(.cosmos-side.left:not(.closed)) .cosmos-field { left: 330px; }
+.cosmos-stage:has(.cosmos-side.right:not(.closed)) .cosmos-field { right: 330px; }

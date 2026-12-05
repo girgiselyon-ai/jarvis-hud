@@ -1121,7 +1121,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   ) : null;
   if (full) {
     return (
-      <div className="absolute inset-0" onMouseMove={onMove}>
+      <div className="cosmos-field absolute inset-0" onMouseMove={onMove}>
         {/* The old neural web is the base of this view: the star field sits behind the canvas so the web, its nodes and
             its links stay readable, and the planets layer paints nothing opaque over them. */}
         {planetView && <div className="cosmos-space cosmos-space-base" aria-hidden="true"><div className="space-nebula" /><div className="space-stars space-stars-far" /><div className="space-stars space-stars-near" /></div>}
