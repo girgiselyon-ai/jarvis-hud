@@ -36,6 +36,7 @@ interface Overview {
     globalMonthlyLimitUsd: number;
     maxProvidersPerRequest: number;
     approvalThresholdUsd: number;
+    chatTurnCapUsd?: number;
     paidExecutionRequiresApproval: boolean;
   };
   providers: Provider[];
@@ -210,8 +211,14 @@ export function NetworkPanel() {
         <label className="flex flex-col gap-1">ASK ABOVE USD (a call estimated above this asks first)
           <input className={input} type="number" min={0} step="0.1" value={String(gv('approvalThresholdUsd'))} onChange={(e) => editGlobal({ approvalThresholdUsd: e.target.value })} />
         </label>
+        <label className="flex flex-col gap-1">GLOBAL MONTHLY USD (hard stop across every provider, chat included)
+          <input className={input} type="number" min={0} step="1" value={String(gv('globalMonthlyLimitUsd'))} onChange={(e) => editGlobal({ globalMonthlyLimitUsd: e.target.value })} />
+        </label>
+        <label className="flex flex-col gap-1">ONE CHAT REPLY ABOVE USD (refuses, never downgrades)
+          <input className={input} type="number" min={0} step="0.01" value={String(gv('chatTurnCapUsd') ?? 0.1)} onChange={(e) => editGlobal({ chatTurnCapUsd: e.target.value })} />
+        </label>
       </div>
-      <div className="text-[10px] tracking-widest text-[var(--text-dim)]">Limits are per provider now: MONTHLY is the hard stop on each row below, DAILY only flashes the HUD red when crossed (it never blocks). There is no shared pool.</div>
+      <div className="text-[10px] tracking-widest text-[var(--text-dim)]">MONTHLY per provider is that provider's hard stop, and the global monthly above stops every provider together (chat included). DAILY only flashes the HUD red when crossed: it never blocks.</div>
 
       <div className="flex flex-col gap-1.5 font-mono-tech text-xs">
         {ov.providers.map((p) => (

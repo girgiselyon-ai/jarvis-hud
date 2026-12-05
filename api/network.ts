@@ -344,6 +344,9 @@ export default async function handler(req: any, res: any): Promise<void> {
         globalMonthlyLimitUsd: num(b.globalMonthlyLimitUsd, 0, 10000, GLOBAL_DEFAULT.globalMonthlyLimitUsd),
         maxProvidersPerRequest: num(b.maxProvidersPerRequest, 1, 3, 1),
         approvalThresholdUsd: num(b.approvalThresholdUsd, 0, 1000, GLOBAL_DEFAULT.approvalThresholdUsd),
+        // The per-turn chat ceiling the gateway reads. Written here so the override the gateway honours can
+        // actually be set: reading a setting nothing can save is the same as having no setting.
+        chatTurnCapUsd: num(b.chatTurnCapUsd, 0, 1000, 0.1),
         paidExecutionRequiresApproval: b.paidExecutionRequiresApproval !== false,
       };
       await policies.updateOne({ _id: 'global' }, { $set: patch }, { upsert: true });
