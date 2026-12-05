@@ -16,6 +16,17 @@ type Doc = Record<string, any>;
 const inboxCol = (db: any): any => collection(db, 'tg_inbox').raw;
 
 const now = () => new Date().toISOString();
+/**
+ * Stored stamps must strictly increase. Two messages can arrive in the same millisecond (a test, or a
+ * fast double send), and the inbox is ordered by receivedAt alone: equal stamps leave the order up to
+ * the store, so the newest message could sit second and a decision lands on the wrong one.
+ */
+let lastStamp = 0;
+const nextStamp = (): string => {
+  const t = Math.max(Date.now(), lastStamp + 1);
+  lastStamp = t;
+  return new Date(t).toISOString();
+};
 const clip = (s: unknown, n: number) => String(s ?? '').trim().slice(0, n);
 const API = 'https://api.telegram.org';
 
@@ -102,7 +113,7 @@ export async function tgInbound(db: any, update: Doc, secretHeader: unknown, f: 
     return { ok: true, ignored: 'unknown chat: the message was recorded as rejected and nothing else happened' };
   }
   const id = 'tg-' + crypto.randomBytes(6).toString('hex');
-  await inboxCol(db).insertOne({ _id: id, chatId, text, status: 'waiting_approval', receivedAt: now(), source: 'telegram' });
+  await inboxCol(db).insertOne({ _id: id, chatId, text, status: 'waiting_approval', receivedAt: nextStamp(), source: 'telegram' });
   await brainAudit(db, 'tg_received', id, text.slice(0, 80));
   void tgSend(db, 'Recorded. It waits for your approval in JARVIS before anything runs.', f);
   return { ok: true, id };
