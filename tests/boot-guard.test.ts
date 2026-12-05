@@ -17,6 +17,9 @@ test('a boot that fails says so, and the guard runs before the bundle', () => {
   assert.ok(guard.includes("addEventListener('error'"), 'it listens for the errors a failed chunk throws');
   assert.ok(guard.includes('root.children.length'), 'it only speaks when the app really did not mount');
   assert.ok(guard.includes('RELOAD'), 'and it offers the one action that fixes a stale page');
+  assert.ok(guard.includes("url.pathname.indexOf('/assets/') === 0"), 'only our own bundle may trigger the self-reload');
+  assert.ok(guard.includes('jarvisChunkReloadAt') && guard.includes('< 30000'), 'and never twice in a row, so a broken build cannot loop');
+  assert.ok(!/googletagmanager[\s\S]{0,40}reloadOnce/.test(guard), 'a blocked third-party tag never reloads the page');
   const main = read('src/main.tsx');
   assert.ok(main.includes('__jarvisBooted = true'), 'the app tells the guard it started');
 });

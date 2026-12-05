@@ -26,9 +26,32 @@
     (document.body || document.documentElement).appendChild(box);
     try { window.sessionStorage.setItem('jarvisBootProblem', why.textContent || ''); } catch (err) { /* storage may be off */ }
   }
+  // A deploy that replaced the files leaves an old document asking for chunks that are gone: the alias
+  // switched, the old hashed file now answers 404 (measured on this site), the module never runs and the
+  // page is black. That case heals itself with one cache-busted reload. Only our own bundle qualifies:
+  // a blocked third-party tag (the analytics tag is blocked by the CSP) must never reload the page.
+  function isOurBundle(src) {
+    try {
+      var url = new URL(src, window.location.href);
+      return url.origin === window.location.origin && url.pathname.indexOf('/assets/') === 0;
+    } catch (err) { return false; }
+  }
+  function reloadOnce() {
+    try {
+      var last = Number(window.sessionStorage.getItem('jarvisChunkReloadAt') || 0);
+      if (Date.now() - last < 30000) return false;
+      window.sessionStorage.setItem('jarvisChunkReloadAt', String(Date.now()));
+    } catch (err) { return false; }
+    window.location.replace(window.location.pathname + '?fresh=' + Date.now() + window.location.hash);
+    return true;
+  }
   window.addEventListener('error', function (e) {
-    if (e && e.target && e.target !== window && e.target.tagName === 'SCRIPT') note('script failed to load: ' + (e.target.src || 'inline'));
-    else note('error: ' + ((e && e.message) || 'unknown'));
+    if (e && e.target && e.target !== window && e.target.tagName === 'SCRIPT') {
+      note('script failed to load: ' + (e.target.src || 'inline'));
+      if (isOurBundle(e.target.src) && reloadOnce()) return;
+    } else {
+      note('error: ' + ((e && e.message) || 'unknown'));
+    }
   }, true);
   window.addEventListener('unhandledrejection', function (e) {
     note('promise: ' + ((e && e.reason && (e.reason.message || e.reason)) || 'unknown'));
