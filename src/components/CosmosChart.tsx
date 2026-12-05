@@ -574,7 +574,9 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         }
       }
       // Health halo: outer ring colored by the real smoke-test status (green/amber/red; dim until the first smoke run).
-      if (bigRef.current) {
+      // The health halo is a wide ring: with the planets on it would cross their bodies, so the planets view shows
+      // health on the GOVERNANCE body instead and the halo stays with the node view.
+      if (bigRef.current && !planetView) {
         const hs = healthRef.current;
         const haloCol = !hs ? '139,134,168' : hs.overall === 'green' ? '52,211,153' : hs.overall === 'red' ? '248,113,113' : '245,197,66';
         const o2 = P(cx, cy);

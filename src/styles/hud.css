@@ -461,7 +461,7 @@ body.hud-flash-red::after {
   animation: hudFlashRed 0.45s ease-in-out 5 alternate;
 }
 /* Phase 8: the eight planets. Positions come from orbitSlot(); nothing here animates the data. */
-.planet-layer { position: absolute; inset: 0; border-radius: 12px; overflow: hidden; z-index: 5;
+.planet-layer { position: absolute; inset: 0; border-radius: 12px; overflow: hidden; z-index: 5; pointer-events: none;
   /* Transparent in the middle: the old neural web (the canvas underneath) is the base, and the planets are bodies on it.
      Only the edges darken, so the web stays readable at the root. */
   background: radial-gradient(circle at 50% 50%, rgba(4,8,16,0) 34%, rgba(3,6,12,.42) 76%, rgba(2,4,9,.72) 100%); }
@@ -496,7 +496,7 @@ body.hud-flash-red::after {
 .planet-ring { position: absolute; left: 18%; top: 18%; right: 18%; bottom: 18%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
 .planet-sun { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .sun-stack { position: relative; display: grid; place-items: center; }
-.sun-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: -4px; font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .3em; color: rgba(var(--primary-rgb, 34, 211, 238), .8); }
+.sun-label { font-size: 11px; letter-spacing: .22em; color: var(--primary); padding: 2px 9px; border-radius: 999px; background: rgba(4, 8, 16, .86); box-shadow: 0 0 0 1px rgba(var(--primary-rgb), .25); }
 /* A planet is a body, never a card: its own light, a dark limb, a faint atmosphere, its name underneath. */
 .planet { position: absolute; transform: translate(-50%, -50%); width: auto; min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; color: var(--cv-text, #e6f1ff); display: flex; flex-direction: column; align-items: center; gap: 3px; cursor: pointer; text-align: center; transition: transform 369ms ease; }
 .planet:hover, .planet:focus-visible { transform: translate(-50%, -50%) scale(1.06); outline: none; }
@@ -678,7 +678,7 @@ body.hud-flash-red::after {
 .moon-host-orb::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(ellipse at 66% 72%, rgba(3, 18, 28, .45) 0%, transparent 58%),
               radial-gradient(ellipse at 30% 60%, rgba(255, 255, 255, .12) 0%, transparent 46%); }
-.moon-host-name { font-size: 13px; font-weight: 650; letter-spacing: .1em; color: var(--cv-text); }
+.moon-host-name { font-size: 13px; font-weight: 650; letter-spacing: .1em; color: var(--cv-text); padding: 2px 9px; border-radius: 999px; background: rgba(4, 8, 16, .86); box-shadow: 0 0 0 1px rgba(var(--primary-rgb), .28); }
 .moon-host-count { font-size: 12px; color: var(--cv-text-dim); }
 
 /* A moon is a body, not a dot: its own size, its own light, its own surface, its label underneath. */
@@ -826,3 +826,6 @@ body.hud-flash-red::after {
 
 /* Zoomed onto a planet the host body owns the centre: the star's own label steps aside so the two never stack. */
 .planet-zoomed .sun-label { opacity: 0; }
+
+/* The layer is a window over the canvas: only its own controls take a click, everything else reaches the web below. */
+.planet, .moon, .planet-tools, .planet-nav, .planet-crumb, .planet-customize, .planet-drill, .cv-window, .cv-scrim, .planet-pop, .cosmos-flash, .planet-nav button, .planet-tools button { pointer-events: auto; }
