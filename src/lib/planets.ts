@@ -33,6 +33,8 @@ export interface PlanetFacts {
   devices?: any[];
   memory?: any;
   waiting?: { drive?: number; device?: number; project?: number; memory?: number; pr?: number };
+  /** Which sources have already answered. A planet not listed here is unknown, not zero. */
+  loaded?: Record<string, boolean>;
 }
 
 export const ORDERS = ['providers', 'agents', 'tools', 'projects', 'files', 'devices', 'memory', 'governance'] as const;
@@ -203,7 +205,8 @@ export function planetsOf(f: PlanetFacts = {}, known = true): Planet[] {
     ],
   };
 
-  return [providersPlanet, agentsPlanet, toolsPlanet, projectsPlanet, filesPlanet, devicesPlanet, memoryPlanet, governancePlanet].map((p) => ({ ...p, known }));
+  const knownOf = (id: string): boolean => (f.loaded ? f.loaded[id] === true : known);
+  return [providersPlanet, agentsPlanet, toolsPlanet, projectsPlanet, filesPlanet, devicesPlanet, memoryPlanet, governancePlanet].map((p) => ({ ...p, known: knownOf(p.id) }));
 }
 
 /** Ring geometry: eight planets on one orbit, evenly spaced, the first at the top. */

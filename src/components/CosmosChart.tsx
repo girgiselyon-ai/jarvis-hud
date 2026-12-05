@@ -385,34 +385,46 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     const loadPlanets = async () => {
       const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
       const post = (action: string) => J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
-      try {
-        const [n, t, ds, da, dv, mc, cm, gh] = await Promise.all([
-          J('/api/network'), J('/api/tasks'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'),
-          J('/api/companion'), post('mcp_list'), post('core_list'), post('gh_list'),
-        ]);
-        if (!live) return;
-        const reg = listRegistry();
-        const devs = ((dv?.devices ?? []) as any[]).filter((d: any) => !d.revoked);
+      const reg = listRegistry();
+      // Each source paints the moment it lands. /api/network takes about ten seconds (it runs the vault
+      // rotation and the usage scans), and waiting for it held all eight bodies on zero.
+      const facts: { [k: string]: any } = { loaded: { projects: true } as Record<string, boolean> };
+      const paint = () => {
+        const devs = ((facts.dv?.devices ?? []) as any[]).filter((d: any) => !d.revoked);
         setPlanets(planetsOf({
-          providers: n?.providers ?? [],
-          agents: (t?.agents ?? []) as any[],
+          providers: facts.n?.providers ?? [],
+          agents: (facts.t?.agents ?? []) as any[],
           skills: reg.filter((x) => x.kind === 'skill'),
-          servers: (mc?.servers ?? []) as any[],
+          servers: (facts.mc?.servers ?? []) as any[],
           plugins: reg.filter((x) => x.kind === 'plugin'),
           projects: listProjects(),
-          driveConnected: !!ds?.connected,
-          driveFiles: Array.isArray((ds as any)?.files) ? (ds as any).files : [],
+          driveConnected: !!facts.ds?.connected,
+          driveFiles: Array.isArray((facts.ds as any)?.files) ? (facts.ds as any).files : [],
           devices: devs,
-          memory: cm,
+          memory: facts.cm ?? null,
           waiting: {
-            drive: ((Array.isArray(da) ? da : (da as any)?.actions ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
-            device: ((dv?.commands ?? []) as any[]).filter((x) => x.status === 'pending_approval' || x.status === 'pending').length,
+            drive: ((Array.isArray(facts.da) ? facts.da : (facts.da as any)?.actions ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
+            device: ((facts.dv?.commands ?? []) as any[]).filter((x) => x.status === 'pending_approval' || x.status === 'pending').length,
             project: listProposals().length + listProjects().filter((x) => x.planDraft && x.planDraft.steps.length > 0).length,
-            memory: ((cm?.proposals ?? []) as any[]).length,
-            pr: ((gh?.proposals ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
+            memory: ((facts.cm?.proposals ?? []) as any[]).length,
+            pr: ((facts.gh?.proposals ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
           },
+          loaded: { ...facts.loaded },
         }));
-      } catch { /* keep the last real numbers rather than showing zeros */ }
+      };
+      paint();
+      const land = (id: string, pr: Promise<any>, put: (j: any) => void) => {
+        void pr.then((j) => { if (!live || !j) return; put(j); facts.loaded[id] = true; paint(); }).catch(() => { /* that body keeps saying reading */ });
+      };
+      // The light overview carries the same provider states the body shows, in about a second.
+      land('providers', J('/api/network?light=1'), (j) => { facts.n = j; });
+      land('agents', J('/api/tasks'), (j) => { facts.t = j; });
+      land('files', J('/api/companion?drivestatus=1'), (j) => { facts.ds = j; });
+      land('devices', J('/api/companion'), (j) => { facts.dv = j; });
+      land('tools', post('mcp_list'), (j) => { facts.mc = j; });
+      land('memory', post('core_list'), (j) => { facts.cm = j; });
+      land('governance', post('gh_list'), (j) => { facts.gh = j; });
+      land('governance', J('/api/companion?driveactions=1'), (j) => { facts.da = j; });
     };
     void loadPlanets();
     const timer = setInterval(() => void loadPlanets(), 15000);
