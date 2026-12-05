@@ -142,7 +142,8 @@ export function NotificationCenter() {
   const [fresh, setFresh] = useState(false);
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/api/companion?inbox=1', { headers: authHeaders() });
+      // no-store: a cached inbox is a pending approval nobody sees.
+      const r = await fetch('/api/companion?inbox=1', { headers: authHeaders(), cache: 'no-store' });
       if (!r.ok) throw new Error();
       const j = (await r.json()) as Inbox;
       setData(j);
@@ -194,7 +195,8 @@ export function NotificationCenter() {
   }, []);
   useEffect(() => {
     void load();
-    const t = setInterval(() => void load(), 20000);
+    // 10s, and only while the tab is visible: a card queued by a tool call must not wait for REFRESH.
+    const t = setInterval(() => { if (!document.hidden) void load(); }, 10000);
     const onFocus = () => void load();
     window.addEventListener('focus', onFocus);
     window.addEventListener('jarvis:inbox-refresh', onFocus);

@@ -302,3 +302,20 @@ test('image chain: a paid step that does not answer stops the chain (it may alre
   assert.equal(calls.filter((u) => u.includes('cloudflare')).length, 0);
   setMediaFetch(undefined);
 });
+
+test('a decision without the card hash is refused, reject included', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
+  const noHash: any = await mediaDecide(db, p.job.id, false, '');
+  assert.equal(noHash.ok, false);
+  assert.match(noHash.error, /does not match this exact request/);
+  const wrongHash: any = await mediaDecide(db, p.job.id, false, 'deadbeef');
+  assert.equal(wrongHash.ok, false);
+  const still: any = await mediaDecide(db, p.job.id, true, p.job.payloadHash);
+  assert.equal(still.job.state, 'SUCCEEDED', 'the card was never decided by the hashless attempts');
+  const reject: any = await mediaPropose(db, 'free-image', { prompt: 'a second fox' });
+  const rejected: any = await mediaDecide(db, reject.job.id, false, reject.job.payloadHash);
+  assert.equal(rejected.job.state, 'CANCELLED', 'a reject with the right hash still works');
+  setMediaFetch(undefined);
+});

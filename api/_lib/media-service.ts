@@ -176,6 +176,9 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   const d: Doc | null = await col.findOne({ _id: jobId });
   if (!d) return { ok: false, error: 'Job not found.' };
   if (d.state !== 'WAITING_APPROVAL') return { ok: true, job: toJob(d) };
+  // A decision is only valid for the exact request the card showed: no hash, no decision - approve and reject alike.
+  // Without this a caller that lost the hash could still close the card, and a changed payload could be acted on blind.
+  if (!hash || hash !== d.payloadHash || hash !== payloadHash(d.capabilityId, d.params)) return { ok: false, error: 'Approval does not match this exact request.' };
   if (!approve) {
     const w = await col.updateOne({ _id: jobId, state: 'WAITING_APPROVAL' }, { $set: { state: 'CANCELLED', doneAt: new Date().toISOString() } });
     await audit(db, 'media_job_rejected', d.capabilityId, '');
@@ -184,7 +187,6 @@ export async function mediaDecide(db: any, jobId: string, approve: boolean, hash
   }
   const c = capById(d.capabilityId);
   if (!c) return { ok: false, error: 'Unknown capability.' };
-  if (hash !== d.payloadHash || hash !== payloadHash(d.capabilityId, d.params)) return { ok: false, error: 'Approval does not match this exact request.' };
   const paid = c.provider !== 'free';
   if (paid) {
     const single = (await chainOf(db, c))[0];

@@ -2,6 +2,7 @@ import { takeImages } from './attach';
 import { speakable } from './markdown';
 import { spokenReply } from './speak';
 import { authHeaders } from './projects';
+import { summarizeFallback } from './fallback-summary';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
@@ -470,11 +471,13 @@ async function runTextCommand(raw: string): Promise<void> {
       if (honesty?.source) logTerminal(`SOURCE // ${honesty.source}`, 'info');
       for (const f of honesty?.flags ?? []) logTerminal(`HONESTY CHECK // ${f} has no confirming tool result in this conversation`, 'warn');
       if (routeLabel) logTerminal(`ROUTE // ${routeLabel}`, route?.fallback ? 'warn' : 'info');
-      if (route?.fallback) setBrainNotice(`BRAIN SWITCHED: ${route.fallback}`);
+      if (route?.fallback) setBrainNotice(`BRAIN SWITCHED: ${summarizeFallback(route.fallback).join(' . ')}`);
       else if (route) setBrainNotice('');
       if (liveId) patchTerminal(liveId, `J.A.R.V.I.S.: "${text}"`);
       else logTerminal(`J.A.R.V.I.S.: "${text}"`, 'jarvis');
       addStep('Reply composed', `${text.length} chars`, 'done');
+      // A tool call in this turn may have queued an approval card: the bell shows it now, not on its next poll.
+      if ((turnSteps ?? []).length) window.dispatchEvent(new CustomEvent('jarvis:inbox-refresh'));
       speakText(spokenReply(text, honesty));
       maybeLearn(raw);
       const convo = activeConversation();
