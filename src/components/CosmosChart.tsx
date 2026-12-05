@@ -15,7 +15,6 @@ import { CosmosChat } from './CosmosChat';
 import { orbitSlot, planetsOf, type Planet } from '../lib/planets';
 import { useOrbitClock } from '../lib/orbit';
 import { useHiddenPlanets } from '../lib/planetPrefs';
-import { toggleCosmosExpand } from '../lib/fullscreen';
 import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
 
@@ -956,12 +955,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {/* One bar: the directive line lives here, in the same row as the cosmos controls. */}
       {full && <CommandConsole compact />}
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
-      <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
-      <ViewSwitch />
+      {!full && <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>}
+      {!full && <ViewSwitch />}
       <button type="button" title="The cosmos as eight planets: providers, agents, tools, projects, files, devices, memory, governance. Each shows its real count; a waiting count sits on the planet, and clicking one gives its numbers and the same quick actions as the node menu." aria-pressed={planetView} onClick={() => setPlanetView((v) => !v)} className={`hud-btn px-2 py-0.5 tracking-widest ${planetView ? 'active' : ''}`}>PLANETS {planetView ? 'ON' : 'OFF'}</button>
       <button type="button" title="The conversation, as a large surface over the cosmos" aria-pressed={chatOpen} onClick={() => setChatOpen(true)} className="hud-btn px-2 py-0.5 tracking-widest">CHAT</button>
-      <button type="button" title="Voice commands for the camera, in your language: ركز على الوكلاء / المزودين / الشغل / النظام . وريني المشاكل . رجع العقل كله . كبر / صغر" onClick={toggleVoice} className={`hud-btn px-2 py-0.5 tracking-widest ${voiceOn ? 'active' : ''}`}>VOICE {voiceOn ? 'ON' : 'OFF'}</button>
-      <button type="button" title="Listening language: AUTO follows your browser language. Click to force Arabic or English." onClick={() => { const next = voiceLang === 'auto' ? 'ar-EG' : voiceLang === 'ar-EG' ? 'en-US' : 'auto'; try { localStorage.setItem('jarvis_cosmos_voice_lang', next); } catch { /* ignore */ } setVoiceLang(next); if (voiceRecRef.current) { toggleVoice(); toggleVoice(); } }} className="hud-btn px-1.5 py-0.5 tracking-widest">{voiceLang === 'auto' ? 'AUTO LANG' : voiceLang === 'ar-EG' ? 'عربي' : 'EN'}</button>
+      {!full && <button type="button" title="Voice commands for the camera, in your language: ركز على الوكلاء / المزودين / الشغل / النظام . وريني المشاكل . رجع العقل كله . كبر / صغر" onClick={toggleVoice} className={`hud-btn px-2 py-0.5 tracking-widest ${voiceOn ? 'active' : ''}`}>VOICE {voiceOn ? 'ON' : 'OFF'}</button>}
+      {!full && <button type="button" title="Listening language: AUTO follows your browser language. Click to force Arabic or English." onClick={() => { const next = voiceLang === 'auto' ? 'ar-EG' : voiceLang === 'ar-EG' ? 'en-US' : 'auto'; try { localStorage.setItem('jarvis_cosmos_voice_lang', next); } catch { /* ignore */ } setVoiceLang(next); if (voiceRecRef.current) { toggleVoice(); toggleVoice(); } }} className="hud-btn px-1.5 py-0.5 tracking-widest">{voiceLang === 'auto' ? 'AUTO LANG' : voiceLang === 'ar-EG' ? 'عربي' : 'EN'}</button>}
       {voiceHeard && <span className="text-[var(--text-dim)] max-w-[240px] truncate" title={voiceHeard}>{voiceHeard}</span>}
       {bigRef.current && traces.length > 0 && (
         <select
@@ -978,7 +977,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           })}
         </select>
       )}
-      {full && <button type="button" title="browser fullscreen" className="hud-btn px-2 py-0.5 tracking-widest" onClick={toggleCosmosExpand}>EXPAND</button>}
+      {/* EXPAND lives in the header inside the field, not twice. */}
       {full && <span className="flex items-center gap-1">
       </span>}
       {storyOn && <select className="bg-black/40 border border-[rgba(var(--primary-rgb),0.25)] rounded px-1 py-0.5 text-[var(--text-main)] max-w-[230px]" value={scn} onChange={(e) => { setScn(e.target.value); setTick(0); setPaused(false); }}><option value="live">LIVE: latest run</option><optgroup label="REPLAY a real run">{runList.map((r: any) => <option key={r.id} value={'r:' + r.id}>REPLAY: {String(r.goal).replace(/^\[routine: [^\]]*\]\s*/, '').slice(0, 34)} ({r.status})</option>)}</optgroup></select>}
