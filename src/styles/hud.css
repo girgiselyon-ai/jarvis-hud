@@ -358,9 +358,9 @@
 
 /* Full-page cosmos: glass panels floating over the canvas */
 .cosmos-stage { position: relative; height: calc(100vh - 20px); min-height: 560px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(var(--primary-rgb), 0.25); box-shadow: 0 0 40px rgba(var(--primary-rgb), 0.12), inset 0 0 80px rgba(0, 0, 0, 0.6); }
-.cosmos-stage .hud-panel { background: rgba(6, 10, 24, 0.28); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 0 20px rgba(var(--primary-rgb), 0.05); }
+.cosmos-stage .hud-panel { background: rgba(6, 10, 24, 0.8); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 0 20px rgba(var(--primary-rgb), 0.05); }
 .cosmos-stage .glass-card { background: rgba(6, 10, 24, 0.3); }
-.cosmos-side { position: absolute; top: 132px; bottom: 12px; width: min(320px, 38%); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), opacity 0.35s ease, visibility 0s linear 0.45s; scrollbar-width: thin; }
+.cosmos-side { position: absolute; top: 118px; bottom: auto; max-height: calc(100% - 140px); width: min(320px, 38%); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), opacity 0.35s ease, visibility 0s linear 0.45s; scrollbar-width: thin; }
 .cosmos-side:not(.closed) { visibility: visible; transition-delay: 0s, 0s, 0s; }
 .cosmos-side.left { left: 12px; }
 .cosmos-side.right { right: 12px; }
@@ -437,6 +437,11 @@
 .cosmos-chip { padding: 2px 6px; font-family: var(--font-mono, monospace); font-size: 9px; letter-spacing: .1em; opacity: .55; line-height: 1.5; min-height: 18px; }
 .cosmos-chip.active { opacity: 1; }
 .cosmos-side > * { flex-shrink: 0; min-width: 0; }
+/* The box pills are one docked HUD control, not loose chrome floating on the field. */
+.cosmos-stage .cosmos-chips { width: max-content; max-width: 100%; padding: 4px 6px; border: 1px solid rgba(var(--primary-rgb), .3); border-radius: 999px; background: rgba(4, 8, 20, .8); box-shadow: 0 6px 20px rgba(0,0,0,.4); }
+/* The bottom command dock: pinned to the bottom edge, slim, glass, never over the field. */
+.cosmos-dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; padding: 0 6px 6px; border-top: 1px solid rgba(var(--primary-rgb), .18); background: linear-gradient(0deg, rgba(3, 6, 14, .82), rgba(3, 6, 14, .38)); }
+.cosmos-dock .glass-card { border-radius: 0; background: transparent; padding: 4px 2px; }
 .cb { flex-shrink: 0; min-width: 0; }
 .cb button { line-height: 1.35; }
 .cosmos-stage [data-projects-dashboard] > *, .cosmos-stage [data-approval-card] { background: rgba(6, 10, 24, 0.78); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
@@ -831,7 +836,10 @@ body.hud-flash-red::after {
 .planet, .moon, .planet-tools, .planet-nav, .planet-crumb, .planet-customize, .planet-drill, .cv-window, .cv-scrim, .planet-pop, .cosmos-flash, .planet-nav button, .planet-tools button { pointer-events: auto; }
 
 /* Nothing sits above the cosmos: the identity, the clock, NOTIFY, KILL SWITCH and the brain mode float inside it. */
-.cosmos-chrome { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; pointer-events: auto; }
+.cosmos-chrome { position: absolute; left: 0; right: 0; top: 0; z-index: 7; pointer-events: auto; padding: 0 6px 6px; border-bottom: 1px solid rgba(var(--primary-rgb), .18); background: linear-gradient(180deg, rgba(3, 6, 14, .82), rgba(3, 6, 14, .42)); }
+/* One slim row at every width: the bar shrinks its own controls, it never wraps over the field. */
+.cosmos-chrome > * { flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+.cosmos-chrome .hud-btn, .cosmos-chrome .hud-panel { white-space: nowrap; }
 .cosmos-chrome > * { margin: 0; }
 
 /* The star is the centre of the screen, panel or no panel: the field never shifts. The planets sit inside a ring

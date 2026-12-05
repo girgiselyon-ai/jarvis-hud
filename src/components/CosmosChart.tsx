@@ -551,7 +551,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       cm.fy += (ty - (cm.fy || cy)) * (fullRef.current ? 0.07 : 0.12) + (cm.fy ? 0 : cy - cm.fy);
       const P = (x: number, y: number) => ({ x: cx + (x - cm.fx) * cm.z * uzRef.current, y: cy + (y - cm.fy) * cm.z * uzRef.current });
       g.lineWidth = 1;
-      const ringSpecs: Array<{ k: number; label?: string }> = bigRef.current ? [{ k: 0.46, label: 'PROVIDERS' }, { k: 0.72, label: 'AGENTS' }, { k: 1.0, label: 'JOBS' }, { k: 1.24, label: 'SYSTEM' }] : [{ k: 0.52 }, { k: 0.84 }];
+      const ringSpecs: Array<{ k: number; label?: string }> = bigRef.current ? [{ k: 0.46 }, { k: 0.72 }, { k: 1.0 }, { k: 1.24 }] : [{ k: 0.52 }, { k: 0.84 }];
       labelHitRef.current = [];
       for (const { k: rk, label } of ringSpecs) {
         g.strokeStyle = isFull ? `rgba(${tc},0.22)` : 'rgba(167,139,250,0.16)';
@@ -1129,16 +1129,16 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         {narrow ? (
           <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{stageBox}{detail}</div>
         ) : storyOn ? (
-          <div className="absolute inset-x-3 bottom-3 grid grid-cols-[1fr_auto_1fr] items-end gap-2 pointer-events-none">
+          <div className="absolute inset-x-3 bottom-14 grid grid-cols-[1fr_auto_1fr] items-end gap-2 pointer-events-none">
             <div className="pointer-events-auto max-w-[min(420px,32vw)] justify-self-start">{nowPanel}</div>
             <div className="pointer-events-auto w-[min(320px,28vw)] justify-self-center">{stageBox}</div>
             <div className="pointer-events-auto max-w-[min(430px,36vw)] justify-self-end">{detail}</div>
           </div>
         ) : (
-          <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
+          <div className="absolute left-1/2 -translate-x-1/2 bottom-14 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
-        <div className={narrow ? 'absolute left-2 right-2 top-[76px] flex flex-col gap-1.5' : 'absolute inset-x-3 top-[76px] flex flex-col gap-1.5'}>
-          <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
+        <div className="cosmos-dock pointer-events-auto">
+          <div className="glass-card w-full overflow-x-hidden">{storyBar}</div>
         </div>
         {planetsEl}
         {chatOpen && <CosmosChat onClose={() => setChatOpen(false)} />}

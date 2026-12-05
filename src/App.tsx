@@ -115,7 +115,7 @@ function Shell() {
               <CosmosChart full />
               {/* The header lives inside the cosmos now: same controls, no bar above the field. */}
               <div className="cosmos-chrome"><Header /></div>
-              <div className="absolute z-20 left-1/2 -translate-x-1/2 top-2"><ProjectSwitcher /></div>
+              <div className="absolute z-20 right-3 top-3"><ProjectSwitcher /></div>
               <aside className={`cosmos-side left ${sides.l ? '' : 'closed'}`} aria-label="Left panels">
                 <CosmosBoxes label="Left boxes" boxes={[{ id: 'waiting', title: 'WAITING FOR YOU', node: <LocalApprovals /> }, { id: 'projects', title: 'PROJECTS', node: <ProjectsDashboard compact /> }, { id: 'radar', title: 'RADAR', node: <SonarPanel /> }, { id: 'activity', title: 'ACTIVITY', node: <HomeActivity /> }, { id: 'tasks', title: 'TASKS', node: <HomeTasks /> }]} />
               </aside>
