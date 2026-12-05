@@ -16,6 +16,7 @@ import { HomeTasks } from './components/HomeTasks';
 import { CosmosChart } from './components/CosmosChart';
 import { ProvidersCard } from './components/ProvidersCard';
 import { Header } from './components/Header';
+import { useCosmosOnly } from './lib/cosmosMode';
 import { LockGate } from './components/LockGate';
 import { MemoryPanel } from './components/MemoryPanel';
 import { CoreMemoryPanel } from './components/CoreMemoryPanel';
@@ -136,6 +137,7 @@ function Shell() {
   const secId = activeSection?.id ?? '';
   const hasSections = destDef.sections.length > 0;
 
+  const cosmosOnly = useCosmosOnly();
   const panels = (
     <>
         {loc.dest === 'home' && (
@@ -270,16 +272,16 @@ function Shell() {
           </button>
           <span role="tooltip" className="pointer-events-none absolute left-0 top-full mt-1 z-40 whitespace-nowrap rounded border border-[rgba(var(--primary-rgb),0.4)] bg-[#05070d] px-2 py-1 font-mono-tech text-[10px] tracking-widest text-[var(--text-main)] opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">GO TO... CTRL+K</span>
         </span>
-        {DESTS.map((d) => (
+        {!cosmosOnly && DESTS.map((d) => (
           <button key={d.id} type="button" onClick={() => go(d.id)} aria-current={loc.dest === d.id ? 'page' : undefined}
             className={`hud-btn px-3 py-1 font-orbitron text-[10px] font-bold tracking-widest whitespace-nowrap ${loc.dest === d.id ? 'active' : ''}`}>
             {d.label}
           </button>
         ))}
       </nav>
-      <QuickBar cur={loc.section ? `${loc.dest}/${loc.section}` : loc.dest} />
+      {!cosmosOnly && <QuickBar cur={loc.section ? `${loc.dest}/${loc.section}` : loc.dest} />}
       <CommandConsole />
-      <StatusStrip />
+      {!cosmosOnly && <StatusStrip />}
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {hasSections ? (
           <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 items-start w-full">
