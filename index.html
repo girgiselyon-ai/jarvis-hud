@@ -32,6 +32,8 @@
 </head>
 <body data-theme="base">
     <div id="root"></div>
+    <!-- Runs before the bundle, from its own file so the CSP allows it and so it survives a bundle that fails. -->
+    <script src="/boot-guard.js"></script>
     <script type="module" src="/src/main.tsx"></script>
 </body>
 </html>

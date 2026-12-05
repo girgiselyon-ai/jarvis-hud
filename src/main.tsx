@@ -16,6 +16,9 @@ createRoot(container).render(
   </StrictMode>,
 );
 
+// The boot guard in /boot-guard.js stops waiting once the app is mounted.
+(window as unknown as { __jarvisBooted?: boolean }).__jarvisBooted = true;
+
 // GA4: count every hash route change (the tag in index.html counts only the first load).
 watchRouteChanges();
 
