@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ORDERS, orbitSlot, planetsOf } from '../src/lib/planets.ts';
@@ -55,4 +56,10 @@ test('the eight slots sit on one ring, first at the top, evenly spaced', () => {
   assert.ok(Math.abs(b.x - 50) < 0.01 && b.y > 85);
   assert.ok(c.x < 50 && c.y < 50);
   assert.equal(Math.round(a.angle), -90);
+});
+
+test('the planets layer is rendered in both cosmos layouts, not just one', () => {
+  const src = readFileSync(new URL('../src/components/CosmosChart.tsx', import.meta.url), 'utf8');
+  assert.equal((src.match(/\{planetsEl\}/g) ?? []).length, 2, 'one in the full-screen layout, one in the panel layout');
+  assert.ok(src.includes('const planetsEl = planetView ?'), 'built once, used by both');
 });

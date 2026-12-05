@@ -52,3 +52,6 @@
 .planet-pop-actions a { color: var(--primary, #22d3ee); text-decoration: none; border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .4); border-radius: 4px; }
 .planet-pop-actions a:hover { background: rgba(var(--primary-rgb, 34, 211, 238), .12); }
 @media (prefers-reduced-motion: reduce) { .planet { transition: none; } .planet:hover, .planet:focus-visible, .planet-open { transform: translate(-50%, -50%); } }
+
+/* The cosmos box chips were centred and clipped at the left edge on a wide layout: start them at the edge and let them wrap. */
+.cosmos-chips { justify-content: flex-start; flex-wrap: wrap; row-gap: 4px; overflow: visible; }

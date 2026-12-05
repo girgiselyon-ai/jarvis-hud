@@ -1030,6 +1030,16 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setCtxMenu(null)}>CLOSE</button>
     </div>
   ) : null;
+  const planetsEl = planetView ? (
+    <PlanetOrbit
+      planets={planets.length ? planets : planetsOf()}
+      onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })}
+      nav={<ProjectSwitcher />}
+      approveNode={<LocalApprovals bare />}
+      filesNode={<PlanetFileList />}
+      notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)}
+    />
+  ) : null;
   if (full) {
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
@@ -1049,7 +1059,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           <ProvidersStrip status={status} />
           <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
-        {planetView && <PlanetOrbit planets={planets.length ? planets : planetsOf()} onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })} nav={<ProjectSwitcher />} approveNode={<LocalApprovals bare />} filesNode={<PlanetFileList />} notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)} />}
+        {planetsEl}
         {ctxMenuEl}
       </div>
     );
@@ -1065,6 +1075,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {stageBox}
       <div className="relative">
         <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        {planetsEl}
         {ctxMenuEl}
       </div>
       {detail}
