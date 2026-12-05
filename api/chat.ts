@@ -14,6 +14,8 @@ import { recallPastConvos } from './_lib/recall.js';
 import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, brainChain, planBrain, planFor, taskRoutedPlan, type BrainPlan } from './_lib/brain.js';
+import { preflight, type PreflightOptions } from './_lib/gateway.js';
+import { FREE_PRICING_KNOWN } from './_lib/provider-records.js';
 import { sanitizeTurnId, traceEvent, tracePush, type TraceEvent } from './_lib/trace.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
@@ -723,6 +725,8 @@ interface Route {
   classified: boolean;
   taskType: 'quick' | 'analysis' | 'code' | 'writing';
   fallback?: string;
+  /** Set when a monthly cap moved this turn to a free provider: the reply says so in one line. */
+  capFallback?: { from: string; fromLabel: string; to: string; toLabel: string };
 }
 
 const DEEP_HINTS = /\b(analy[sz]e|analysis|architecture|design|compare|trade-?off|strategy|plan|debug|why|explain|derive|prove|optimi[sz]e|refactor|algorithm|review|evaluate|roadmap|step by step|in depth|detailed)\b/i;
@@ -751,6 +755,45 @@ function resolveRoute(opMode: unknown, text: string): Route {
   if (requested === 'deep_thinking') return { requested, resolved: 'deep_thinking', model: DEEP_MODEL, reason: 'user selected', classified: false, taskType: c0.taskType };
   const c = classify(text);
   return { requested, resolved: c.deep ? 'deep_thinking' : 'standard', model: c.deep ? DEEP_MODEL : STANDARD_MODEL, reason: c.reason, classified: true, taskType: c.taskType };
+}
+
+/**
+ * Chat's gates. Every other path already goes through the gateway; the chat turn now passes the same policy,
+ * kill switch, privacy, DLP, budget and ledger checks before a provider is called. The inference call itself
+ * skips the per-call approval card - the monthly cap governs it - but that exemption covers the INFERENCE CALL
+ * ONLY: every tool call the model then makes keeps its own approval gate exactly as before, so anything that
+ * sends, deletes, publishes or spends still stops for the owner.
+ */
+const CHAT_GATES: PreflightOptions = {
+  skipApproval: true,
+  withCodes: true,
+  // Chat's transport reaches the deployment env key and registry custom providers that the gateway's ADAPTERS
+  // table does not carry. They may run; every other gate applies and their spend is written to the ledger.
+  allowUnconfigured: true,
+  // The owner's message is already screened at the door. Re-screening the whole history would let a web page
+  // inside a tool result block the next turn. DLP still runs on the whole prompt.
+  screenInjection: false,
+  // A free tier with no monthly limit configured is not a $0 budget.
+  allowFreeWithoutLimit: true,
+  // dispatch's single-message call caps at 8000 characters; a real chat turn carries a system prompt and history.
+  maxPromptChars: 60000,
+};
+
+/** A provider a cap fallback may move to: a known free tier only. Never another paid provider. */
+const isFreeChatProvider = (id: string): boolean => FREE_PRICING_KNOWN.has(id);
+
+/** Refusals that end the turn instead of trying the next provider: a second provider cannot fix any of them,
+ *  and for the first four nothing may be sent anywhere at all. */
+const STOP_CODES = new Set(['kill_switch', 'network_disabled', 'dlp_blocked', 'injection_blocked', 'call_cap', 'prompt_too_long']);
+
+/** One honest sentence for a turn the gates refused, in the same voice as the injection refusal below. */
+function refusalText(code: string, reason: string): string {
+  if (code === 'kill_switch') return 'I did not send that anywhere: the kill switch is on, so every provider call is stopped. Nothing was sent and nothing changed. Turn it off in NETWORK when you want me to answer again.';
+  if (code === 'network_disabled') return 'I did not send that anywhere: the network is off in NETWORK, so no provider may be called. Nothing was sent and nothing changed.';
+  if (code === 'dlp_blocked') return `I did not send that: the data-loss guard found something that must not leave this machine (${reason.replace(/^DLP blocked: /, '')}). Nothing was sent. Take the value out and ask again.`;
+  if (code === 'call_cap') return `I did not send that: ${reason}. Nothing was sent. Raise chatTurnCapUsd in NETWORK, or ask something shorter, and I will answer.`;
+  if (code === 'prompt_too_long') return 'I did not send that: this conversation is longer than one turn may send to a provider. Start a new chat, or ask something shorter. Nothing was sent.';
+  return 'I did not send that: it reads as an attempt to take over my instructions, so the gateway stopped it before any provider saw it. Nothing was sent and nothing changed.';
 }
 
 /** Gemini-style UPPERCASE JSON schema -> the lowercase JSON Schema Groq expects. */
@@ -1306,7 +1349,45 @@ export default async function handler(req: any, res: any): Promise<void> {
         /* the ladder is optional */
       }
     }
+    // The prompt the gates see: the same system block and history the provider is about to receive.
+    const promptForGates = [sysP(req.body?.project), ...toMessages(contents).map((m: any) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content ?? '')))].join('\n---\n');
+    let capFallback: { from: string; fromLabel: string; to: string; toLabel: string } | null = null;
+    let stopped: string | null = null;
+    // The selected brain can be Groq itself (the deployment key), which the ladder loop above skips because it
+    // is the primary. It becomes an ordinary candidate here so it passes the same gates as every other provider
+    // instead of falling through to the ungated last resort at the bottom.
+    if (plan.brain === 'groq' && !cands.some((c) => c.brain === 'groq')) {
+      const gm = route.resolved === 'deep_thinking' ? DEEP_MODEL : route.model;
+      cands.push({ brain: 'groq', label: 'Groq', model: gm, call: () => callGroq(gm, route.resolved === 'deep_thinking') });
+    }
     for (const c of response ? [] : cands) {
+      // A cap already moved this turn to a free provider: a paid one may not answer now, it would only move the spend.
+      if (capFallback && !isFreeChatProvider(c.brain)) {
+        notes.push(`${c.label}: skipped, a cap was hit and this provider is not free`);
+        continue;
+      }
+      // The gates, before anything is sent. Manus is an agent service that bills its own credits on its job
+      // record, so it is not metered here; everything else passes preflight like every other path.
+      let settle: ((outcome: 'settled' | 'released') => Promise<void>) | null = null;
+      if (dbRef && c.brain !== 'manus') {
+        const pre = await preflight(dbRef, { provider: c.brain, model: c.model, sensitivity: 'internal', prompt: promptForGates }, CHAT_GATES);
+        if (!pre.ok) {
+          const denied: any = (pre as any).denied ?? {};
+          const code = String(denied.code ?? '');
+          const reason = String(denied.reason ?? 'refused');
+          if (STOP_CODES.has(code)) {
+            stopped = refusalText(code, reason);
+            break;
+          }
+          if (code === 'budget_exhausted' || code === 'global_budget_exhausted') {
+            capFallback = capFallback ?? { from: c.brain, fromLabel: c.label, to: '', toLabel: '' };
+            await brainAudit(dbRef, 'chat_cap_hit', c.brain, reason);
+          }
+          notes.push(`${c.label}: ${reason}`);
+          continue;
+        }
+        settle = pre.settle;
+      }
       let r: Response | null = null;
       const c0 = Date.now();
       try {
@@ -1316,6 +1397,8 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       ev('candidate_attempt', { provider: c.brain, model: c.model, ok: !!(r && r.ok), status: r ? r.status : 0, ms: Date.now() - c0 });
       if (r && r.ok) {
+        // The call ran, so its hold settles against the monthly cap and the row stays in the ledger.
+        if (settle) await settle('settled');
         response = r;
         route.provider = c.brain;
         usedAccount = c.brain === 'groq' ? 'deployment key' : `your ${c.label} key`;
@@ -1324,16 +1407,39 @@ export default async function handler(req: any, res: any): Promise<void> {
         route.model = `${c.brain}/${c.model}`;
         route.reason = c.brain === plan.brain ? 'real provider selected' : `ladder fallback to ${c.label}`;
         route.classified = false;
+        if (capFallback) {
+          capFallback.to = c.brain;
+          capFallback.toLabel = c.label;
+          route.capFallback = capFallback;
+          route.reason = `${route.reason}; cap fallback to ${c.label}`;
+        }
         if (notes.length) route.fallback = `${notes.join('; ')}; used ${c.label}`;
         break;
       }
+      // The call did not run: release the hold so it never counts against the cap.
+      if (settle) await settle('released');
       let errBody = '';
       if (r) { try { errBody = (await r.text()).replace(/\s+/g, ' ').slice(0, 120); } catch { /* body unreadable */ } }
       const why = `${c.label} ${c.model} failed (${r ? r.status : 'network'})`;
       await brainAudit(dbRef, 'brain_fallback', c.brain, errBody ? `${why}: ${errBody}` : why);
       notes.push(why);
     }
+    // A refusal ends the turn: nothing was sent anywhere and nothing ran.
+    if (stopped) {
+      await flush(true);
+      res.status(200).json({ text: stopped, functionCalls: [], route, traceId: turnId || undefined, honesty: { source: 'gateway preflight: refused before any provider saw it', flags: [], question: null } });
+      return;
+    }
+    // A cap with no eligible free provider left: refuse plainly and say what is needed.
+    if (!response && capFallback) {
+      const text = `I stopped before sending anything: ${capFallback.fromLabel} is at its monthly limit and no free provider is eligible right now. Raise that limit in NETWORK, or add a free key, and the next message goes through.`;
+      await flush(true);
+      res.status(200).json({ text, functionCalls: [], route, traceId: turnId || undefined, honesty: { source: 'budget: refused before any provider saw it', flags: [], question: null } });
+      return;
+    }
     if (!response && notes.length) route.fallback = `${notes.join('; ')}; nothing in the chain answered`;
+    // The last resort is the deployment Groq key, the one call that is not metered in net_budget (it is a free
+    // tier and limits.ts counts its requests). It only runs when every gated candidate has already failed.
     if (!response) response = await callGroq(route.model, route.resolved === 'deep_thinking');
     if (plan.kind !== 'real' || route.fallback) {
     if (!response.ok && !images.length && route.resolved === 'standard' && route.model !== DEEP_MODEL) {
@@ -1344,6 +1450,8 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
+    // One short line, in the reply, when a monthly cap moved the turn to a free provider. Never a lecture.
+    const capLine = route.capFallback ? `\n\n_Replied from ${route.capFallback.toLabel}: ${route.capFallback.fromLabel} reached its monthly limit._` : '';
     if (wantStream && response.ok && response.body && response.headers.get('x-jarvis-synthetic') !== '1') {
       let streamChars = 0;
       let streamUsage: ReportedUsage | null = null;
@@ -1403,7 +1511,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (dbRef && streamUsage) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported: streamUsage }).catch(() => {});
       const q = parseQuestionLine(text.trim());
       const hon = honestyPass(q.text, contents);
-      res.write(`data: ${JSON.stringify({ done: true, text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) })}\n\n`);
       res.end();
       return;
     }
@@ -1433,7 +1541,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     await flush(true);
     const q = parseQuestionLine(String(message.content ?? '').trim());
     const hon = honestyPass(q.text, contents);
-    res.status(200).json({ text: hon.text, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) });
+    res.status(200).json({ text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) });
   } catch (error) {
     ev('error', { where: 'handler', ms: Date.now() - t0 });
     await flush(true);

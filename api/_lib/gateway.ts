@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
 import { FREE_PRICING_KNOWN } from './provider-records.js';
-import { closeHold, reserveHold, spentMonthByAgent } from './budget.js';
+import { closeHold, reserveHold, spentMonthByAgent, countedFilter } from './budget.js';
 import { agentCatalog, ceilingRefusal, findAgent } from './data/agent-catalog.js';
 import { screenText } from './guard.js';
 import { classifyFault, withRetry, MAX_ATTEMPTS } from './fault.js';
@@ -84,49 +84,130 @@ interface Request {
   agentId?: string;
 }
 
-/** Full pipeline: policy, DLP, budget reserve, approval, execute, settle. */
-export async function dispatch(db: any, r: Request): Promise<Doc> {
-  const deny = async (reason: string, extra: Doc = {}): Promise<Doc> => {
+/** The policy half of a provider call, split out so a second transport can pass the same gates.
+ *
+ *  dispatch = preflight + one-message call + settle (unchanged behaviour for every existing caller).
+ *  chat     = preflight + its own transport (streaming, tools, vision) + settle.
+ *
+ *  One implementation of the rules, two transports. A second copy of this pipeline is how a path quietly
+ *  stops enforcing a budget, which is exactly what chat did before this split.
+ */
+export type PreflightOk = {
+  ok: true;
+  provider: string;
+  model: string;
+  estUsd: number;
+  fingerprint: string;
+  /** The risk level the screened text carried, for the caller's success audit line. */
+  risk: string;
+  /** True when this provider is a known free tier: the only kind a cap fallback may move to. */
+  free: boolean;
+  cred: Doc | null;
+  /** Close the hold and drop the in-flight row: 'settled' after a call that ran, 'released' after one that did not. */
+  settle: (outcome: 'settled' | 'released') => Promise<void>;
+};
+export type PreflightResult = PreflightOk | { ok: false; denied: Doc } | { ok: false; approval: Doc };
+
+export interface PreflightOptions {
+  /**
+   * Chat's inference call skips the per-call approval card: the monthly cap governs it.
+   * THIS EXEMPTION COVERS THE INFERENCE CALL ONLY. Every tool call the model then makes keeps its own
+   * approval gate exactly as before: anything that sends, deletes, publishes or spends still stops for the
+   * owner. Turning this on also turns on the single-turn ceiling below.
+   */
+  skipApproval?: boolean;
+  /** Machine-readable `code` on a refusal, so a caller can tell a cap from a fault. Off by default, because
+   *  the return shapes every existing dispatch caller sees must not change. */
+  withCodes?: boolean;
+  /** Chat's transport reaches providers ADAPTERS does not know (registry customs) and the deployment env key
+   *  (no stored credential). Those may run; every other gate still applies and the global cap still counts them. */
+  allowUnconfigured?: boolean;
+  /** Chat already screened the owner's message at the door. Re-screening the whole history would let a web
+   *  page inside a tool result block the next turn. DLP still runs on the whole prompt. */
+  screenInjection?: boolean;
+  /** A free provider with no monthly limit configured must still run: a free tier is not a $0 budget. */
+  allowFreeWithoutLimit?: boolean;
+  /** Longest prompt this transport may send. dispatch's single-message call stays at 8000. */
+  maxPromptChars?: number;
+}
+
+/** Chat's single-turn ceiling: one turn is one task, and over it the turn refuses rather than downgrading.
+ *  $0.10 is about twice the worst case at today's estimates (an unpriced call is estimated at $0.05) and
+ *  roughly fifty times a normal turn, so it never blocks real work but catches a runaway prompt or a
+ *  misconfigured model. Override per deployment with net_policy global.chatTurnCapUsd. */
+export const DEFAULT_CHAT_TURN_CAP_USD = 0.1;
+/** Under this a call costs nothing worth blocking: the global cap never stops a free fallback. */
+export const FREE_CALL_USD = 0.01;
+/** "No provider cap configured". A finite number on purpose: reserveHold reads a non-finite limit as 0, which
+ *  would turn "uncapped" into "blocked". The global monthly cap still governs these calls. */
+export const NO_PROVIDER_CAP = Number.MAX_SAFE_INTEGER;
+
+/** Everything committed this month, across every provider, from the same ledger the per-provider caps read.
+ *  Media jobs keep their own spend rows and their own limits, so they are not counted here. */
+export async function spentGlobalMonth(db: any, now: number = Date.now()): Promise<number> {
+  const month = new Date(now).toISOString().slice(0, 7);
+  const rows: Doc[] = await db.collection('net_budget').find({ ...countedFilter(now), month }).toArray();
+  return rows.reduce((a, r) => a + (Number(r.usd) || 0), 0);
+}
+
+/** Policy, DLP, injection screen, approval, budget and the in-flight registry for one provider call. */
+export async function preflight(db: any, r: Request, opt: PreflightOptions = {}): Promise<PreflightResult> {
+  const deny = async (reason: string, extra: Doc = {}): Promise<PreflightResult> => {
     // A refusal carries its machine-readable code into the audit, so a budget block is never read as an error.
     await brainAudit(db, 'dispatch_denied', r.provider, reason, extra.code ? { code: String(extra.code) } : {});
-    return { status: 'denied', reason, ...extra };
+    return { ok: false, denied: { status: 'denied', reason, ...extra } };
   };
+  /** A code is only attached when the caller asked for one, so the shapes dispatch has always returned do not move. */
+  const c = (code: string): Doc => (opt.withCodes ? { code } : {});
   const ad = ADAPTERS[r.provider];
-  if (!ad) return deny('unknown provider');
-  if (!SENS.includes(r.sensitivity)) return deny('unknown sensitivity');
-  if (!r.prompt || r.prompt.length > 8000) return deny('prompt empty or too long');
+  if (!ad && !opt.allowUnconfigured) return deny('unknown provider', c('unknown_provider'));
+  if (!SENS.includes(r.sensitivity)) return deny('unknown sensitivity', c('bad_sensitivity'));
+  if (!r.prompt || r.prompt.length > (opt.maxPromptChars ?? 8000)) return deny('prompt empty or too long', c('prompt_too_long'));
   // Policy and the stored key are read through the data layer: one registry, one written contract per record.
   const [{ global: gl, policy: pol }, cred] = await Promise.all([
     readPolicies(db, r.provider),
     db.collection('net_credentials').findOne({ _id: r.provider }),
   ]);
-  if (gl?.killSwitch?.active) return deny('kill switch active');
-  if (gl?.networkEnabled !== true) return deny('network disabled');
-  if (!pol?.enabled) return deny('provider disabled');
-  if (!cred) return deny('no credential');
-  if (cred.status === 'failed') return deny('credential failed verification');
-  if (ad.kind === 'none') return deny('no adapter for this provider: it is not a chat model');
-  if (SENS.indexOf(r.sensitivity) > SENS.indexOf(pol.maxSensitivityAllowed ?? 'internal')) return deny('sensitivity above provider limit');
-  if (!pol.privacyPolicyAccepted) return deny('privacy policy not reviewed');
-  const model = (r.model || (Array.isArray(pol.allowedModels) && pol.allowedModels[0]) || ad.model).slice(0, 80);
-  if (Array.isArray(pol.allowedModels) && pol.allowedModels.length && !pol.allowedModels.includes(model)) return deny('model not allowed');
+  // No policy row means the deployment env key or a registry custom: nothing is configured to cap it. Chat
+  // may still use it, it is written to the ledger, and the global cap still applies to it.
+  const unconfigured = !pol;
+  const lenient = opt.allowUnconfigured === true;
+  if (gl?.killSwitch?.active) return deny('kill switch active', c('kill_switch'));
+  if (gl?.networkEnabled !== true) return deny('network disabled', c('network_disabled'));
+  if (!pol?.enabled && !(lenient && unconfigured)) return deny('provider disabled', c('provider_disabled'));
+  if (!cred && !(lenient && unconfigured)) return deny('no credential', c('no_credential'));
+  if (cred && cred.status === 'failed') return deny('credential failed verification', c('credential_failed'));
+  if (ad && ad.kind === 'none') return deny('no adapter for this provider: it is not a chat model', c('no_adapter'));
+  if (pol && SENS.indexOf(r.sensitivity) > SENS.indexOf(pol.maxSensitivityAllowed ?? 'internal')) return deny('sensitivity above provider limit', c('sensitivity'));
+  if (pol && !pol.privacyPolicyAccepted) return deny('privacy policy not reviewed', c('privacy_not_accepted'));
+  const model = (r.model || (pol && Array.isArray(pol.allowedModels) ? pol.allowedModels[0] : '') || ad?.model || '').slice(0, 80);
+  if (!model) return deny('no model to call', c('no_model'));
+  if (pol && Array.isArray(pol.allowedModels) && pol.allowedModels.length && !pol.allowedModels.includes(model)) return deny('model not allowed', c('model_not_allowed'));
   const d = dlp(r.prompt);
-  if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { findings: d.findings });
+  if (!d.clean) return deny(`DLP blocked: ${d.findings.join(', ')}`, { ...c('dlp_blocked'), findings: d.findings });
   // Text that tries to take over the agent is stopped here, before any provider sees it, and the reason is
   //  written down. The risk level the text carries travels with the audit line.
   const screen = screenText(r.prompt, r.riskLevel);
-  if (screen.blocked) {
+  if (opt.screenInjection !== false && screen.blocked) {
     await brainAudit(db, 'injection_blocked', r.provider, `${screen.score}/100 ${screen.hits.join(', ')}`);
-    return deny(`injection guard: ${screen.hits.join(', ')}`, { score: screen.score, hits: screen.hits });
+    return deny(`injection guard: ${screen.hits.join(', ')}`, { ...c('injection_blocked'), score: screen.score, hits: screen.hits });
   }
 
   // pricingKnown: the stored record wins; with NO record the declared free-tier default applies,
-  //  so a fresh install never pauses free providers for an approval (mirrors the network overview read).
+  // so a fresh install never pauses free providers for an approval (mirrors the network overview read).
   const priced = pol ? pol.pricingKnown === true : FREE_PRICING_KNOWN.has(r.provider);
   const est = estimateUsd(priced, r.prompt);
   const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt, est);
+  const free = FREE_PRICING_KNOWN.has(r.provider);
+  // Chat's single-turn ceiling. Over it the turn refuses; it never moves to a cheaper model on its own.
+  if (opt.skipApproval) {
+    const turnCap = Number(gl?.chatTurnCapUsd ?? DEFAULT_CHAT_TURN_CAP_USD);
+    if (Number.isFinite(turnCap) && turnCap > 0 && est > turnCap) {
+      return deny(`this single reply would cost about $${est.toFixed(4)}, over the $${turnCap.toFixed(2)} per-turn ceiling`, c('call_cap'));
+    }
+  }
   const needsApproval = (gl?.paidExecutionRequiresApproval !== false) && (est > (gl?.approvalThresholdUsd ?? 0.5) || !priced);
-  if (needsApproval) {
+  if (needsApproval && !opt.skipApproval) {
     const rec: Doc | null = r.approvalId ? await readApproval(db, r.approvalId) : null;
     // Who may say yes: only the owner. An approval decided by anything else (the gateway itself, a model,
     //  an agent) is not an approval, and the caller that runs the work is never the one that approves it.
@@ -134,16 +215,11 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     if (!rec || rec.fingerprint !== fp || rec.status !== 'approved' || !decidedByOwner || new Date(rec.expiresAt) < new Date()) {
       const id = await createPendingApproval(db, { fingerprint: fp, provider: r.provider, model, sensitivity: r.sensitivity, estUsd: est });
       await brainAudit(db, 'approval_requested', r.provider, `est $${est}`);
-      return { status: 'approval_required', approvalId: id, fingerprint: fp, estUsd: est, provider: r.provider, model, reason: rec ? 'approval does not match this exact request, expired or already used' : 'paid or unpriced call needs your approval' };
+      return { ok: false, approval: { status: 'approval_required', approvalId: id, fingerprint: fp, estUsd: est, provider: r.provider, model, reason: rec ? 'approval does not match this exact request, expired or already used' : 'paid or unpriced call needs your approval' } };
     }
-    if (!(await claimApproval(db, rec._id))) return deny('approval already used');
+    if (!(await claimApproval(db, rec._id))) return deny('approval already used', c('approval_used'));
   }
 
-  // Budget: reserve before the call, settle after. The check and the insert happen under one lease, so two
-  //  calls running at the same time can no longer both pass the cap; a hold left by a dead process expires
-  //  after HOLD_MINUTES instead of counting against the budget for ever.
-  const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only (the HUD flashes when it is crossed) and never blocks.
   // The agent's own monthly ceiling binds here, at the reservation, beside the provider limit: an attributed
   //  call that would take the agent over its cap is refused before it runs, the same shape as a provider block.
   if (r.agentId) {
@@ -153,7 +229,19 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       if (no) return deny(no.reason, { code: no.code });
     }
   }
-  const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd: lim(pol.monthlySpendLimitUsd, 0), agentId: r.agentId });
+  // Global monthly cap: every provider's committed spend against one ceiling, chat included.
+  // The global DAILY limit stays an alert only (Elyon's rule: a daily guard warns, it never stops work).
+  const globalLimit = Number(gl?.globalMonthlyLimitUsd ?? 0);
+  if (Number.isFinite(globalLimit) && globalLimit > 0 && !(free && est < FREE_CALL_USD)) {
+    const used = await spentGlobalMonth(db);
+    if (used + est > globalLimit) return deny(`the global monthly cap is used up ($${used.toFixed(4)} of $${globalLimit.toFixed(2)})`, c('global_budget_exhausted'));
+  }
+  const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only.
+  // A free tier or an unconfigured provider has no configured cap: it still writes its spend to the ledger.
+  let limitUsd = lim(pol?.monthlySpendLimitUsd, 0);
+  if ((opt.allowFreeWithoutLimit && free && limitUsd <= 0) || (lenient && unconfigured)) limitUsd = NO_PROVIDER_CAP;
+  const held = await reserveHold(db, { provider: r.provider, usd: est, limitUsd, agentId: r.agentId });
   if (!held.ok) return deny(held.reason, { code: held.code });
   const resId = held.id;
   // In-flight registry: the kill switch and the panel can see what is running right now, across instances.
@@ -164,13 +252,23 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
   } catch {
     /* the registry must never block a call */
   }
-  const leaveActive = async (): Promise<void> => {
+  const settle = async (outcome: 'settled' | 'released'): Promise<void> => {
     try {
       await db.collection('net_active').deleteOne({ _id: activeId });
     } catch {
       /* the expiry clears it */
     }
+    await closeHold(db, resId, outcome);
   };
+  return { ok: true, provider: r.provider, model, estUsd: est, fingerprint: fp, risk: screen.risk, free, cred, settle };
+}
+
+/** Full pipeline: policy, DLP, budget reserve, approval, execute, settle. */
+export async function dispatch(db: any, r: Request): Promise<Doc> {
+  const pre = await preflight(db, r);
+  if (!pre.ok) return 'denied' in pre ? pre.denied : pre.approval;
+  const ad = ADAPTERS[r.provider]!;
+  const { model, estUsd: est, fingerprint: fp, risk, cred, settle } = pre;
 
   let text = '';
   let reported: ReportedUsage | null = null;
@@ -178,7 +276,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
     {
       const key = masterKey();
       if (!key) throw new Error('master key missing');
-      const secret = openSecret(r.provider, cred, key);
+      const secret = openSecret(r.provider, cred!, key);
       const ctl = new AbortController();
       const watch = setInterval(async () => {
         try {
@@ -191,7 +289,7 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       const timer = setTimeout(() => ctl.abort(), 30000);
       try {
         // Bounded self-healing: a rate limit, a dropped connection or a provider 5xx gets at most three tries
-        //  with the 369 backoff. A bad key, a bad request or a kill-switch abort stops on the first one.
+        // with the 369 backoff. A bad key, a bad request or a kill-switch abort stops on the first one.
         const out = await withRetry<string>(async () => {
           const resp =
             ad.kind === 'anthropic'
@@ -219,17 +317,15 @@ export async function dispatch(db: any, r: Request): Promise<Doc> {
       }
     }
   } catch (e: any) {
-    await leaveActive();
-    await closeHold(db, resId, 'released');
+    await settle('released');
     const fault = classifyFault(e);
     const aborted = fault.code === 'aborted';
     await brainAudit(db, aborted ? 'dispatch_aborted' : 'dispatch_failed', r.provider, aborted ? 'kill switch or timeout' : `${fault.code}: ${fault.message}`, { code: fault.code });
     return { status: aborted ? 'aborted' : 'failed', code: fault.code, retryable: fault.retryable, reason: aborted ? 'aborted by kill switch or timeout' : String(e?.message ?? e).slice(0, 120) };
   }
-  await leaveActive();
-  await closeHold(db, resId, 'settled');
+  await settle('settled');
   if (reported) await recordUsage(db, { provider: r.provider, account: `your ${ad.label} key${cred?.last4 ? ` ••${String(cred.last4)}` : ''}`, feature: 'CHAT', model, reported });
-  await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est} risk ${screen.risk}`);
+  await brainAudit(db, 'dispatch_ok', r.provider, `${model} est $${est} risk ${risk}`);
   return { status: 'ok', provider: r.provider, model, text, costUsd: est, fingerprint: fp };
 }
 

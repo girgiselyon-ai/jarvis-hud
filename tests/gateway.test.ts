@@ -109,11 +109,11 @@ test('an approval only counts when the owner decided it', async () => {
   assert.equal(rec.requestedBy, 'gateway');
 });
 
-test('budget: reserve then release on failure; provider monthly is the hard stop, daily never blocks, no global pool', async () => {
+test('budget: reserve then release on failure; provider monthly is the hard stop, daily never blocks, the global monthly is a hard stop', async () => {
   const db = await setup({}, { pricingKnown: true, monthlySpendLimitUsd: 0.001 });
   assert.match((await dispatch(db, req())).reason, /provider budget.*monthly/);
-  // a tiny daily number used to block; now it is an alert threshold only, and there is no global pool anymore
-  const db2 = await setup({ globalDailyLimitUsd: 0.000001, globalMonthlyLimitUsd: 0.000001 }, { pricingKnown: true, dailySpendLimitUsd: 0.000001 });
+  // a tiny daily number used to block; now it is an alert threshold only, provider and global alike
+  const db2 = await setup({ globalDailyLimitUsd: 0.000001 }, { pricingKnown: true, dailySpendLimitUsd: 0.000001 });
   const orig0 = globalThis.fetch;
   globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: 'hi' } }] }), { status: 200 })) as any;
   try {
@@ -122,6 +122,10 @@ test('budget: reserve then release on failure; provider monthly is the hard stop
   } finally {
     globalThis.fetch = orig0;
   }
+  // The global MONTHLY cap is now a hard stop over every provider (Elyon, 2026-12-05). It used to be stored
+  // and never enforced; this assertion is the one that changed with that decision.
+  const db2b = await setup({ globalMonthlyLimitUsd: 0.000001 }, { pricingKnown: true });
+  assert.match((await dispatch(db2b, req())).reason, /global monthly cap is used up/);
   const db3 = await setup({ approvalThresholdUsd: 5 }, { pricingKnown: true });
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('{}', { status: 401 })) as any;
