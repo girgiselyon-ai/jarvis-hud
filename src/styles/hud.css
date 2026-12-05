@@ -360,7 +360,7 @@
 .cosmos-stage { position: relative; height: calc(100vh - 190px); min-height: 560px; border-radius: 12px; overflow: hidden; border: 1px solid rgba(var(--primary-rgb), 0.25); box-shadow: 0 0 40px rgba(var(--primary-rgb), 0.12), inset 0 0 80px rgba(0, 0, 0, 0.6); }
 .cosmos-stage .hud-panel { background: rgba(6, 10, 24, 0.28); backdrop-filter: blur(10px) saturate(1.2); -webkit-backdrop-filter: blur(10px) saturate(1.2); box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35), inset 0 0 20px rgba(var(--primary-rgb), 0.05); }
 .cosmos-stage .glass-card { background: rgba(6, 10, 24, 0.3); }
-.cosmos-side { position: absolute; top: 112px; bottom: 12px; width: min(320px, 38%); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), opacity 0.35s ease, visibility 0s linear 0.45s; scrollbar-width: thin; }
+.cosmos-side { position: absolute; top: 132px; bottom: 12px; width: min(320px, 38%); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 2px; transition: transform 0.45s cubic-bezier(.2, .8, .2, 1), opacity 0.35s ease, visibility 0s linear 0.45s; scrollbar-width: thin; }
 .cosmos-side:not(.closed) { visibility: visible; transition-delay: 0s, 0s, 0s; }
 .cosmos-side.left { left: 12px; }
 .cosmos-side.right { right: 12px; }
@@ -432,7 +432,7 @@
 .cosmos-chips { display: flex; flex-wrap: wrap; gap: 4px; }
 /* In the full-screen stage the side panel is narrow: keep the chips on one scrollable row so they can never wrap
    onto each other or slide under the first card. */
-.cosmos-stage .cosmos-chips { flex: 0 0 auto; flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; }
+.cosmos-stage .cosmos-chips { flex: 0 0 auto; flex-wrap: wrap; overflow-x: visible; padding-bottom: 2px; row-gap: 4px; }
 .cosmos-stage .cosmos-chip { flex: 0 0 auto; }
 .cosmos-chip { padding: 2px 6px; font-family: var(--font-mono, monospace); font-size: 9px; letter-spacing: .1em; opacity: .55; line-height: 1.5; min-height: 18px; }
 .cosmos-chip.active { opacity: 1; }
