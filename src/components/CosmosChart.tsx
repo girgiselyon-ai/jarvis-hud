@@ -781,7 +781,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
         if (n.kind !== 'trace' || isSel) {
-          const label = (n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : '');
+          // A short form, never a cut word: the full name stays in the tooltip and in the panel.
+          const shortName = (v: string): string => {
+            if (v.length <= 14) return v;
+            const words = v.split(/\s+/).filter(Boolean);
+            let out = '';
+            for (const w of words) { if ((out + ' ' + w).trim().length > 14) break; out = (out + ' ' + w).trim(); }
+            return out || v.slice(0, 14);
+          };
+          const label = shortName(n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : '');
           const tw = g.measureText(label).width;
           const ly = s.y + 16 * k;
           const nearCore = Math.hypot(s.x - cx, s.y - cy) < 108;

@@ -823,3 +823,6 @@ body.hud-flash-red::after {
   animation-play-state: paused !important;
   transition-duration: 0.01ms !important;
 }
+
+/* Zoomed onto a planet the host body owns the centre: the star's own label steps aside so the two never stack. */
+.planet-zoomed .sun-label { opacity: 0; }
