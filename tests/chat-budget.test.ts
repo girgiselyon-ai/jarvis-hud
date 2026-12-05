@@ -63,7 +63,8 @@ test('a chat turn writes one settled row to the ledger', async () => {
   const rows = db.collection('net_budget').rows.filter((x: any) => x.provider === 'groq');
   assert.equal(rows.length, 1);
   assert.equal(rows[0].status, 'settled');
-  assert.ok(Number(rows[0].usd) > 0);
+  // Groq is a proven zero-cost call, so it records $0: a free call must not consume a dollar cap either.
+  assert.equal(Number(rows[0].usd), 0);
   assert.equal(rows[0].month, new Date().toISOString().slice(0, 7));
 });
 
@@ -113,9 +114,12 @@ test('with no eligible free provider the turn refuses and says what is needed', 
 test('the single-turn ceiling refuses instead of downgrading', async () => {
   const db = fakeDb();
   await db.collection('net_policy').insertOne({ ...GLOBAL, chatTurnCapUsd: 0.0001 });
+  // A paid brain: a zero-cost call records $0 and is never over a ceiling, which is the point of the ceiling.
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 5 });
   const s = stub('must never be called');
   try {
-    const r = await run(db, turn('hello'));
+    const r = await run(db, turn('hello', 'standard'));
     assert.equal(r.status, 200);
     assert.match(String(r.json.text), /per-turn ceiling/);
     assert.match(String(r.json.text), /Nothing was sent/);
@@ -227,6 +231,61 @@ test('the cap notice is in the streamed text the client receives, not only in th
     assert.ok(done, 'no done event was written');
     assert.match(String(done), /Replied from Groq/);
     assert.match(String(done), /"notice":\{"from":"Gemini","to":"Groq"/);
+  } finally {
+    s.restore();
+  }
+});
+
+/** Like stub(), but keeps the request bodies: the payload-size tests need what was actually sent. */
+function stubCapture(text: string) {
+  const real = globalThis.fetch;
+  const bodies: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (url: any, init: any) => {
+    bodies.push({ url: String(url), body: String(init?.body ?? '') });
+    return new Response(JSON.stringify({ choices: [{ message: { content: text } }], usage: { prompt_tokens: 5, completion_tokens: 3 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as any;
+  return { bodies, restore: () => { globalThis.fetch = real; } };
+}
+
+test('an exhausted global monthly cap cannot be bypassed by a small paid call', async () => {
+  const db = fakeDb();
+  // 5.8 cents already committed this month against a 6 cent cap. One more reply estimates at well under a
+  // cent, and that is exactly the case the old exemption let through.
+  await db.collection('net_policy').insertOne({ ...GLOBAL, globalMonthlyLimitUsd: 0.06 });
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 5 });
+  const month = new Date().toISOString().slice(0, 7);
+  await db.collection('net_budget').insertOne({ provider: 'openai', usd: 0.058, status: 'settled', month, at: new Date().toISOString() });
+  const s = stub('answered by groq');
+  try {
+    const r = await run(db, turn('hello', 'standard'));
+    assert.equal(r.status, 200);
+    assert.equal(r.json.route.capFallback.from, 'gemini');
+    assert.equal(r.json.route.capFallback.to, 'groq');
+    assert.match(String(r.json.route.fallback ?? ''), /global monthly cap is used up/);
+    for (const u of s.seen) assert.match(u, /api\.groq\.com/);
+  } finally {
+    s.restore();
+  }
+});
+
+test('the zero-cost model receives a request it can actually accept', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ ...GLOBAL });
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 0.000001 });
+  const s = stubCapture('answered by groq');
+  try {
+    const r = await run(db, turn('hi there', 'standard'));
+    assert.equal(r.status, 200);
+    assert.match(String(r.json.text), /answered by groq/);
+    const sent = JSON.parse(s.bodies[0].body);
+    // The 56 tool declarations alone are ~10,000 tokens, over Groq's documented 8,000 TPM: they are dropped.
+    assert.equal(sent.tools, undefined);
+    const tokens = Math.ceil(s.bodies[0].body.length / 4);
+    assert.ok(tokens <= 6000, `the fitted request was ${tokens} tokens, over the 6,000 the fitter targets`);
+    assert.equal(sent.model, 'openai/gpt-oss-20b');
+    assert.match(String(r.json.route.fallback ?? ''), /dropped to fit Groq/);
   } finally {
     s.restore();
   }

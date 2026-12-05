@@ -85,6 +85,32 @@ export const PROVIDER_QUALITY: Record<string, { quality: number; privacy: Privac
  *  Paid providers (openai, anthropic, manus) stay unpriced-known=false: every call asks first. */
 export const FREE_PRICING_KNOWN: ReadonlySet<string> = new Set(['groq', 'gemini', 'openrouter', 'tavily', 'cloudflare', 'huggingface', 'pollinations']);
 
+/** Calls whose cost is PROVEN to be zero, as provider + model rules. Default deny: a call matching none of
+ *  these is not free, whatever its estimate or its provider's pricing class.
+ *
+ *  FREE_PRICING_KNOWN above is NOT this test and must never be used as one. It says a provider HAS a free
+ *  tier, not that a given call costs nothing: openrouter is in it and bills every model id without a :free
+ *  suffix, and gemini is in it while every gemini call this app makes is billed. Reading membership there as
+ *  "this call is free" is what once let a paid OpenRouter call through a free-only cap fallback, and what let
+ *  ordinary replies under one cent skip the global monthly cap.
+ *
+ *  Adding a provider here needs evidence that its exact model costs nothing. Nothing else qualifies. */
+export const ZERO_COST_CALLS: ReadonlyArray<{ provider: string; model: RegExp; why: string }> = [
+  { provider: 'groq', model: /./, why: "the deployment key is Groq's free plan: limits.ts counts its requests and no Groq chat model bills per token here" },
+  { provider: 'openrouter', model: /:free$/i, why: 'OpenRouter bills nothing only for the model ids it marks :free; every other id on that provider is paid' },
+];
+
+/** The zero-cost rule for one exact call. Unproven means not eligible, and not exempt. */
+export function zeroCostCall(provider: string, model: string): boolean {
+  const m = String(model ?? '');
+  return ZERO_COST_CALLS.some((r) => r.provider === provider && r.model.test(m));
+}
+
+/** Whether a provider has any zero-cost model at all, for a cheap pre-check before a budget hold is taken. */
+export function providerMayBeFree(id: string): boolean {
+  return ZERO_COST_CALLS.some((r) => r.provider === id);
+}
+
 /** Task types that prefer the highest declared quality among strength-matched providers. */
 export const QUALITY_ROUTED: ReadonlySet<TaskType> = new Set(['analysis', 'code']);
 

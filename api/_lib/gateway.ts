@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { brainAudit, masterKey, openSecret } from './brain.js';
 import { parseReportedUsage, recordUsage, type ReportedUsage } from './usage.js';
-import { FREE_PRICING_KNOWN } from './provider-records.js';
+import { FREE_PRICING_KNOWN, zeroCostCall } from './provider-records.js';
 import { closeHold, reserveHold, spentMonthByAgent, countedFilter } from './budget.js';
 import { agentCatalog, ceilingRefusal, findAgent } from './data/agent-catalog.js';
 import { screenText } from './guard.js';
@@ -136,8 +136,6 @@ export interface PreflightOptions {
  *  roughly fifty times a normal turn, so it never blocks real work but catches a runaway prompt or a
  *  misconfigured model. Override per deployment with net_policy global.chatTurnCapUsd. */
 export const DEFAULT_CHAT_TURN_CAP_USD = 0.1;
-/** Under this a call costs nothing worth blocking: the global cap never stops a free fallback. */
-export const FREE_CALL_USD = 0.01;
 /** "No provider cap configured". A finite number on purpose: reserveHold reads a non-finite limit as 0, which
  *  would turn "uncapped" into "blocked". The global monthly cap still governs these calls. */
 export const NO_PROVIDER_CAP = Number.MAX_SAFE_INTEGER;
@@ -196,7 +194,9 @@ export async function preflight(db: any, r: Request, opt: PreflightOptions = {})
   // pricingKnown: the stored record wins; with NO record the declared free-tier default applies,
   // so a fresh install never pauses free providers for an approval (mirrors the network overview read).
   const priced = pol ? pol.pricingKnown === true : FREE_PRICING_KNOWN.has(r.provider);
-  const est = estimateUsd(priced, r.prompt);
+  // A call PROVEN to be zero-cost records $0: it spends nothing, so it must not consume a dollar cap either.
+  const zeroCost = zeroCostCall(r.provider, model);
+  const est = zeroCost ? 0 : estimateUsd(priced, r.prompt);
   const fp = fingerprint(r.provider, model, r.sensitivity, r.prompt, est);
   const free = FREE_PRICING_KNOWN.has(r.provider);
   // Chat's single-turn ceiling. Over it the turn refuses; it never moves to a cheaper model on its own.
@@ -231,10 +231,15 @@ export async function preflight(db: any, r: Request, opt: PreflightOptions = {})
   }
   // Global monthly cap: every provider's committed spend against one ceiling, chat included.
   // The global DAILY limit stays an alert only (Elyon's rule: a daily guard warns, it never stops work).
-  const globalLimit = Number(gl?.globalMonthlyLimitUsd ?? 0);
-  if (Number.isFinite(globalLimit) && globalLimit > 0 && !(free && est < FREE_CALL_USD)) {
-    const used = await spentGlobalMonth(db);
-    if (used + est > globalLimit) return deny(`the global monthly cap is used up ($${used.toFixed(4)} of $${globalLimit.toFixed(2)})`, c('global_budget_exhausted'));
+  // Only a call PROVEN to be zero-cost may skip this check, and it cannot consume the cap anyway because it
+  // records $0. Everything else is checked whatever its estimate: a one-cent reply is still a paid reply, and
+  // an exemption for "small" calls is how the cap was bypassed by every ordinary turn.
+  if (!zeroCost) {
+    const globalLimit = Number(gl?.globalMonthlyLimitUsd ?? 0);
+    if (Number.isFinite(globalLimit) && globalLimit > 0) {
+      const used = await spentGlobalMonth(db);
+      if (used + est > globalLimit) return deny(`the global monthly cap is used up ($${used.toFixed(4)} of $${globalLimit.toFixed(2)})`, c('global_budget_exhausted'));
+    }
   }
   const lim = (v: unknown, d: number) => (Number.isFinite(Number(v)) ? Number(v) : d);
   // Per-provider limits: monthly is the hard stop (0 or unset blocks paid calls). Daily is an alert threshold only.

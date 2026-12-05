@@ -126,6 +126,15 @@ test('budget: reserve then release on failure; provider monthly is the hard stop
   // and never enforced; this assertion is the one that changed with that decision.
   const db2b = await setup({ globalMonthlyLimitUsd: 0.000001 }, { pricingKnown: true });
   assert.match((await dispatch(db2b, req())).reason, /global monthly cap is used up/);
+  // A call that is not PROVABLY zero-cost cannot skip the global monthly cap, whatever its estimate.
+  // gemini sits in FREE_PRICING_KNOWN and is billed on every call, so membership there is not a zero-cost
+  // test: this is the case where a sub-cent reply used to walk past an exhausted cap.
+  const dbg = await setup({ globalMonthlyLimitUsd: 0.06 });
+  await dbg.collection('net_policy').insertOne({ _id: 'gemini', enabled: true, maxSensitivityAllowed: 'internal', privacyPolicyAccepted: true, pricingKnown: true, allowedModels: [], monthlySpendLimitUsd: 5 });
+  await dbg.collection('net_credentials').insertOne({ _id: 'gemini', ...seal('gemini', 'g-test-key'), status: 'verified', last4: '0001' });
+  await dbg.collection('net_budget').insertOne({ provider: 'openai', usd: 0.058, status: 'settled', month: new Date().toISOString().slice(0, 7), at: new Date().toISOString() });
+  // 8,000 characters estimates at $0.006: under a cent, and still over what is left of the cap.
+  assert.match(String((await dispatch(dbg, req({ provider: 'gemini', prompt: 'x'.repeat(8000) }))).reason), /global monthly cap is used up/);
   const db3 = await setup({ approvalThresholdUsd: 5 }, { pricingKnown: true });
   const origFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response('{}', { status: 401 })) as any;

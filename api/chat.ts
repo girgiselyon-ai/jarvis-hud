@@ -15,6 +15,8 @@ import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, brainChain, planBrain, planFor, taskRoutedPlan, type BrainPlan } from './_lib/brain.js';
 import { preflight, type PreflightOptions } from './_lib/gateway.js';
+import { providerMayBeFree, zeroCostCall } from './_lib/provider-records.js';
+import { fitGroqBody } from './_lib/groq-fit.js';
 import { sanitizeTurnId, traceEvent, tracePush, type TraceEvent } from './_lib/trace.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
@@ -778,31 +780,9 @@ const CHAT_GATES: PreflightOptions = {
   maxPromptChars: 60000,
 };
 
-/**
- * Calls a cap fallback may move to: provider + model pairs whose cost for the exact model being called is known
- * to be ZERO. Default deny: a candidate that matches none of these is not eligible, because a wrong guess here
- * spends the owner's money.
- *
- * FREE_PRICING_KNOWN is NOT this test and must never be used as one. It says a provider's pricing is declared,
- * not that a call is free: OpenRouter is in that set and bills every model id without a :free suffix, which is
- * how a "free only" fallback once paid for an OpenRouter call.
- *
- * Adding a provider here needs evidence that its exact model costs nothing. Nothing else qualifies.
- */
-const ZERO_COST_CALLS: Array<{ provider: string; model: RegExp; why: string }> = [
-  { provider: 'groq', model: /./, why: 'the deployment key is the free tier: limits.ts counts its requests and no Groq chat model bills per token' },
-  { provider: 'openrouter', model: /:free$/i, why: 'OpenRouter bills nothing only for the model ids it marks :free; every other id on that provider is paid' },
-];
-
-/** The zero-cost rule for one exact call. Unproven means not eligible. */
-function zeroCostCall(provider: string, model: string): boolean {
-  const m = String(model ?? '');
-  return ZERO_COST_CALLS.some((r) => r.provider === provider && r.model.test(m));
-}
-
-/** Whether a provider has any zero-cost model at all: a cheap pre-check so a plainly paid provider is skipped
- *  before a budget hold is taken. The authoritative test is zeroCostCall on the model that will be called. */
-const providerMayBeFree = (id: string): boolean => ZERO_COST_CALLS.some((r) => r.provider === id);
+// A cap fallback may only reach a call PROVEN to be zero-cost. That rule lives in provider-records beside
+// FREE_PRICING_KNOWN, so the gateway and this transport apply one definition instead of two: zeroCostCall
+// on the exact model, and providerMayBeFree for the cheap pre-check before a budget hold is taken.
 
 /** Refusals that end the turn instead of trying the next provider: a second provider cannot fix any of them,
  *  and for the first four nothing may be sent anywhere at all. */
@@ -1262,8 +1242,21 @@ export default async function handler(req: any, res: any): Promise<void> {
     const reported = parseReportedUsage(usageKind(String((route as any).provider ?? 'groq')), usageSource);
     if (reported) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported });
   };
-  const callGroq = (model: string, deep: boolean): Promise<Response> =>
-    fetch(GROQ_URL, {
+  // Set when a Groq request had to be trimmed to fit the model's allowance, so the trace can say so.
+  let groqFit = '';
+  const callGroq = (model: string, deep: boolean): Promise<Response> => {
+    // Groq refuses a request bigger than the model's per-minute token allowance with 413, before the model
+    // sees it. The system block, the history and the 56 tool declarations together are about 13,000 tokens
+    // against a documented 8,000, so the request is fitted: tools first, then the oldest turns.
+    const fit = fitGroqBody({
+      model,
+      system: sysP(req.body?.project),
+      history: toMessages(contents),
+      tools: groqTools,
+      maxTokens: deep ? 2500 : 900,
+    });
+    if (fit.dropped.length) groqFit = `${model}: ${fit.dropped.join(', ')} dropped to fit Groq's ${fit.limit}-token request allowance`;
+    return fetch(GROQ_URL, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -1271,15 +1264,15 @@ export default async function handler(req: any, res: any): Promise<void> {
       },
       body: JSON.stringify({
         model,
-        messages: [{ role: 'system', content: sysP(req.body?.project) }, ...toMessages(contents)],
-        tools: groqTools,
-        tool_choice: 'auto',
+        messages: fit.messages,
+        ...(fit.tools.length ? { tools: fit.tools, tool_choice: 'auto' } : {}),
         temperature: deep ? 0.6 : 0.85,
-        max_tokens: deep ? 2500 : 900,
+        max_tokens: fit.maxTokens,
         reasoning_effort: deep ? 'high' : 'low',
         ...(wantStream ? { stream: true, stream_options: { include_usage: true } } : {}),
       }),
     });
+  };
   const callExternal = (p: Extract<BrainPlan, { kind: 'real' }>): Promise<Response> => {
     const history = toMessages(contents);
     const isGem = p.url.includes('generativelanguage');
@@ -1479,6 +1472,10 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
+    // A trimmed request is never silent: a missing tool call should be explainable from the trace.
+    if (groqFit && String((route as any).provider ?? 'groq') === 'groq') {
+      route.fallback = `${route.fallback ? `${route.fallback}; ` : ''}${groqFit}`;
+    }
     // One short line, in the reply, when a monthly cap moved the turn to a zero-cost call. Never a lecture.
     // Plain text, no markdown: it has to read the same in a chat bubble and in the raw stream.
     const capLine = route.capFallback ? `\n\nReplied from ${route.capFallback.toLabel}: ${route.capFallback.fromLabel} reached its monthly limit.` : '';
