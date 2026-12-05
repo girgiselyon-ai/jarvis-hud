@@ -764,3 +764,11 @@ body.hud-flash-red::after {
 [data-motion="off"] .dest-btn { transition: none; }
 [data-motion="off"] .dest-btn:hover { transform: none; }
 @media (max-width: 640px) { .dest-drawer { right: 8px; left: 8px; width: auto; } .dest-win { width: 96vw; height: 84vh; } }
+.dest-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 0 2px; font-family: var(--font-mono, monospace); font-size: 9px; letter-spacing: .14em; color: var(--text-dim); }
+.dest-crumb-part { display: inline-flex; align-items: center; gap: 2px; }
+.dest-crumb-link { background: none; border: 0; padding: 1px 2px; color: var(--text-dim); font: inherit; letter-spacing: inherit; cursor: pointer; }
+.dest-crumb-link:hover { color: var(--primary); }
+.dest-row { display: flex; align-items: flex-start; gap: 4px; }
+.dest-row .dest-item { flex: 1; min-width: 0; }
+.dest-more { flex: 0 0 auto; margin-top: 6px; padding: 2px 6px; border-radius: 999px; border: 1px solid rgba(var(--primary-rgb), .25); background: none; color: var(--text-dim); font-family: var(--font-mono, monospace); font-size: 9px; cursor: pointer; white-space: nowrap; }
+.dest-more:hover { color: var(--primary); border-color: rgba(var(--primary-rgb), .6); }

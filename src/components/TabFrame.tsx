@@ -68,6 +68,15 @@ export function SubTabs({ name, items }: { name: string; items: SubItem[] }) {
 }
 
 export interface BarItem { id: string; label: string; badge?: number | string }
+
+/** Land a SectionBar panel on a specific inner section: the drawer sets this before the panel mounts. */
+export function openBarSection(name: string, id: string): void {
+  try { sessionStorage.setItem(`jarvis.bar.${name}`, id); } catch { /* storage blocked: the first section opens */ }
+}
+export const savedBarSection = (name: string): string | null => {
+  try { return sessionStorage.getItem(`jarvis.bar.${name}`); } catch { return null; }
+};
+
 // Controlled section bar for panels that share state across their sections.
 export function SectionBar({ items, cur, onPick, label }: { items: BarItem[]; cur: string; onPick: (id: string) => void; label: string }) {
   return (

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { authHeaders } from '../lib/projects';
 import { openViewer } from './Viewer';
 import { DriveBrowser } from './DriveBrowser';
-import { SectionBar } from './TabFrame';
+import { SectionBar, savedBarSection } from './TabFrame';
 import { FileStudio } from './FileStudio';
 import { MediaPanel } from './MediaPanel';
 
@@ -27,7 +27,7 @@ export function FilesPanel() {
   const [dst, setDst] = useState<DStatus | null>(null);
   const [err, setErr] = useState('');
   const [sure, setSure] = useState('');
-  const [sec, setSec] = useState<'studio' | 'media' | 'drive' | 'vault'>('studio');
+  const [sec, setSec] = useState<'studio' | 'media' | 'drive' | 'vault'>((savedBarSection('files') as 'studio' | 'media' | 'drive' | 'vault') || 'studio');
 
   const load = useCallback(async () => {
     try {

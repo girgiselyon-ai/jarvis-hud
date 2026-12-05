@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { hashOf, projectHits } from '../lib/navTools';
-import { groupOf, searchDestinations } from '../lib/destinations';
+import { searchDestinations } from '../lib/destinations';
 import { useDestUsage } from '../lib/destUsage';
 import { listProjects, switchProject } from '../lib/projects';
 
@@ -12,7 +12,7 @@ export function QuickNav() {
   const [i, setI] = useState(0);
   const ref = useRef<HTMLInputElement>(null);
   const usage = useDestUsage();
-  const nav = searchDestinations(q, usage).map((d) => ({ key: d.id, dest: d.route.split('/')[0] as never, section: d.route.split('/')[1] ?? '', label: d.label, path: `${groupOf(d.id)?.label ?? ''} / ${d.label}`, hint: d.hint }));
+  const nav = searchDestinations(q, usage).map((h) => ({ key: h.node.id, dest: h.node.route.split('/')[0] as never, section: h.node.route.split('/')[1] ?? '', label: h.node.label, path: `${h.path} / ${h.node.label}`, hint: h.node.hint }));
   const projs = projectHits(q, listProjects());
   const hits = [...projs.map((p) => ({ key: `project:${p.id}`, path: `OPEN PROJECT / ${p.name}`, projectId: p.id as string | undefined, dest: 'chat' as const, section: '' })), ...nav.map((h) => ({ ...h, projectId: undefined as string | undefined }))];
   useEffect(() => {

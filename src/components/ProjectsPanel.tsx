@@ -25,7 +25,7 @@ import { ProjectActivity } from './ProjectActivity';
 import { ProjectsDashboard } from './ProjectsDashboard';
 import { ProjectPlan } from './ProjectPlan';
 import { ProjectDetails } from './ProjectDetails';
-import { SectionBar } from './TabFrame';
+import { SectionBar, savedBarSection } from './TabFrame';
 import { logTerminal } from '../lib/store';
 
 export function ProjectsPanel() {
@@ -35,7 +35,7 @@ export function ProjectsPanel() {
   const [code, setCode] = useState('');
   const status = getSyncStatus();
   const [showAudit, setShowAudit] = useState(false);
-  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions' | 'files'>('plan')
+  const [sec, setSec] = useState<'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions' | 'files'>((savedBarSection('projects') as 'plan' | 'details' | 'memory' | 'activity' | 'notes' | 'decisions' | 'files') || 'plan')
   const [review, setReview] = useState(false);
   useEffect(() => {
     const open = () => { try { if (sessionStorage.getItem('jarvis_open_review')) { sessionStorage.removeItem('jarvis_open_review'); setReview(true); } } catch { /* private mode */ } };
