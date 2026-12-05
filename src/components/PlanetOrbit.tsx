@@ -9,10 +9,8 @@ import { useApprovalFlash, noteApprovalCount } from '../lib/approvalFlash';
 import { useInboxItems } from '../lib/inboxStore';
 import { useLocalApprovals } from './LocalApprovals';
 import { useActivity } from '../lib/activity';
-import { planetForStep } from '../lib/trace';
+import { moonForStep, planetForStep } from '../lib/trace';
 import { JarvisCore, useJarvisState } from './JarvisCore';
-
-const TONE: Record<string, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
 
 
 /**
@@ -40,7 +38,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const coreState = useJarvisState();
   const lastStep = useRef(0);
   const [pulses, setPulses] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [moonPulses, setMoonPulses] = useState<{ id: number; x: number; y: number }[]>([]);
   const [touched, setTouched] = useState<string | null>(null);
+  const [touchedMoon, setTouchedMoon] = useState<string | null>(null);
 
   // One pulse per real step, from the star to the node that step belongs to. Nothing is invented:
   // the trace only carries steps the app actually ran.
@@ -51,12 +51,25 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
     const target = planetForStep(step.label);
     if (!target) return;
     setTouched(target);
+    // Zoomed onto that planet: the pulse has to land on the moon that is working, not on the parent body.
+    if (level) {
+      if (target !== level) return;
+      const wanted = moonForStep(target, step.label);
+      const total = moons.shown.length + (moons.more.length ? 1 : 0);
+      const idx = wanted ? moons.shown.indexOf(wanted) : -1;
+      if (idx < 0) return;
+      setTouchedMoon(wanted);
+      const pos = orbitSlot(idx, total);
+      setMoonPulses((p) => [...p, { id: step.id, x: pos.x, y: pos.y }]);
+      window.setTimeout(() => setMoonPulses((p) => p.filter((q) => q.id !== step.id)), 1100);
+      return;
+    }
     const idx = shown.findIndex((p) => p.id === target);
     if (idx < 0) return;
     const pos = orbitSlot(idx, shown.length);
     setPulses((p) => [...p, { id: step.id, x: pos.x, y: pos.y }]);
     window.setTimeout(() => setPulses((p) => p.filter((q) => q.id !== step.id)), 1100);
-  }, [activity.steps, shown]);
+  }, [activity.steps, shown, level, moons]);
   const working = activity.thinking ? touched : null;
 
   return (
@@ -92,13 +105,12 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
         </div>
         {shown.map((p, i) => {
           const s = orbitSlot(i, shown.length);
-          const color = TONE[p.tone] ?? TONE.off;
           return (
             <button
               key={p.id}
               type="button"
               className={`planet tone-${p.tone} ${p.waiting > 0 ? 'has-wait' : ''} ${working === p.id ? 'planet-working' : ''} ${level === p.id ? 'planet-open' : ''}`}
-              style={{ left: `${s.x}%`, top: `${s.y}%`, ['--tone' as string]: color } as CSSProperties}
+              style={{ left: `${s.x}%`, top: `${s.y}%` }}
               title={`${p.name}: ${p.count} ${p.unit}${p.waiting ? `, ${p.waiting} waiting on you` : ''}${notified.includes(p.id) ? ', new activity' : ''}`}
               aria-pressed={level === p.id}
               onClick={() => { setLevel(p.id); setMoon(null); }}
@@ -110,6 +122,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
               <span className="planet-name">{p.name}</span>
               <span className="planet-count">{p.count}</span>
               <span className="planet-sub">{p.unit}</span>
+              {p.waiting > 0 && !p.unit.includes('waiting') && <span className="planet-wait-note">{p.waiting} waiting</span>}
             </button>
           );
         })}
@@ -127,7 +140,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
                 const s = orbitSlot(i, moons.shown.length + (moons.more.length ? 1 : 0));
                 return <line key={m} x1="50" y1="50" x2={s.x} y2={s.y} />;
               })}
-              {moons.more.length > 0 && (() => { const s = orbitSlot(moons.shown.length, moons.shown.length + 1); return <line x1="50" y1="50" x2={s.x} y2={s.y} />; })()}
+            {moons.more.length > 0 && (() => { const s = orbitSlot(moons.shown.length, moons.shown.length + 1); return <line x1="50" y1="50" x2={s.x} y2={s.y} />; })()}
             </svg>
             <div className="moon-host">
               <span className="moon-host-orb" aria-hidden="true" />
@@ -136,12 +149,15 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
             {moons.shown.map((m, i) => {
               const s = orbitSlot(i, moons.shown.length + (moons.more.length ? 1 : 0));
               return (
-                <button key={m} type="button" className="moon" style={{ left: `${s.x}%`, top: `${s.y}%` }} onClick={() => setMoon(m)} title={`${m} — open it inside the cosmos`}>
+                <button key={m} type="button" className={`moon ${touchedMoon === m && activity.thinking ? 'moon-working' : ''}`} style={{ left: `${s.x}%`, top: `${s.y}%` }} onClick={() => setMoon(m)} title={`${m} — open it inside the cosmos`}>
                   <span className="moon-orb" aria-hidden="true" />
                   <span className="moon-label">{m}</span>
                 </button>
               );
             })}
+            {moonPulses.map((q) => (
+              <span key={q.id} className="planet-pulse" style={{ ['--px' as string]: `${q.x}%`, ['--py' as string]: `${q.y}%` } as CSSProperties} aria-hidden="true" />
+            ))}
             {moons.more.length > 0 && (() => {
               const s = orbitSlot(moons.shown.length, moons.shown.length + 1);
               return (

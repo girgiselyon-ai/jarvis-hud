@@ -472,8 +472,11 @@ body.hud-flash-red::after {
 .planet-open { transform: translate(-50%, -50%) scale(1.08); }
 .planet-body-wrap { position: relative; display: grid; place-items: center; }
 .planet-body { position: relative; display: block; width: 52px; height: 52px; border-radius: 50%;
-  background: radial-gradient(circle at 32% 26%, color-mix(in srgb, var(--tone, #5b5670) 40%, #ffffff) 0%, color-mix(in srgb, var(--tone, #5b5670) 82%, #0b141c) 38%, color-mix(in srgb, var(--tone, #5b5670) 26%, #05080e) 78%, #04070d 100%);
-  box-shadow: 0 0 18px 2px color-mix(in srgb, var(--tone, #5b5670) 38%, transparent), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .10); }
+  background: radial-gradient(circle at 32% 26%, #dbe7f2 0%, #9fb4c8 20%, #4d6478 48%, #1c2836 78%, #0a111a 100%);
+  box-shadow: 0 0 16px 2px rgba(150, 190, 220, .18), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .12); }
+/* One body colour for every planet: a colour nobody can read is noise. State is the ring and the text. */
+.planet.tone-off .planet-body { opacity: .45; }
+.planet-wait-note { font-size: 10px; color: var(--cv-warn, #e8b23a); }
 .planet-body::after { content: ''; position: absolute; inset: 0; border-radius: 50%;
   background: radial-gradient(ellipse at 66% 74%, rgba(2, 10, 18, .42) 0%, transparent 58%), radial-gradient(ellipse at 34% 62%, rgba(255, 255, 255, .14) 0%, transparent 42%); }
 .planet:nth-of-type(3n) .planet-body { width: 44px; height: 44px; }
@@ -481,7 +484,8 @@ body.hud-flash-red::after {
 /* A real run step: one pulse of light leaving the star for the node that is actually working. */
 .planet-pulse { position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: #eafcff; box-shadow: 0 0 12px 3px rgba(130, 220, 255, .65); pointer-events: none; animation: planet-pulse 900ms cubic-bezier(.4, 0, .6, 1) forwards; }
 @keyframes planet-pulse { 0% { left: 50%; top: 50%; opacity: 0; } 12% { opacity: 1; } 100% { left: var(--px); top: var(--py); opacity: 0; } }
-.planet-working .planet-body { box-shadow: 0 0 28px 7px color-mix(in srgb, var(--tone, #5b5670) 55%, transparent), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .10); }
+.planet-working .planet-body { box-shadow: 0 0 28px 7px rgba(47, 212, 200, .45), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .12); }
+.moon-working .moon-orb { box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(200, 250, 255, .22), 0 0 22px rgba(78, 208, 228, .55); }
 @media (prefers-reduced-motion: reduce) { .planet-pulse { animation-duration: 1ms; } }
 
 /* Something waits on him here: a ring around the body, not a badge stuck on a corner. */
