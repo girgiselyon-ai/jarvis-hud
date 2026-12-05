@@ -75,7 +75,9 @@ export function KillSwitch() {
       onClick={() => void toggle()}
       className={`hud-btn px-2.5 py-1 font-mono-tech text-xs ${killed ? 'jarvis-connect-btn' : 'jarvis-kill-btn'}`}
     >
-      {killed === null ? 'LINK…' : killed ? 'CONNECT' : 'KILL SWITCH'}
+      {/* The control always says its own name. Until the gateway answers it reads KILL SWITCH and is
+          disabled, so the one label nobody should have to hunt for is never replaced by a placeholder. */}
+      {killed ? 'CONNECT' : 'KILL SWITCH'}
     </button>
   );
 }
