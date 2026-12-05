@@ -65,6 +65,7 @@ export const SECTIONS: GuideSection[] = [
       'The neural cosmos draws your providers, agents, tasks and systems as nodes you can drag and right-click. PLANETS (next to VIEW) is the same cosmos organised the way JARVIS is: PROVIDERS, AGENTS, TOOLS, PROJECTS, FILES, DEVICES, MEMORY, GOVERNANCE.',
       'Every planet carries its real count, read from the same data the tabs use: ready providers out of all of them, agents you approved, skills and MCP servers, projects, files in the JARVIS folder, paired devices, memory entries, and everything waiting for your approval. A planet with nothing in it shows 0 and reads OFF; nothing is faked to look busy.',
       'An amber dot with a number means that many things wait on you. Click a planet for its numbers and where it opens; OPEN takes you to the tab, and ACTIONS gives the same quick actions as the node menu, with the same effect and the same audit entry.',
+      'GOVERNANCE opens the same approval cards as the WAITING FOR YOU box, each with its exact payload and hash, so you can approve or reject from the cosmos itself; the effect and the audit entry are identical to approving on the owning tab.',
       'The planets follow the live load: a planet turns green when it holds something live, amber when something waits, grey when it is empty, and it reads zero for anything not connected yet.',
     ],
   },

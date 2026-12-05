@@ -9,7 +9,7 @@ const TONE: Record<string, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#
  * where it opens, without leaving the cosmos. ACTIONS opens the same quick actions the node
  * menu gives, so an orbit action has the same effect as the tab and is audited the same way.
  */
-export function PlanetOrbit({ planets, onAction, nav, notified = [] }: { planets: Planet[]; onAction?: (nodeId: string) => void; nav?: ReactNode; notified?: string[] }) {
+export function PlanetOrbit({ planets, onAction, nav, notified = [], approveNode }: { planets: Planet[]; onAction?: (nodeId: string) => void; nav?: ReactNode; notified?: string[]; approveNode?: ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const open = planets.find((p) => p.id === openId) ?? null;
   return (
@@ -53,6 +53,7 @@ export function PlanetOrbit({ planets, onAction, nav, notified = [] }: { planets
               ))}
             </tbody>
           </table>
+          {open.id === 'governance' && approveNode && <div className="planet-approve">{approveNode}</div>}
           <div className="planet-pop-actions">
             <a className="hud-btn px-2 py-0.5" href={`#${open.place}`} onClick={() => setOpenId(null)}>OPEN {open.place.toUpperCase()}</a>
             {open.nodeId && onAction && <button type="button" className="hud-btn px-2 py-0.5" onClick={() => { const id = open.nodeId as string; setOpenId(null); onAction(id); }}>ACTIONS</button>}

@@ -40,6 +40,8 @@
 .planet-rows { width: 100%; border-collapse: collapse; }
 .planet-rows th { text-align: left; font-weight: 400; color: var(--text-dim, #93a4bd); padding: 2px 6px 2px 0; white-space: nowrap; vertical-align: top; }
 .planet-rows td { padding: 2px 0; word-break: break-word; }
+.planet-approve { max-height: 210px; overflow-y: auto; margin-top: 6px; border-top: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .18); padding-top: 6px; }
+.planet-pop { max-height: 76%; overflow-y: auto; }
 .planet-pop-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .planet-pop-actions a { color: var(--primary, #22d3ee); text-decoration: none; border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .4); border-radius: 4px; }
 .planet-pop-actions a:hover { background: rgba(var(--primary-rgb, 34, 211, 238), .12); }
