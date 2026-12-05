@@ -10,6 +10,7 @@ import { useInboxItems } from '../lib/inboxStore';
 import { useLocalApprovals } from './LocalApprovals';
 import { useActivity } from '../lib/activity';
 import { moonForStep, planetForStep } from '../lib/trace';
+import { nextMotionMode, setMotionMode, useMotionMode } from '../lib/motion';
 import { JarvisCore, useJarvisState } from './JarvisCore';
 
 
@@ -50,6 +51,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   }, []);
   const activity = useActivity();
   const coreState = useJarvisState();
+  const motion = useMotionMode();
   const lastStep = useRef(0);
   const [pulses, setPulses] = useState<{ id: number; x: number; y: number }[]>([]);
   const [moonPulses, setMoonPulses] = useState<{ id: number; x: number; y: number }[]>([]);
@@ -105,6 +107,12 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
       {flash && <div className="cosmos-flash" aria-hidden="true" />}
       {nav && <div className="planet-nav">{nav}</div>}
       <div className="planet-tools">
+        <button
+          type="button"
+          className="cv-btn"
+          title="Motion: FULL, REDUCED or OFF. It starts from your system setting and this always overrides it, so the cosmos can never be stuck still because of a setting you cannot see."
+          onClick={() => setMotionMode(nextMotionMode())}
+        >MOTION {motion.toUpperCase()}</button>
         {level ? (
           <button type="button" className="cv-btn" onClick={() => { setLevel(null); setMoon(null); }}>Zoom out</button>
         ) : (

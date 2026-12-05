@@ -368,7 +368,7 @@
 .cosmos-side.right.closed { transform: translateX(110%); opacity: 0; pointer-events: none; visibility: hidden; }
 .cosmos-toggle { position: absolute; top: 50%; z-index: 5; }
 .glass-card { background: rgba(6, 10, 24, 0.55); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); border: 1px solid rgba(var(--primary-rgb), 0.3); border-radius: 10px; padding: 10px; }
-@media (prefers-reduced-motion: reduce) { .cosmos-side { transition: none; } }
+[data-motion="off"] .cosmos-side { transition: none; }
 .cosmos-stage:fullscreen { height: 100vh; min-height: 0; border-radius: 0; border: 0; background: #02030a; }
 
         /* KILL SWITCH: while the provider link is cut, the whole HUD goes red.
@@ -513,7 +513,8 @@ body.hud-flash-red::after {
 @keyframes planet-pulse { 0% { left: 50%; top: 50%; opacity: 0; } 12% { opacity: 1; } 100% { left: var(--px); top: var(--py); opacity: 0; } }
 .planet-working .planet-body { box-shadow: 0 0 28px 7px rgba(47, 212, 200, .45), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .12); }
 .moon-working .moon-orb { box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(200, 250, 255, .22), 0 0 22px rgba(78, 208, 228, .55); }
-@media (prefers-reduced-motion: reduce) { .planet-pulse { animation-duration: 1ms; } }
+[data-motion="off"] .planet-pulse { animation-duration: 1ms; }
+[data-motion="reduced"] .planet-pulse { animation-duration: 1600ms; }
 
 /* Something waits on him here: a ring around the body, not a badge stuck on a corner. */
 .planet.has-wait .planet-body { outline: 1px solid rgba(232, 178, 58, .5); outline-offset: 7px; }
@@ -541,7 +542,8 @@ body.hud-flash-red::after {
 .planet-pop-actions { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
 .planet-pop-actions a { color: var(--primary, #22d3ee); text-decoration: none; border: 1px solid rgba(var(--primary-rgb, 34, 211, 238), .4); border-radius: 4px; }
 .planet-pop-actions a:hover { background: rgba(var(--primary-rgb, 34, 211, 238), .12); }
-@media (prefers-reduced-motion: reduce) { .planet { transition: none; } .planet:hover, .planet:focus-visible, .planet-open { transform: translate(-50%, -50%); } }
+[data-motion="off"] .planet { transition: none; }
+[data-motion="off"] .planet:hover, [data-motion="off"] .planet:focus-visible, [data-motion="off"] .planet-open { transform: translate(-50%, -50%); }
 
 /* The cosmos box chips were centred and clipped at the left edge on a wide layout: start them at the edge and let them wrap. */
 .cosmos-chips { justify-content: flex-start; flex-wrap: wrap; row-gap: 4px; overflow: visible; }
@@ -692,16 +694,22 @@ body.hud-flash-red::after {
 .moon:hover .moon-label, .moon:focus-visible .moon-label { color: var(--cv-text); }
 .moon:focus-visible { outline: 2px solid var(--cv-accent); outline-offset: 4px; border-radius: 8px; }
 .moon-more .moon-orb { background: radial-gradient(circle at 32% 27%, #fff3d6 0%, #f0cf86 26%, #a97f2b 62%, #33260c 100%); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(255, 240, 200, .22), 0 0 14px rgba(232, 178, 58, .26); }
-@media (prefers-reduced-motion: reduce) { .moon-orb { transition: none; } .moon:hover .moon-orb { transform: none; } }
+[data-motion="off"] .moon-orb { transition: none; }
+[data-motion="off"] .moon:hover .moon-orb { transform: none; }
 .planet-crumb { position: absolute; left: 12px; top: 44px; z-index: 8; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--cv-text-dim); }
 .planet-crumb-here { color: var(--cv-text); }
-@media (prefers-reduced-motion: reduce) { .planet-system { transition: none; } }
+[data-motion="off"] .planet-system { transition: none; }
+[data-motion="reduced"] .planet-system { transition-duration: 240ms; }
 
 /* A line is a relationship the system knows: a moon belongs to its planet, so the web is drawn from the host out.
    The ring is the orbit the moons actually sit on (radius 38% of the layer), so the drawing never lies. */
 .planet-web { position: absolute; inset: 0; width: 100%; height: 100%; }
 .planet-web circle { fill: none; stroke: rgba(126, 196, 214, .16); stroke-width: 1; stroke-dasharray: 4 6; vector-effect: non-scaling-stroke; }
 .planet-web line { stroke: rgba(126, 196, 214, .22); stroke-width: 1; vector-effect: non-scaling-stroke; }
+
+/* The shared core sits inside the cosmos ring: the seven orbits live within the ring, not instead of it. */
+.cosmos-core-overlay { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(190px, 30vmin); aspect-ratio: 1; pointer-events: none; z-index: 2; }
+.cosmos-core-overlay svg { width: 100%; height: 100%; }
 
 /* The shared core: Sirius A inside the seven orbits the login page had. State changes the pace, nothing else. */
 .jc { --jc-speed: 1; overflow: visible; }
@@ -715,9 +723,15 @@ body.hud-flash-red::after {
 .jc-working .jc-orbit ellipse { opacity: .88; }
 @keyframes jc-listen { 0% { opacity: .45; transform: scale(.9); } 100% { opacity: 0; transform: scale(1.24); } }
 @keyframes jc-spin { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .jc .jc-orbit, .jc-listen { animation: none !important; } }
+[data-motion="off"] .jc .jc-orbit, [data-motion="off"] .jc-listen { animation: none !important; }
+/* Reduced is damped, not dead: the orbits still turn, just slowly enough to stay calm. */
+[data-motion="reduced"] .jc { --jc-speed: 2.4; }
+[data-motion="reduced"] .jc-listening { --jc-speed: 2.0; }
+[data-motion="reduced"] .jc-working { --jc-speed: 1.6; }
+[data-motion="reduced"] .jc-speaking { --jc-speed: 2.2; }
 
 /* One calm red flash when an approval arrives, then back to normal. */
 .cosmos-flash { position: absolute; inset: 0; z-index: 9; pointer-events: none; border-radius: 12px; background: rgba(228, 97, 95, .16); box-shadow: inset 0 0 0 2px rgba(228, 97, 95, .5); animation: cv-approval-flash 600ms ease-in-out infinite alternate; }
 @keyframes cv-approval-flash { from { opacity: .55; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .cosmos-flash { animation: none; opacity: 1; } }
+[data-motion="off"] .cosmos-flash { animation: none; opacity: 1; }
+[data-motion="reduced"] .cosmos-flash { animation-duration: 1400ms; }

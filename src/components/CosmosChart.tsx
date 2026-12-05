@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { addRenderer } from '../lib/frameLoop';
+import { JarvisCore, useJarvisState } from './JarvisCore';
 import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
 import { ProvidersStrip } from './ProvidersStrip';
@@ -95,6 +96,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const selRef = useRef<string | null>(null);
   const screen = useRef<Array<{ id: string; x: number; y: number }>>([]);
   const arcRef = useRef<HTMLCanvasElement | null>(null);
+  const coreState = useJarvisState();
   const cam = useRef({ z: 1, fx: 0, fy: 0 });
   const [sel, setSel] = useState<string | null>(null);
   const [tasks, setTasks] = useState<TaskLite[]>([]);
@@ -1088,6 +1090,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
         <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>
         {narrow ? (
           <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{stageBox}{detail}</div>
         ) : storyOn ? (
@@ -1120,6 +1123,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {stageBox}
       <div className="relative">
         <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>
         {planetsEl}
         {ctxMenuEl}
       </div>

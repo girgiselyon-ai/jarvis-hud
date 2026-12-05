@@ -2,6 +2,7 @@ import { useEffect, useRef, type CSSProperties } from 'react';
 import { runtime } from '../lib/runtime';
 import { useHud } from '../lib/store';
 import { useActivity } from '../lib/activity';
+import { useMotionMode } from '../lib/motion';
 
 /**
  * The one core, shared by the login screen and the cosmos: Sirius A, the star JARVIS comes from,
@@ -38,12 +39,16 @@ const RINGS = Array.from({ length: 7 }, (_, i) => ({
 export function JarvisCore({ size = 220, state = 'idle', tone = 'primary' }: { size?: number; state?: CoreState; tone?: 'primary' | 'danger' }) {
   const color = tone === 'danger' ? 'var(--danger)' : 'var(--primary)';
   const glow = useRef<SVGGElement | null>(null);
+  // Subscribed, not read once: flipping the in-app control has to stop the loop that is already running.
+  const motion = useMotionMode();
 
   useEffect(() => {
     const node = glow.current;
     if (!node) return;
-    const reduced = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
+    // Motion is his setting, not the system's alone. Reduced damps the movement; off is a still, lit star.
+    const damp = motion === 'reduced' ? 0.4 : 1;
+    const speed = motion === 'reduced' ? 0.5 : 1;
+    if (motion === 'off') {
       node.style.transform = 'scale(1)';
       return;
     }
@@ -51,7 +56,7 @@ export function JarvisCore({ size = 220, state = 'idle', tone = 'primary' }: { s
     const t0 = performance.now();
     const freq = new Uint8Array(64);
     const tick = (now: number) => {
-      const t = (now - t0) / 1000;
+      const t = ((now - t0) / 1000) * speed;
       let scale = 1;
       if (state === 'speaking') {
         const analyser = runtime.analyser;
@@ -60,23 +65,23 @@ export function JarvisCore({ size = 220, state = 'idle', tone = 'primary' }: { s
           let sum = 0;
           for (let i = 0; i < freq.length; i++) sum += freq[i];
           const level = Math.min(1, sum / freq.length / 90);
-          scale = 1 + level * 0.34;
+          scale = 1 + level * 0.34 * damp;
         } else {
-          scale = 1.06 + Math.sin(t * 2.2) * 0.05;
+          scale = 1 + (0.06 + Math.sin(t * 2.2) * 0.05) * damp;
         }
       } else if (state === 'working') {
-        scale = 1.05 + Math.sin(t * 6) * 0.04;
+        scale = 1 + (0.05 + Math.sin(t * 6) * 0.04) * damp;
       } else if (state === 'listening') {
-        scale = 1.02 + Math.sin(t * 1.6) * 0.03;
+        scale = 1 + (0.02 + Math.sin(t * 1.6) * 0.03) * damp;
       } else {
-        scale = 1 + Math.sin(t * 1.15) * 0.035;
+        scale = 1 + Math.sin(t * 1.15) * 0.035 * damp;
       }
       node.style.transform = `scale(${scale.toFixed(3)})`;
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [state]);
+  }, [state, motion]);
 
   return (
     <svg

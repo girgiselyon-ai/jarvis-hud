@@ -1,4 +1,5 @@
 import { setHudState } from './store';
+import { motionMode, onMotionChange } from './motion';
 
 type Renderer = (timeMs: number) => void;
 
@@ -14,7 +15,21 @@ export function addRenderer(renderer: Renderer): () => void {
   };
 }
 
+/** Motion comes from one place. Off draws a single still frame and stops; reduced runs at ~20fps. */
+let lastDraw = 0;
+
 function tick(now: number): void {
+  const mode = motionMode();
+  if (mode === 'off') {
+    renderers.forEach((renderer) => renderer(0));
+    started = false;
+    return;
+  }
+  if (mode === 'reduced' && now - lastDraw < 50) {
+    requestAnimationFrame(tick);
+    return;
+  }
+  lastDraw = now;
   frameCount++;
   if (now - lastFpsCheck >= 500) {
     const currentFps = Math.min(144, Math.round((frameCount * 1000) / (now - lastFpsCheck)));
@@ -31,3 +46,6 @@ export function startFrameLoop(): void {
   started = true;
   requestAnimationFrame(tick);
 }
+
+/** Waking the loop when he switches motion back on, so the screen is never left frozen. */
+onMotionChange(() => startFrameLoop());

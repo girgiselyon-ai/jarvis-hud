@@ -63,15 +63,17 @@ test('the field holds bodies, not cards and dots', () => {
 
 test('the approval flash is one calm overlay that respects reduced motion', () => {
   assert.ok(css.includes('.cosmos-flash {'), 'the flash overlay exists');
-  const reduce = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce) { .cosmos-flash'));
-  assert.ok(reduce.startsWith('@media (prefers-reduced-motion: reduce) { .cosmos-flash'), 'reduced motion gets a flat tint');
+  assert.ok(css.includes('[data-motion="reduced"] .cosmos-flash'), 'reduced motion gets a flat tint');
+  assert.ok(!css.includes('prefers-reduced-motion'), 'motion comes from one place: the in-app control, never the media query');
   assert.ok(orbit.includes('useApprovalFlash()'), 'the cosmos watches for a new approval');
 });
 
 test('one core, shared by the login screen and the cosmos', () => {
   assert.ok(core.includes('length: 7'), 'seven orbits, as the login page had');
   assert.ok(core.includes('runtime.analyser'), 'speaking follows the real output audio level');
-  assert.ok(core.includes('prefers-reduced-motion'), 'reduced motion gets a still, lit star');
+  assert.ok(core.includes('useMotionMode'), 'the core follows the in-app motion control');
+  assert.ok(core.includes("motion === 'off'"), 'off is a still, lit star');
+  assert.ok(core.includes('[state, motion]'), 'flipping the control restarts the loop instead of leaving it running');
   assert.ok(gate.includes('<JarvisCore'), 'the login screen uses the shared core');
   assert.ok(!gate.includes('function Reactor'), 'the old private reactor is gone');
   assert.ok(orbit.includes('<JarvisCore'), 'the cosmos centre is the same star');
