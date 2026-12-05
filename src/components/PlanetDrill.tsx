@@ -1,3 +1,4 @@
+import { ScrollBody } from './ScrollBody';
 import type { ReactNode } from 'react';
 import { AccessCenter } from './AccessCenter';
 import { AgentCeilingsPanel } from './AgentCeilingsPanel';
@@ -111,7 +112,7 @@ export function PlanetDrill({ planet, onClose, extra, focus }: { planet: Planet;
             <span className="cv-spacer" />
             <button type="button" className="cv-btn" onClick={onClose}>Close</button>
           </div>
-          <div className="cv-win-body">
+          <ScrollBody className="cv-win-body">
             <div className="cv-grid">
               {planet.rows.map(([k, v]) => (
                 <div key={k} className="cv-card">
@@ -127,7 +128,7 @@ export function PlanetDrill({ planet, onClose, extra, focus }: { planet: Planet;
                 {sec.node}
               </section>
             ))}
-          </div>
+          </ScrollBody>
         </div>
       </div>
     </>

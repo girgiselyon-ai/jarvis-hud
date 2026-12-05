@@ -115,7 +115,7 @@ test('the sky uses the same order as the list, and loses nothing', () => {
 
 test('a panel taller than its window scrolls inside itself; nothing is clipped away', () => {
   const css = read('../src/styles/hud.css');
-  const body = css.slice(css.indexOf('.dest-win-body {'), css.indexOf('}', css.indexOf('.dest-win-body {')));
+  const body = css.slice(css.indexOf('.scroll-body, .dest-win-body'), css.indexOf('}', css.indexOf('.scroll-body, .dest-win-body')));
   assert.match(body, /overflow-y:\s*auto/, 'the window body scrolls');
   assert.match(body, /min-height:\s*0/, 'a flex child without min-height:0 grows past the window and gets clipped');
   const win = css.slice(css.indexOf('.dest-win {'), css.indexOf('}', css.indexOf('.dest-win {')));

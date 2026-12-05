@@ -205,8 +205,26 @@ export function planetsOf(f: PlanetFacts = {}): Planet[] {
 }
 
 /** Ring geometry: eight planets on one orbit, evenly spaced, the first at the top. */
-export function orbitSlot(index: number, total = 8): { angle: number; x: number; y: number } {
-  const angle = (360 / Math.max(1, total)) * index - 90;
+/** Where a planet sits on its orbit. `phase` turns the whole system without moving the slots apart. */
+export function orbitSlot(index: number, total = 8, phase = 0): { angle: number; x: number; y: number } {
+  const angle = (360 / Math.max(1, total)) * index - 90 + phase * 360;
   const rad = (angle * Math.PI) / 180;
-  return { angle, x: 50 + 38 * Math.cos(rad), y: 50 + 38 * Math.sin(rad) };
+  // Radius leaves room for the body and its label to stay inside the stage at every angle.
+  return { angle, x: 50 + 32 * Math.cos(rad), y: 50 + 32 * Math.sin(rad) };
 }
+
+/**
+ * Real relationships between planets, drawn as the dense part of the web. Each pair is a link the
+ * app actually has: a project holds files, an agent uses a provider, a tool and the memory; a device
+ * and a project both raise approvals. Nothing here is decorative.
+ */
+export const RELATIONS: Array<[string, string]> = [
+  ['projects', 'files'],
+  ['projects', 'governance'],
+  ['projects', 'agents'],
+  ['agents', 'providers'],
+  ['agents', 'tools'],
+  ['agents', 'memory'],
+  ['devices', 'governance'],
+  ['files', 'memory'],
+];

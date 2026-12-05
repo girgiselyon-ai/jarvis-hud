@@ -4,6 +4,7 @@ import { findDest, orderedNodes, orderedTabs, searchDestinations, trailOf, type 
 import { noteDestOpen, useDestUsage } from '../lib/destUsage';
 import { openBarSection, openSubTab } from './TabFrame';
 import { SectionView } from './SectionView';
+import { ScrollBody } from './ScrollBody';
 
 /**
  * Every place in the app, in one drawer, in the shape he already knows.
@@ -145,9 +146,9 @@ export function DestinationDrawer() {
               </div>
               <button type="button" className="hud-btn px-2 py-0.5 font-mono-tech text-[10px] tracking-widest" onClick={() => setWin(null)}>CLOSE</button>
             </header>
-            <div className="dest-win-body">
+            <ScrollBody className="dest-win-body" label={`${win.label} panel`}>
               <SectionView view={win.view} />
-            </div>
+            </ScrollBody>
           </section>
         </div>
       )}

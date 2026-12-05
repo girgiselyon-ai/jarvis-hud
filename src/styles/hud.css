@@ -489,7 +489,7 @@ body.hud-flash-red::after {
 /* The neural links: the star to each planet, at a weight you can actually see. */
 .planet-web-root line { stroke: rgba(150, 214, 232, .34); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .planet-web { pointer-events: none; }
-.planet-ring { position: absolute; left: 12%; top: 12%; right: 12%; bottom: 12%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
+.planet-ring { position: absolute; left: 18%; top: 18%; right: 18%; bottom: 18%; border: 1px dashed rgba(var(--primary-rgb, 34, 211, 238), .18); border-radius: 50%; }
 .planet-sun { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); }
 .sun-stack { position: relative; display: grid; place-items: center; }
 .sun-label { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: -4px; font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .3em; color: rgba(var(--primary-rgb, 34, 211, 238), .8); }
@@ -520,7 +520,7 @@ body.hud-flash-red::after {
 .planet.has-wait .planet-body { outline: 1px solid rgba(232, 178, 58, .5); outline-offset: 7px; }
 .planet-news { position: absolute; inset: -8px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 1px rgba(47, 212, 200, .45), 0 0 20px 6px rgba(47, 212, 200, .26); animation: planet-news 2.6s ease-in-out infinite; }
 @keyframes planet-news { 0%, 100% { opacity: .22; transform: scale(.96); } 50% { opacity: .8; transform: scale(1.04); } }
-.planet-name { font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .16em; color: rgba(232, 237, 245, .92); }
+.planet-name { font-family: var(--font-orbitron, monospace); font-size: 10px; letter-spacing: .16em; color: rgba(232, 237, 245, .92); white-space: nowrap; }
 .planet-count { font-size: 16px; line-height: 1.05; font-variant-numeric: tabular-nums; color: var(--cv-text, #e6f1ff); }
 .planet-sub { font-size: 10px; color: var(--cv-text-dim, #93a4bd); line-height: 1.15; white-space: nowrap; }
 .planet-nav { position: absolute; left: 10px; top: 8px; z-index: 7; display: flex; gap: 8px; align-items: center; }
@@ -760,7 +760,8 @@ body.hud-flash-red::after {
 .dest-win-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .dest-win-name { font-family: var(--font-orbitron, sans-serif); font-size: 12px; letter-spacing: .12em; color: var(--primary); }
 .dest-win-hint { font-family: var(--font-mono, monospace); font-size: 10px; color: var(--text-dim); }
-.dest-win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; scrollbar-gutter: stable; }
+.scroll-body, .dest-win-body, .cv-win-body, .planet-drill-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable; }
+.dest-win-body { padding: 12px; }
 [data-motion="off"] .dest-btn { transition: none; }
 [data-motion="off"] .dest-btn:hover { transform: none; }
 @media (max-width: 640px) { .dest-drawer { right: 8px; left: 8px; width: auto; } .dest-win { width: 96vw; height: 84vh; } }
@@ -791,3 +792,27 @@ body.hud-flash-red::after {
 .hud-help > summary:hover { color: var(--primary); }
 .hud-help-body { display: flex; flex-direction: column; gap: 4px; padding: 4px 0 2px 10px; border-left: 1px solid rgba(var(--primary-rgb), .25); }
 .hud-help-body p { margin: 0; line-height: 1.45; }
+
+/* The neural web: real links only. Spokes to every planet, and the pairs that actually relate. */
+.planet-web-root .web-spoke { stroke: rgba(150, 214, 232, .28); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.planet-web-root .web-link { fill: none; stroke: rgba(120, 196, 220, .26); stroke-width: 1; stroke-dasharray: 2 6; vector-effect: non-scaling-stroke; animation: web-flow 9s linear infinite; }
+@keyframes web-flow { to { stroke-dashoffset: -32; } }
+[data-motion="off"] .planet-web-root .web-link { animation: none; }
+[data-motion="reduced"] .planet-web-root .web-link { animation-duration: 22s; }
+
+/* Moons at rest: every planet carries its own satellites, visible without a click. */
+.planet-sat { position: absolute; inset: 0; pointer-events: none; }
+.planet-sat-dot { position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: rgba(214, 232, 244, .85); box-shadow: 0 0 6px rgba(150, 200, 230, .55); }
+.planet.tone-off .planet-sat-dot { opacity: .5; }
+
+/* Level of detail: far bodies stay clean spheres, close bodies carry their surface. */
+[data-lod="far"] .planet-body::after { opacity: .5; }
+[data-lod="close"] .planet-body::after { opacity: 1; }
+[data-lod="close"] .planet-body { box-shadow: 0 0 26px 5px rgba(150, 190, 220, .26), inset -9px -11px 20px rgba(0, 0, 0, .62), inset 6px 6px 14px rgba(255, 255, 255, .14); }
+
+/* Motion off means still, whatever animation a later component adds. Paused keeps the drawn state
+   instead of snapping a layout, and transitions never run. */
+[data-motion="off"] *, [data-motion="off"] *::before, [data-motion="off"] *::after {
+  animation-play-state: paused !important;
+  transition-duration: 0.01ms !important;
+}

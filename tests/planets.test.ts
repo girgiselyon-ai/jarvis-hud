@@ -51,11 +51,16 @@ test('a planet with nothing in it says so instead of showing a fake number', () 
 });
 
 test('the eight slots sit on one ring, first at the top, evenly spaced', () => {
-  const a = orbitSlot(0), b = orbitSlot(4), c = orbitSlot(7);
-  assert.ok(Math.abs(a.x - 50) < 0.01 && a.y < 15);
-  assert.ok(Math.abs(b.x - 50) < 0.01 && b.y > 85);
-  assert.ok(c.x < 50 && c.y < 50);
-  assert.equal(Math.round(a.angle), -90);
+  const slots = Array.from({ length: 8 }, (_, i) => orbitSlot(i));
+  const radii = slots.map((s) => Math.hypot(s.x - 50, s.y - 50));
+  for (const r of radii) assert.ok(Math.abs(r - radii[0]) < 0.001, 'all eight share one ring');
+  assert.ok(radii[0] >= 25 && radii[0] <= 36, `the ring stays inside the stage with room for the body and its label (radius ${radii[0]})`);
+  assert.equal(Math.round(slots[0].angle), -90, 'the first slot is at the top');
+  assert.ok(Math.abs(slots[0].x - 50) < 0.01 && slots[0].y < 50);
+  const steps = slots.map((s, i) => (((slots[(i + 1) % 8].angle - s.angle) % 360) + 360) % 360);
+  for (const step of steps) assert.ok(Math.abs(step - 45) < 0.001, `evenly spaced (got ${step})`);
+  const turned = orbitSlot(0, 8, 0.25);
+  assert.ok(turned.y > slots[0].y, 'a phase turns the whole ring, so the planets move on one clock');
 });
 
 test('the planets layer is rendered in both cosmos layouts, not just one', () => {

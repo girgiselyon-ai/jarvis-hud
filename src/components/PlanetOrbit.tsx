@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { orbitSlot, type Planet } from '../lib/planets';
+import { RELATIONS, orbitSlot, type Planet } from '../lib/planets';
 import { moonsOf } from '../lib/planetMoons';
 import { useDestUsage } from '../lib/destUsage';
 import { PlanetDrill } from './PlanetDrill';
@@ -11,8 +11,9 @@ import { useInboxItems } from '../lib/inboxStore';
 import { useLocalApprovals } from './LocalApprovals';
 import { useActivity } from '../lib/activity';
 import { moonForStep, planetForStep } from '../lib/trace';
-import { nextMotionMode, setMotionMode, useMotionMode } from '../lib/motion';
+import { motionMode, nextMotionMode, setMotionMode, useMotionMode } from '../lib/motion';
 import { JarvisCore, useJarvisState } from './JarvisCore';
+import { moonAngle, useOrbitClock } from '../lib/orbit';
 
 
 /**
@@ -41,7 +42,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   useEffect(() => {
     const node = space.current;
     if (!node) return;
-    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (motionMode() === 'off') return;
     const move = (e: PointerEvent) => {
       const x = (e.clientX / window.innerWidth - 0.5) * 2;
       const y = (e.clientY / window.innerHeight - 0.5) * 2;
@@ -54,8 +55,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const activity = useActivity();
   const coreState = useJarvisState();
   const motion = useMotionMode();
+  const phase = useOrbitClock();
   const lastStep = useRef(0);
-  const [pulses, setPulses] = useState<{ id: number; x: number; y: number }[]>([]);
+  const [pulses, setPulses] = useState<{ id: number; index: number; total: number }[]>([]);
   const [moonPulses, setMoonPulses] = useState<{ id: number; x: number; y: number }[]>([]);
   const [touched, setTouched] = useState<string | null>(null);
   const [touchedMoon, setTouchedMoon] = useState<string | null>(null);
@@ -87,8 +89,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
     }
     const idx = shown.findIndex((p) => p.id === target);
     if (idx < 0) return;
-    const pos = orbitSlot(idx, shown.length);
-    setPulses((p) => [...p, { id: step.id, x: pos.x, y: pos.y }]);
+    setPulses((p) => [...p, { id: step.id, index: idx, total: shown.length }]);
     window.setTimeout(() => setPulses((p) => p.filter((q) => q.id !== step.id)), 1100);
   }, [activity.steps, shown, level, moons]);
   const working = activity.thinking ? touched : null;
@@ -97,10 +98,10 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   // link from the star to GOVERNANCE is drawn and stays drawn until he decides.
   const parked = !activity.thinking && waiting > 0;
   const govIndex = shown.findIndex((p) => p.id === 'governance');
-  const govSlot = govIndex >= 0 ? orbitSlot(govIndex, shown.length) : null;
+  const govSlot = govIndex >= 0 ? orbitSlot(govIndex, shown.length, phase) : null;
 
   return (
-    <div className={`planet-layer ${level ? 'planet-zoomed' : ''}`} role="group" aria-label="The eight planets: providers, agents, tools, projects, files, devices, memory, governance">
+    <div className={`planet-layer ${level ? 'planet-zoomed' : ''}`} data-lod={level ? 'close' : 'far'} role="group" aria-label="The eight planets: providers, agents, tools, projects, files, devices, memory, governance">
       <div className="cosmos-space" ref={space} aria-hidden="true">
         <div className="space-nebula" />
         <div className="space-stars space-stars-far" />
@@ -136,7 +137,16 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
       <div className="planet-system">
         <div className="planet-ring" aria-hidden="true" />
         <svg className="planet-web planet-web-root" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          {shown.map((p, i) => { const s = orbitSlot(i, shown.length); return <line key={p.id} x1="50" y1="50" x2={s.x} y2={s.y} />; })}
+          {RELATIONS.filter(([a, b]) => shown.some((p) => p.id === a) && shown.some((p) => p.id === b)).map(([a, b]) => {
+            const ia = shown.findIndex((p) => p.id === a);
+            const ib = shown.findIndex((p) => p.id === b);
+            const sa = orbitSlot(ia, shown.length, phase);
+            const sb = orbitSlot(ib, shown.length, phase);
+            const cx = (sa.x + sb.x) / 2 + (50 - (sa.x + sb.x) / 2) * 0.28;
+            const cy = (sa.y + sb.y) / 2 + (50 - (sa.y + sb.y) / 2) * 0.28;
+            return <path key={`${a}-${b}`} className="web-link" d={`M ${sa.x} ${sa.y} Q ${cx} ${cy} ${sb.x} ${sb.y}`} />;
+          })}
+          {shown.map((p, i) => { const s = orbitSlot(i, shown.length, phase); return <line key={p.id} className="web-spoke" x1="50" y1="50" x2={s.x} y2={s.y} />; })}
           {parked && govSlot && <line className="web-parked" x1="50" y1="50" x2={govSlot.x} y2={govSlot.y} />}
         </svg>
         <div className="planet-sun" aria-hidden="true">
@@ -146,7 +156,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
           </div>
         </div>
         {shown.map((p, i) => {
-          const s = orbitSlot(i, shown.length);
+          const s = orbitSlot(i, shown.length, phase);
           return (
             <button
               key={p.id}
@@ -160,6 +170,11 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
               <span className="planet-body-wrap">
                 {notified.includes(p.id) && <span className="planet-news" aria-hidden="true" />}
                 <span className="planet-body" aria-hidden="true" />
+                <span className="planet-sat" aria-hidden="true">
+                  {Array.from({ length: Math.min(3, moonsOf(p.id, usage).shown.length) }, (_, k) => (
+                    <span key={k} className="planet-sat-dot" style={{ transform: `rotate(${moonAngle(phase, k, i * 0.17)}deg) translateX(${20 + k * 7}px)` }} />
+                  ))}
+                </span>
               </span>
               <span className="planet-name">{p.name}</span>
               <span className="planet-count">{p.count}</span>
@@ -168,9 +183,10 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
             </button>
           );
         })}
-        {pulses.map((q) => (
-          <span key={q.id} className="planet-pulse" style={{ ['--px' as string]: `${q.x}%`, ['--py' as string]: `${q.y}%` } as CSSProperties} aria-hidden="true" />
-        ))}
+        {pulses.map((q) => {
+          const s = orbitSlot(q.index, q.total, phase);
+          return <span key={q.id} className="planet-pulse" style={{ ['--px' as string]: `${s.x}%`, ['--py' as string]: `${s.y}%` } as CSSProperties} aria-hidden="true" />;
+        })}
       </div>
 
       {focused && (
