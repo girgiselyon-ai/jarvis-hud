@@ -834,7 +834,8 @@ body.hud-flash-red::after {
 .cosmos-chrome { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; pointer-events: auto; }
 .cosmos-chrome > * { margin: 0; }
 
-/* A panel takes the edge, the field takes what is left: the canvas and the planets move together, so a body is
-   never drawn under a panel and the core never drifts away from the node web. */
-.cosmos-stage:has(.cosmos-side.left:not(.closed)) .cosmos-field { left: 330px; }
-.cosmos-stage:has(.cosmos-side.right:not(.closed)) .cosmos-field { right: 330px; }
+/* The star is the centre of the screen, panel or no panel: the field never shifts. The planets sit inside a ring
+   smaller than the panel gutter, so a body still never lands under a panel. */
+.planet-layer { --planet-ring: 32; }
+.cosmos-stage:has(.cosmos-side.left:not(.closed)) .planet-system,
+.cosmos-stage:has(.cosmos-side.right:not(.closed)) .planet-system { transform: scale(.86); }
