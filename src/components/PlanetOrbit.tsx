@@ -34,6 +34,20 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const local = useLocalApprovals();
   useEffect(() => { noteApprovalCount(inbox.length + local.count); }, [inbox.length, local.count]);
   const flash = useApprovalFlash();
+  const space = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const node = space.current;
+    if (!node) return;
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const move = (e: PointerEvent) => {
+      const x = (e.clientX / window.innerWidth - 0.5) * 2;
+      const y = (e.clientY / window.innerHeight - 0.5) * 2;
+      node.style.setProperty('--px', x.toFixed(3));
+      node.style.setProperty('--py', y.toFixed(3));
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => window.removeEventListener('pointermove', move);
+  }, []);
   const activity = useActivity();
   const coreState = useJarvisState();
   const lastStep = useRef(0);
@@ -74,6 +88,11 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
 
   return (
     <div className={`planet-layer ${level ? 'planet-zoomed' : ''}`} role="group" aria-label="The eight planets: providers, agents, tools, projects, files, devices, memory, governance">
+      <div className="cosmos-space" ref={space} aria-hidden="true">
+        <div className="space-nebula" />
+        <div className="space-stars space-stars-far" />
+        <div className="space-stars space-stars-near" />
+      </div>
       {flash && <div className="cosmos-flash" aria-hidden="true" />}
       {nav && <div className="planet-nav">{nav}</div>}
       <div className="planet-tools">
@@ -97,6 +116,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
 
       <div className="planet-system">
         <div className="planet-ring" aria-hidden="true" />
+        <svg className="planet-web planet-web-root" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+          {shown.map((p, i) => { const s = orbitSlot(i, shown.length); return <line key={p.id} x1="50" y1="50" x2={s.x} y2={s.y} />; })}
+        </svg>
         <div className="planet-sun" aria-hidden="true">
           <div className="sun-stack">
             <JarvisCore size={214} state={coreState} />

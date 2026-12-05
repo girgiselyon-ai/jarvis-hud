@@ -11,7 +11,8 @@ type Doc = Record<string, any>;
 /** Core memory: personal things that belong to no project. Elyon fills it. Starts empty.
  *  Elyon edits it directly (his own action, audited). JARVIS can only PROPOSE changes and each one needs his approval.
  *  Shared entries reach the model as untrusted background data, after DLP, within a size cap. */
-export const MAX_ENTRIES = 100;
+/** No cap on how many entries are stored: memory grows with him. The list pages instead of capping. */
+export const PAGE = 50;
 export const MAX_TEXT = 500;
 export const CONTEXT_CHARS = 1800;
 const PENDING_MIN = 60 * 24;
@@ -43,16 +44,48 @@ function validate(b: Doc): { ok: true; text: string; category: string; importanc
 
 const view = (x: Doc): Doc => ({ id: x._id, text: x.text, category: x.category, importance: x.importance, sensitive: x.sensitive, share: x.share, at: x.at, updatedAt: x.updatedAt, source: x.source, kind: kindOf(x), trust: trustOf(x) });
 
-export async function coreList(db: any): Promise<Doc> {
-  const rows: Doc[] = await db.collection('core_memory').find({}).toArray();
-  rows.sort((a, b) => b.importance - a.importance || String(b.at).localeCompare(String(a.at)));
+const enc = (r: Doc): string => Buffer.from(`${r.importance ?? 0}|${r.at ?? ''}|${r._id}`).toString('base64url');
+function dec(c?: string): { i: number; a: string; d: string } | null {
+  if (!c) return null;
+  try {
+    const [i, a, d] = Buffer.from(String(c), 'base64url').toString('utf8').split('|');
+    if (!d) return null;
+    return { i: Number(i) || 0, a: a ?? '', d };
+  } catch {
+    return null;
+  }
+}
+
+/** One page of memory, newest-important first, with a search and a category filter.
+ *  The cursor keeps deep pages cheap without a skip, so thousands of entries stay fast. */
+export async function coreList(db: any, opts: { q?: string; category?: string; limit?: number; cursor?: string } = {}): Promise<Doc> {
+  const limit = Math.min(200, Math.max(1, Number(opts.limit) || PAGE));
+  const base: Doc = {};
+  if (opts.category && (CATEGORIES as readonly string[]).includes(String(opts.category))) base.category = String(opts.category);
+  const q = String(opts.q ?? '').trim().slice(0, 120);
+  if (q) base.text = { $regex: q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), $options: 'i' };
+  const col = db.collection('core_memory');
+  const total = await col.countDocuments(base);
+  const filter: Doc = { ...base };
+  const cur = dec(opts.cursor);
+  if (cur) {
+    filter.$and = [{ $or: [
+      { importance: { $lt: cur.i } },
+      { importance: cur.i, at: { $lt: cur.a } },
+      { importance: cur.i, at: cur.a, _id: { $lt: cur.d } },
+    ] }];
+  }
+  const rows: Doc[] = await col.find(filter).sort({ importance: -1, at: -1, _id: -1 }).limit(limit + 1).toArray();
+  const page = rows.slice(0, limit);
+  const nextCursor = rows.length > limit && page.length ? enc(page[page.length - 1]) : null;
   const props: Doc[] = (await db.collection('core_proposals').find({ status: 'pending' }).toArray()).filter((p: Doc) => Date.now() - new Date(p.createdAt).getTime() <= PENDING_MIN * 60_000);
-  const byId = new Map(rows.map((r) => [r._id, r]));
+  const byId = new Map<string, Doc>(page.map((r: Doc) => [String(r._id), r] as [string, Doc]));
   return {
-    entries: rows.map(view),
+    entries: page.map(view),
+    total,
+    nextCursor,
     proposals: props.map((p) => ({ id: p._id, kind: p.kind, text: p.text ?? '', category: p.category, importance: p.importance, targetId: p.targetId ?? null, targetText: p.targetId ? byId.get(p.targetId)?.text ?? '(gone)' : null, sensitive: sensitiveWhy(p.text ?? '').length > 0, createdAt: p.createdAt, source: p.source ?? 'model', evidence: p.evidence ?? '', conflicts: Array.isArray(p.conflicts) ? p.conflicts : [] })),
     learning: await learnState(db),
-    max: MAX_ENTRIES,
     contextChars: CONTEXT_CHARS,
   };
 }
@@ -74,7 +107,6 @@ export async function coreAdd(db: any, b: Doc, source = 'user'): Promise<Doc> {
   const v = validate(b);
   if (!v.ok) return v;
   const col = db.collection('core_memory');
-  if ((await col.countDocuments({})) >= MAX_ENTRIES) return { ok: false, error: `core memory is full (${MAX_ENTRIES}). Delete something first.` };
   const why = sensitiveWhy(v.text);
   const existing: Doc[] = await allSavedFacts(db);
   const id = 'core-' + crypto.randomBytes(6).toString('hex');

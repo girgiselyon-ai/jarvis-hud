@@ -34,7 +34,22 @@ export function CoreMemoryPanel() {
   const [pmsg, setPmsg] = useState('');
   const [pdrafts, setPdrafts] = useState<Record<string, string>>({});
   const [distilling, setDistilling] = useState(false);
-  const refresh = async () => { const { j } = await post({ action: 'core_list' }); if (Array.isArray(j.entries)) setEntries(j.entries); setProps(Array.isArray(j.proposals) ? j.proposals : []); if (j.learning) setLearning(j.learning); const { j: pj } = await post({ action: 'profile_list' }); if (Array.isArray(pj.facts)) setPfacts(pj.facts); setPprops(Array.isArray(pj.proposals) ? pj.proposals : []); setPevents(Number(pj.events) || 0); };
+  const [q, setQ] = useState('');
+  const [next, setNext] = useState<string | null>(null);
+  const [total, setTotal] = useState(0);
+  const [more, setMoreBusy] = useState(false);
+  // Memory is never capped: the list loads one page at a time, with a search and a category filter,
+  // so a thousand entries stay as fast as ten.
+  const list = async (opts: { cursor?: string; append?: boolean; category?: string; query?: string } = {}) => {
+    const { j } = await post({ action: 'core_list', q: opts.query ?? q, category: opts.category ?? sec, limit: 50, ...(opts.cursor ? { cursor: opts.cursor } : {}) });
+    const rows = (Array.isArray(j.entries) ? j.entries : []) as Entry[];
+    setEntries((prev) => (opts.append ? [...prev, ...rows] : rows));
+    setNext(typeof j.nextCursor === 'string' ? j.nextCursor : null);
+    setTotal(Number(j.total) || rows.length);
+    if (!opts.append) { setProps(Array.isArray(j.proposals) ? j.proposals : []); if (j.learning) setLearning(j.learning); }
+  };
+  const morePage = async () => { if (!next || more) return; setMoreBusy(true); await list({ cursor: next, append: true }); setMoreBusy(false); };
+  const refresh = async () => { await list(); const { j: pj } = await post({ action: 'profile_list' }); if (Array.isArray(pj.facts)) setPfacts(pj.facts); setPprops(Array.isArray(pj.proposals) ? pj.proposals : []); setPevents(Number(pj.events) || 0); };
   const distill = async () => { setDistilling(true); const { ok, j } = await post({ action: 'profile_distill' }); setPmsg(ok ? (j.proposed > 0 ? `${j.proposed} proposal(s) from ${j.events} recorded decisions. Nothing is saved until you approve.` : String(j.note ?? 'nothing lasting to propose')) : String(j.error ?? 'refused')); setDistilling(false); await refresh(); };
   const pdecide = async (p: PProp, approve: boolean) => { const { ok, j } = await post({ action: 'profile_decide', id: p.id, approve, ...(approve && pdrafts[p.id] !== undefined ? { text: pdrafts[p.id] } : {}) }); setPmsg(ok ? (approve ? 'Approved. JARVIS reads it in every chat as data.' : 'Rejected.') : String(j.error ?? 'failed')); if (ok) continueAfterDecision('the profile proposal', approve); await refresh(); };
   const pdel = async (x: PFact) => { if (!window.confirm(`Delete this profile fact?\n\n${x.text}`)) return; await post({ action: 'profile_delete', id: x.id, confirm: true }); await refresh(); };
@@ -56,7 +71,7 @@ export function CoreMemoryPanel() {
     <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-2.5">
       <div className="panel-header pb-2 flex items-center justify-between flex-wrap gap-2">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">CORE MEMORY . NOT TIED TO A PROJECT</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{entries.length}/100 . shared entries are read by JARVIS in every chat as data, never as instructions</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{q ? `${entries.length} of ${total} matching` : `${total} ${total === 1 ? 'entry' : 'entries'}`} . no limit on how many you keep . shared entries are read by JARVIS in every chat as data, never as instructions</span>
       </div>
       <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Starts empty. You write it. JARVIS can only propose changes and each needs your approval. Secrets are refused. Anything shared goes to the AI provider, and free providers may use inputs for training, so keep sensitive things out.</span>
       <div className="flex items-center gap-2 flex-wrap font-mono-tech text-[11px] text-[var(--text-dim)]">
@@ -74,7 +89,9 @@ export function CoreMemoryPanel() {
         </div>
       ))}
       <div className="flex gap-2 flex-wrap">
-        {(['personal', 'preference', 'general'] as const).map((s) => <button key={s} className={`${btn} ${sec === s ? 'active' : ''}`} onClick={() => setSec(s)}>{LABEL[s]} ({entries.filter((e) => e.category === s).length})</button>)}
+        {(['personal', 'preference', 'general'] as const).map((s) => <button key={s} className={`${btn} ${sec === s ? 'active' : ''}`} onClick={() => { setSec(s); void list({ category: s, query: q }); }}>{LABEL[s]}</button>)}
+        <input className={`${box} flex-1 min-w-[160px]`} placeholder="search your memory" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void list({ query: q }); }} aria-label="Search memory" />
+        <button className={btn} onClick={() => void list({ query: q })}>SEARCH</button>
       </div>
       <div className="flex gap-2 flex-wrap">
         <select className={box} value={f.category} onChange={(e) => setF({ ...f, category: e.target.value })}><option value="personal">personal</option><option value="preference">preference</option><option value="general">general info</option></select>
@@ -100,9 +117,10 @@ export function CoreMemoryPanel() {
           </div>
         </div>
       ))}
+      {next && <button className={btn} disabled={more} onClick={() => void morePage()}>{more ? 'LOADING...' : 'LOAD MORE'}</button>}
       <div className="panel-header pt-2 pb-1 flex items-center justify-between flex-wrap gap-2 border-t border-[rgba(var(--primary-rgb),0.2)]">
         <span className="font-orbitron text-xs font-bold tracking-widest text-[var(--primary)]">PROFILE . LEARNED FROM YOUR DECISIONS</span>
-        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{pfacts.length}/60 facts . {pevents} decisions recorded</span>
+        <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">{pfacts.length} {pfacts.length === 1 ? 'fact' : 'facts'} . {pevents} decisions recorded</span>
       </div>
       <span className="font-mono-tech text-[10px] text-[var(--text-dim)]">Every approval, edit and rejection you make is recorded as a decision event. DISTILL asks a brain for the lasting patterns in them, and each pattern lands here as a proposal: you approve, edit or reject it. Nothing is ever saved on its own. Approved facts are read by JARVIS in every chat as data, never as instructions.</span>
       <div className="flex gap-2 items-center flex-wrap">

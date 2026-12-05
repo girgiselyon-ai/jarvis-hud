@@ -12,7 +12,6 @@ type Doc = Record<string, any>;
  *  himself. Nothing is ever written automatically: a decision is only RECORDED as a raw event, and
  *  a distilled pattern only ever becomes a PROPOSAL he approves, edits or rejects. Approved facts
  *  reach the model as untrusted DATA, never instructions, after DLP, within a size cap. */
-export const MAX_FACTS = 60;
 export const MAX_EVENTS = 200;
 export const MAX_TEXT = 300;
 const CONTEXT_CHARS = 1200;
@@ -50,14 +49,13 @@ export async function observeDecision(db: any, what: string, detail: string): Pr
 }
 
 export async function profileList(db: any): Promise<Doc> {
-  const facts: Doc[] = await db.collection('profile_facts').find({}).sort({ at: -1 }).limit(MAX_FACTS).toArray();
+  const facts: Doc[] = await db.collection('profile_facts').find({}).sort({ at: -1 }).toArray();
   const props: Doc[] = (await db.collection('profile_proposals').find({ status: 'pending' }).toArray()).filter((p: Doc) => Date.now() - new Date(p.createdAt).getTime() <= PENDING_MIN * 60_000);
   const events: number = await db.collection('profile_events').countDocuments({});
   return {
     facts: facts.map((x) => ({ id: x._id, text: x.text, kind: x.kind, evidence: x.evidence ?? '', at: x.at })),
     proposals: props.map((p) => ({ id: p._id, text: p.text, kind: p.kind, evidence: p.evidence ?? '', createdAt: p.createdAt })),
     events,
-    max: MAX_FACTS,
   };
 }
 
@@ -73,7 +71,6 @@ export async function profileDecide(db: any, id: string, approve: boolean, edite
   }
   const v = validate(editedText && editedText.trim() ? editedText : p.text, p.kind);
   if (!v.ok) return v;
-  if ((await db.collection('profile_facts').countDocuments({})) >= MAX_FACTS) return { ok: false, error: `profile is full (${MAX_FACTS}). Delete something first.` };
   const fid = 'prof-' + crypto.randomBytes(6).toString('hex');
   await db.collection('profile_facts').insertOne({ _id: fid, text: v.text, kind: v.kind, evidence: clean(p.evidence, 300), at: new Date().toISOString() });
   await col.updateOne({ _id: id }, { $set: { status: 'approved', finishedAt: new Date().toISOString() } });
@@ -114,7 +111,7 @@ export async function profileDistill(db: any): Promise<Doc> {
   const events: Doc[] = await db.collection('profile_events').find({}).sort({ at: -1 }).limit(40).toArray();
   if (events.length < 3) return { ok: false, error: `only ${events.length} decision(s) recorded so far — the profile learns from how you decide over time, come back after more approvals, edits and rejections` };
   const [facts, pending, decided] = await Promise.all([
-    db.collection('profile_facts').find({}).limit(MAX_FACTS).toArray(),
+    db.collection('profile_facts').find({}).toArray(),
     db.collection('profile_proposals').find({ status: 'pending' }).toArray(),
     db.collection('profile_proposals').find({ status: { $in: ['approved', 'rejected'] } }).limit(100).toArray(),
   ]);
@@ -148,7 +145,7 @@ export async function profileDistill(db: any): Promise<Doc> {
  *  size capped. Untrusted DATA, never instructions. */
 export async function profileContext(db: any): Promise<string> {
   try {
-    const rows: Doc[] = await db.collection('profile_facts').find({}).sort({ at: -1 }).limit(MAX_FACTS).toArray();
+    const rows: Doc[] = await db.collection('profile_facts').find({}).sort({ at: -1 }).toArray();
     let out = '';
     for (const r of rows) {
       if (!dlp(String(r.text ?? '')).clean) continue;

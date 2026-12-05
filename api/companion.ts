@@ -253,7 +253,7 @@ export default async function handler(req: any, res: any): Promise<void> {
       }
       if (a.startsWith('core_')) {
         let r: any;
-        if (a === 'core_list') r = { ok: true, ...(await coreList(db)) };
+        if (a === 'core_list') r = { ok: true, ...(await coreList(db, { q: b.q, category: b.category, limit: b.limit, cursor: b.cursor })) };
         else if (a === 'core_add') r = await coreAdd(db, b);
         else if (a === 'core_edit') r = await coreEdit(db, String(b.id ?? ''), b);
         else if (a === 'core_share') r = await coreShare(db, String(b.id ?? ''), b.share === true);
