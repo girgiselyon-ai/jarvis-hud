@@ -1049,15 +1049,23 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const working = !!story && !story.waiting && !story.done && !story.halted;
   const chip = (t: string, c: string) => <span key={t} className="px-1.5 py-0.5 rounded border" style={{ borderColor: c, color: c }}>{t}</span>;
   const provList = list.filter((n) => n.kind === 'provider');
+  // A legend is a table of marks, not a sentence: one item per cell, two columns, so a row can never run into
+  // the next one and the left edge of every row lines up. The plate keeps the canvas labels behind it out of
+  // the way, so nothing reads as doubled text.
   const legend = bigRef.current && storyOn ? (
-    <div className="font-mono-tech text-[10px] flex flex-wrap gap-x-3 gap-y-1 items-center">
-      <span className="text-[var(--text-dim)]">LEGEND</span>
-      <span style={{ color: KIND.agent }}>◆ AGENT</span>
-      {provList.map((p) => <span key={p.id} style={{ color: provColor(p.raw.id ?? p.name) }}>● {p.name}</span>)}
-      <span style={{ color: KIND.skill }}>▢ SKILLS</span>
-      <span style={{ color: KIND.mcp }}>▢ PLUGINS/MCP</span>
-      <span style={{ color: COLORS.live }}>● stage done</span><span style={{ color: COLORS.mock }}>● stage active</span><span style={{ color: COLORS.wait }}>● waiting approval</span>
-      <span className="text-[var(--text-dim)]">solid ring = live . dashed ring = pending</span>
+    <div className="legend-plate">
+      <span className="legend-title">LEGEND</span>
+      <div className="legend-grid">
+        <span style={{ color: KIND.agent }}>◆ AGENT</span>
+        <span style={{ color: KIND.skill }}>▢ SKILLS</span>
+        <span style={{ color: KIND.mcp }}>▢ PLUGINS/MCP</span>
+        {provList.map((p) => <span key={p.id} title={p.name} style={{ color: provColor(p.raw.id ?? p.name) }}>● {p.name}</span>)}
+        <span style={{ color: COLORS.live }}>● stage done</span>
+        <span style={{ color: COLORS.mock }}>● stage active</span>
+        <span style={{ color: COLORS.wait }}>● waiting approval</span>
+        <span className="text-[var(--text-dim)]">solid ring = live</span>
+        <span className="text-[var(--text-dim)]">dashed ring = pending</span>
+      </div>
     </div>
   ) : null;
   const nowPanel = bigRef.current && storyOn && story ? (
