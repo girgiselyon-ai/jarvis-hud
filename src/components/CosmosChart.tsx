@@ -1138,7 +1138,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         ) : (
           <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
-        <div className={narrow ? 'absolute left-2 right-2 top-1.5 flex flex-col gap-1.5' : 'absolute inset-x-3 top-1.5 flex flex-col gap-1.5'}>
+        <div className={narrow ? 'absolute left-2 right-2 top-[76px] flex flex-col gap-1.5' : 'absolute inset-x-3 top-[76px] flex flex-col gap-1.5'}>
           <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
         {planetsEl}

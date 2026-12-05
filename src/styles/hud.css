@@ -829,3 +829,7 @@ body.hud-flash-red::after {
 
 /* The layer is a window over the canvas: only its own controls take a click, everything else reaches the web below. */
 .planet, .moon, .planet-tools, .planet-nav, .planet-crumb, .planet-customize, .planet-drill, .cv-window, .cv-scrim, .planet-pop, .cosmos-flash, .planet-nav button, .planet-tools button { pointer-events: auto; }
+
+/* Nothing sits above the cosmos: the identity, the clock, NOTIFY, KILL SWITCH and the brain mode float inside it. */
+.cosmos-chrome { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; pointer-events: auto; }
+.cosmos-chrome > * { margin: 0; }
