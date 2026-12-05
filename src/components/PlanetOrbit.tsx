@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { orbitSlot, type Planet } from '../lib/planets';
+import { PlanetDrill } from './PlanetDrill';
 
 const TONE: Record<string, string> = { live: '#3dff9a', mock: '#a78bfa', off: '#5b5670', draft: '#8b86a8', wait: '#ffb020' };
 
@@ -40,7 +41,19 @@ export function PlanetOrbit({ planets, onAction, nav, notified = [], approveNode
         );
       })}
       {open && (
-        <div className="planet-pop" role="dialog" aria-label={`${open.name} details`}>
+        <PlanetDrill
+          planet={open}
+          onClose={() => setOpenId(null)}
+          extra={(
+            <>
+              {open.id === 'governance' && approveNode}
+              {open.id === 'files' && filesNode}
+            </>
+          )}
+        />
+      )}
+      {open && (
+        <div className="planet-pop planet-pop-summary" role="dialog" aria-label={`${open.name} details`}>
           <div className="planet-pop-head">
             <span className="planet-pop-title">{open.name}</span>
             <button type="button" className="hud-btn px-2 py-0.5" onClick={() => setOpenId(null)} aria-label="Close">X</button>
