@@ -1093,8 +1093,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             </span>
           </div>
         </div>
-      ) : (
-        <div className={`${full ? 'glass-card ' : ''}font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3`}>
+      ) : full ? null : (
+        <div className="font-mono-tech text-[10px] text-[var(--text-dim)] flex flex-wrap gap-x-3">
           <span style={{ color: COLORS.live }}>● live</span><span style={{ color: COLORS.mock }}>● active</span><span>● off</span><span>◆ agent (dim = draft)</span>{big && <><span>▢ system</span><span>▭ task</span><span>· activity</span></>}
         </div>
       );

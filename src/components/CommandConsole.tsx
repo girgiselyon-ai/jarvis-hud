@@ -113,7 +113,7 @@ export function CommandConsole({ compact = false }: { compact?: boolean } = {}) 
           setValue('');
           executeCommand(raw);
         }}
-        className={compact ? 'flex items-center gap-2 flex-1 min-w-0' : 'flex items-center gap-2 flex-1 basis-[280px] min-w-0 max-w-xl ml-auto'}
+        className={compact ? 'flex items-center gap-2 flex-1 min-w-[260px]' : 'flex items-center gap-2 flex-1 basis-[280px] min-w-0 max-w-xl ml-auto'}
       >
         <div className="flex items-center flex-1 bg-black/50 border border-[rgba(var(--primary-rgb),0.35))] focus-within:border-[var(--primary)] focus-within:shadow-[0_0_12px_rgba(var(--primary-rgb),0.35)] rounded-lg px-3 py-1.5 transition-all">
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
