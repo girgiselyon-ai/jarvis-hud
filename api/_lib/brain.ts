@@ -272,7 +272,8 @@ export async function taskRoutedPlan(db: any, taskType: TaskType): Promise<{ pla
 export async function planBrain(db: any): Promise<BrainPlan> {
   if (!db) return { kind: 'groq', brain: 'groq' };
   const sel: Doc | null = await db.collection('net_policy').findOne({ _id: 'brain' });
-  const id = String(sel?.brain ?? 'groq');
+  // Factory default: a fresh install answers on Gemini, the documented default. A stored selection always wins.
+  const id = String(sel?.brain ?? 'gemini');
   const ok = BRAIN_IDS.includes(id) || !!(await db.collection('net_registry').findOne({ _id: id }));
   if (!ok) {
     await brainAudit(db, 'brain_fallback', id, 'selected brain is not a chat-capable provider; falling back to Groq');
