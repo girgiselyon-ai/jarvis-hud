@@ -7,6 +7,7 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { PlanetOrbit } from './PlanetOrbit';
+import { ProjectSwitcher } from './ProjectSwitcher';
 import { planetsOf, type Planet } from '../lib/planets';
 import { toggleCosmosExpand } from '../lib/fullscreen';
 import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
@@ -36,6 +37,8 @@ const ago = (iso?: string | null) => {
   const m = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
   return m < 1 ? 'just now' : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.round(m / 60)}h ago` : `${Math.round(m / 1440)}d ago`;
 };
+/** Which planet a node notice lands on: the dot shows where something just happened. */
+const PLANET_NODE: Array<[string, string]> = [['sys:drive', 'files'], ['sys:core', 'memory'], ['sys:device', 'devices'], ['sys:approvals', 'governance'], ['sys:brain', 'providers'], ['sys:plugins', 'tools']];
 const LIVE = ['queued', 'running'];
 
 /** The newest trace becomes a chain of small nodes on an inner ring: each event the server really recorded for that prompt. */
@@ -1044,7 +1047,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           <ProvidersStrip status={status} />
           <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
-        {planetView && <PlanetOrbit planets={planets.length ? planets : planetsOf()} onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })} />}
+        {planetView && <PlanetOrbit planets={planets.length ? planets : planetsOf()} onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })} nav={<ProjectSwitcher />} notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)} />}
         {ctxMenuEl}
       </div>
     );
