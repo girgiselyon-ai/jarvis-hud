@@ -15,7 +15,6 @@ import { requireSession } from './_lib/session.js';
 import { getDb } from './_lib/db.js';
 import { brainAudit, brainChain, planBrain, planFor, taskRoutedPlan, type BrainPlan } from './_lib/brain.js';
 import { preflight, type PreflightOptions } from './_lib/gateway.js';
-import { FREE_PRICING_KNOWN } from './_lib/provider-records.js';
 import { sanitizeTurnId, traceEvent, tracePush, type TraceEvent } from './_lib/trace.js';
 /**
  * Pure, dependency-free tool declarations: this module is imported by the
@@ -779,8 +778,31 @@ const CHAT_GATES: PreflightOptions = {
   maxPromptChars: 60000,
 };
 
-/** A provider a cap fallback may move to: a known free tier only. Never another paid provider. */
-const isFreeChatProvider = (id: string): boolean => FREE_PRICING_KNOWN.has(id);
+/**
+ * Calls a cap fallback may move to: provider + model pairs whose cost for the exact model being called is known
+ * to be ZERO. Default deny: a candidate that matches none of these is not eligible, because a wrong guess here
+ * spends the owner's money.
+ *
+ * FREE_PRICING_KNOWN is NOT this test and must never be used as one. It says a provider's pricing is declared,
+ * not that a call is free: OpenRouter is in that set and bills every model id without a :free suffix, which is
+ * how a "free only" fallback once paid for an OpenRouter call.
+ *
+ * Adding a provider here needs evidence that its exact model costs nothing. Nothing else qualifies.
+ */
+const ZERO_COST_CALLS: Array<{ provider: string; model: RegExp; why: string }> = [
+  { provider: 'groq', model: /./, why: 'the deployment key is the free tier: limits.ts counts its requests and no Groq chat model bills per token' },
+  { provider: 'openrouter', model: /:free$/i, why: 'OpenRouter bills nothing only for the model ids it marks :free; every other id on that provider is paid' },
+];
+
+/** The zero-cost rule for one exact call. Unproven means not eligible. */
+function zeroCostCall(provider: string, model: string): boolean {
+  const m = String(model ?? '');
+  return ZERO_COST_CALLS.some((r) => r.provider === provider && r.model.test(m));
+}
+
+/** Whether a provider has any zero-cost model at all: a cheap pre-check so a plainly paid provider is skipped
+ *  before a budget hold is taken. The authoritative test is zeroCostCall on the model that will be called. */
+const providerMayBeFree = (id: string): boolean => ZERO_COST_CALLS.some((r) => r.provider === id);
 
 /** Refusals that end the turn instead of trying the next provider: a second provider cannot fix any of them,
  *  and for the first four nothing may be sent anywhere at all. */
@@ -1361,9 +1383,9 @@ export default async function handler(req: any, res: any): Promise<void> {
       cands.push({ brain: 'groq', label: 'Groq', model: gm, call: () => callGroq(gm, route.resolved === 'deep_thinking') });
     }
     for (const c of response ? [] : cands) {
-      // A cap already moved this turn to a free provider: a paid one may not answer now, it would only move the spend.
-      if (capFallback && !isFreeChatProvider(c.brain)) {
-        notes.push(`${c.label}: skipped, a cap was hit and this provider is not free`);
+      // A cap already moved this turn to a zero-cost call: nothing paid may answer now, it would only move the spend.
+      if (capFallback && !providerMayBeFree(c.brain)) {
+        notes.push(`${c.label}: skipped, a cap was hit and this provider has no zero-cost model`);
         continue;
       }
       // The gates, before anything is sent. Manus is an agent service that bills its own credits on its job
@@ -1384,6 +1406,13 @@ export default async function handler(req: any, res: any): Promise<void> {
             await brainAudit(dbRef, 'chat_cap_hit', c.brain, reason);
           }
           notes.push(`${c.label}: ${reason}`);
+          continue;
+        }
+        // The cap rule, checked on the exact model that would be called. If its cost is not known to be zero
+        // this candidate is not eligible, and the hold is released before any request goes out.
+        if (capFallback && !zeroCostCall(pre.provider, pre.model)) {
+          await pre.settle('released');
+          notes.push(`${c.label}: skipped, a cap was hit and ${pre.model || 'this model'} is not a zero-cost model`);
           continue;
         }
         settle = pre.settle;
@@ -1450,8 +1479,12 @@ export default async function handler(req: any, res: any): Promise<void> {
     }
     }
     if (response.ok) await brainAudit(dbRef, 'brain_reply', String((route as any).provider ?? 'groq'), `${String(route.model)}${route.fallback ? ' (via fallback)' : ''}`);
-    // One short line, in the reply, when a monthly cap moved the turn to a free provider. Never a lecture.
-    const capLine = route.capFallback ? `\n\n_Replied from ${route.capFallback.toLabel}: ${route.capFallback.fromLabel} reached its monthly limit._` : '';
+    // One short line, in the reply, when a monthly cap moved the turn to a zero-cost call. Never a lecture.
+    // Plain text, no markdown: it has to read the same in a chat bubble and in the raw stream.
+    const capLine = route.capFallback ? `\n\nReplied from ${route.capFallback.toLabel}: ${route.capFallback.fromLabel} reached its monthly limit.` : '';
+    const capNotice = route.capFallback
+      ? { from: route.capFallback.fromLabel, to: route.capFallback.toLabel, reason: `${route.capFallback.fromLabel} reached its monthly limit` }
+      : undefined;
     if (wantStream && response.ok && response.body && response.headers.get('x-jarvis-synthetic') !== '1') {
       let streamChars = 0;
       let streamUsage: ReportedUsage | null = null;
@@ -1511,7 +1544,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       if (dbRef && streamUsage) await recordUsage(dbRef, { provider: String((route as any).provider ?? 'groq'), account: usedAccount, feature: 'CHAT', project: typeof req.body?.project?.name === 'string' ? req.body.project.name : undefined, model: String(route.model), reported: streamUsage }).catch(() => {});
       const q = parseQuestionLine(text.trim());
       const hon = honestyPass(q.text, contents);
-      res.write(`data: ${JSON.stringify({ done: true, text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) })}\n\n`);
+      // The line travels as a streamed delta as well as in the final payload: a client that renders only the
+      // streamed text still shows it, which is exactly what the first version of this notice got wrong.
+      if (capLine) res.write(`data: ${JSON.stringify({ d: capLine })}\n\n`);
+      res.write(`data: ${JSON.stringify({ done: true, text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(capNotice ? { notice: capNotice } : {}), ...(runResults.length ? { runResults } : {}) })}\n\n`);
       res.end();
       return;
     }
@@ -1541,7 +1577,7 @@ export default async function handler(req: any, res: any): Promise<void> {
     await flush(true);
     const q = parseQuestionLine(String(message.content ?? '').trim());
     const hon = honestyPass(q.text, contents);
-    res.status(200).json({ text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(runResults.length ? { runResults } : {}) });
+    res.status(200).json({ text: hon.text + capLine, functionCalls, route, traceId: turnId || undefined, honesty: { source: hon.source, flags: hon.flags, question: q.question }, ...(capNotice ? { notice: capNotice } : {}), ...(runResults.length ? { runResults } : {}) });
   } catch (error) {
     ev('error', { where: 'handler', ms: Date.now() - t0 });
     await flush(true);

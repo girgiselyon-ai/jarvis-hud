@@ -23,8 +23,8 @@ async function run(db: any, body: any) {
   const token = 'tok-' + Math.random().toString(36).slice(2);
   const now = new Date();
   await db.collection('sessions').insertOne({ _id: sha(token), csrf: 'csrf1', createdAt: now, lastSeen: now, revoked: false, ua: 't' });
-  const out: any = { status: 0, json: null };
-  const res: any = { setHeader() {}, status(c: number) { out.status = c; return res; }, json(j: any) { out.json = j; return res; }, end() { return res; }, write() {} };
+  const out: any = { status: 0, json: null, raw: '' };
+  const res: any = { setHeader() {}, status(c: number) { out.status = c; return res; }, json(j: any) { out.json = j; return res; }, end() { return res; }, write(c: string) { out.raw += String(c); return true; } };
   await handler({ method: 'POST', body, headers: { cookie: `jv_sid=${token}.${await signSid(token)}`, 'x-csrf-token': 'csrf1' }, query: {} }, res);
   return out;
 }
@@ -152,4 +152,82 @@ test('DLP stops a chat prompt that carries a key, and the ledger stays empty', a
     s.restore();
   }
   assert.equal(db.collection('net_budget').rows.length, 0);
+});
+
+/** A streaming provider: OpenAI-style SSE chunks, which is what the server parses on the stream path. */
+function stubStream(text: string) {
+  const real = globalThis.fetch;
+  const seen: string[] = [];
+  globalThis.fetch = (async (url: any) => {
+    seen.push(String(url));
+    const body = `data: ${JSON.stringify({ choices: [{ delta: { content: text } }] })}\n\ndata: [DONE]\n\n`;
+    return new Response(body, { status: 200, headers: { 'content-type': 'text/event-stream' } });
+  }) as any;
+  return { seen, restore: () => { globalThis.fetch = real; } };
+}
+
+test('a PAID model on a free-listed provider is never chosen by the cap fallback', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ ...GLOBAL });
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openrouter'] });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 0.000001 });
+  // OpenRouter sits in the free-pricing list, and this model on it is paid. It must not answer after a cap.
+  await provider(db, 'openrouter', { allowedModels: ['openai/gpt-4o-mini'], monthlySpendLimitUsd: 5 });
+  const s = stub('answered by groq');
+  try {
+    const r = await run(db, turn('hello', 'standard'));
+    assert.equal(r.status, 200);
+    assert.match(String(r.json.text), /Replied from Groq/);
+    assert.equal(r.json.route.capFallback.to, 'groq');
+    assert.match(String(r.json.route.fallback ?? ''), /not a zero-cost model/);
+    // The whole point: no request ever reached the paid provider.
+    assert.ok(s.seen.length > 0);
+    for (const u of s.seen) assert.match(u, /api\.groq\.com/);
+  } finally {
+    s.restore();
+  }
+});
+
+test('an openrouter :free model is eligible and answers after a cap', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ ...GLOBAL });
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await db.collection('net_policy').insertOne({ _id: 'ladder', order: ['openrouter'] });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 0.000001 });
+  await provider(db, 'openrouter', { allowedModels: ['meta-llama/llama-3.1-8b-instruct:free'], monthlySpendLimitUsd: 5 });
+  const s = stub('answered by the free model');
+  try {
+    const r = await run(db, turn('hello', 'standard'));
+    assert.equal(r.status, 200);
+    assert.match(String(r.json.text), /answered by the free model/);
+    assert.match(String(r.json.text), /Replied from /);
+    assert.equal(r.json.route.capFallback.from, 'gemini');
+    assert.equal(r.json.route.capFallback.to, 'openrouter');
+    assert.ok(s.seen.length > 0);
+    for (const u of s.seen) assert.match(u, /openrouter\.ai/);
+  } finally {
+    s.restore();
+  }
+});
+
+test('the cap notice is in the streamed text the client receives, not only in the final payload', async () => {
+  const db = fakeDb();
+  await db.collection('net_policy').insertOne({ ...GLOBAL });
+  await db.collection('net_policy').insertOne({ _id: 'brain', brain: 'gemini' });
+  await provider(db, 'gemini', { allowedModels: ['gemini-flash-lite-latest'], monthlySpendLimitUsd: 0.000001 });
+  const s = stubStream('answered by groq');
+  try {
+    const r = await run(db, { ...turn('hello', 'standard'), stream: true });
+    assert.equal(r.status, 200);
+    // A delta carries the line, so a renderer that only shows streamed text still shows it.
+    assert.match(r.raw, /"d":"\\n\\nReplied from Groq: Gemini reached its monthly limit\."/);
+    // And the final payload carries it too, plus a machine-readable notice.
+    const done = r.raw.split('\n\n').find((b: string) => b.includes('"done":true'));
+    assert.ok(done, 'no done event was written');
+    assert.match(String(done), /Replied from Groq/);
+    assert.match(String(done), /"notice":\{"from":"Gemini","to":"Groq"/);
+  } finally {
+    s.restore();
+  }
 });
