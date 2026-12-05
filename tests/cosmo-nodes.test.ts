@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { ORDERS, planetsOf } from '../src/lib/planets.ts';
 import { buildCosmos, planetsFromGraph } from '../src/lib/cosmoNodes.ts';
 
@@ -106,4 +107,62 @@ test('a galaxy carries the real records the popup will list, not only its summar
   );
   assert.equal((cosmos.byId.get('governance')!.entityPayload as { records: unknown[] }).records.length, 2, 'one approval and one memory proposal, not the finished task');
   assert.equal((cosmos.byId.get('providers')!.entityPayload as { planet: { tone: string } }).planet.tone, 'live', 'the dot tone survives into the payload');
+});
+
+test('the six levels are all reachable through the graph, and every one is a real record', () => {
+  const cosmos = buildCosmos({
+    providers: [{ id: 'openai', label: 'OpenAI', state: 'ready', models: ['gpt-a', 'gpt-b'], usage: { today: 4, limit: 100 } }],
+    loaded: { providers: true },
+  });
+  const galaxy = cosmos.byId.get('providers')!;
+  assert.equal(galaxy.depth, 2, 'level 2 is the galaxy');
+  assert.equal(galaxy.nodeId, 'sys:brain', 'the old view id is an explicit field, not buried in the payload');
+
+  const entity = cosmos.childrenOf('providers')[0];
+  assert.equal(entity.depth, 3, 'level 3 is the domain entity');
+  assert.equal(entity.name, 'OpenAI');
+  assert.equal(entity.nodeId, undefined, 'an entity does not pretend to be an old view');
+
+  const l4 = cosmos.childrenOf(entity.id);
+  assert.deepEqual(l4.map((n) => n.name).sort(), ['models', 'usage'], 'level 4 is the record’s own parts, nothing invented');
+  const models = l4.find((n) => n.name === 'models')!;
+  const l5 = cosmos.childrenOf(models.id);
+  assert.equal(l5.length, 2, 'level 5 is what that part really holds');
+  assert.equal(l5[0].entityPayload, 'gpt-a', 'an atomic detail is the value itself');
+  const l6 = cosmos.childrenOf(l5[0].id);
+  assert.equal(l6.length, 0, 'a value has nothing under it, so the drill stops instead of inventing a level');
+  assert.ok(l5.every((n) => n.depth === 5 || n.depth === 6), 'depth follows the parent');
+});
+
+test('a flat record still drills into its own values, and the drill never goes past six', () => {
+  const cosmos = buildCosmos({
+    providers: [{ id: 'p', label: 'P', state: 'ready', latencyMs: 220, note: 'ok' }],
+    loaded: { providers: true },
+  });
+  const entity = cosmos.childrenOf('providers')[0];
+  const kids = cosmos.childrenOf(entity.id);
+  assert.deepEqual(kids.map((n) => n.name).sort(), ['id', 'label', 'latency ms', 'note', 'state'], 'a flat record shows its own values, id and label included');
+  assert.equal(kids.find((n) => n.name === 'latency ms')!.metrics.value, '220', 'the value is the real one');
+  // Walk down as far as the graph goes and prove it stops at six.
+  let node = kids[0];
+  let guard = 0;
+  while (node.depth < 6 && guard++ < 10) {
+    const next = cosmos.childrenOf(node.id);
+    if (!next.length) break;
+    node = next[0];
+  }
+  assert.ok(node.depth <= 6, 'no node sits below level six');
+  assert.equal(cosmos.childrenOf(node.id).length, 0, 'level six has no children');
+});
+
+test('the orbit drills the graph itself: on-demand children, a path, and Escape to step out', () => {
+  const orbit = readFileSync(new URL('../src/components/PlanetOrbit.tsx', import.meta.url), 'utf8');
+  const chart = readFileSync(new URL('../src/components/CosmosChart.tsx', import.meta.url), 'utf8');
+  assert.ok(orbit.includes('childrenOf?: (id: string) => CosmoNode[]'), 'the orbit is handed the graph, not its own copy');
+  assert.ok(orbit.includes('childrenOf(drillParent)'), 'children are asked for when the ring is drawn');
+  assert.ok(!/useState<CosmoNode\[\]>\(\s*\[[^\]]/.test(orbit), 'no level is pre-spawned into state');
+  assert.ok(orbit.includes("e.key !== 'Escape'") && orbit.includes('setPath((p) => p.slice(0, -1))'), 'Escape steps out one level');
+  assert.ok(orbit.includes('setPath([])'), 'stepping out drops the path, so the children go with it');
+  assert.ok(chart.includes('cosmosRef.current?.childrenOf(id)'), 'the canvas hands over the same graph it painted from');
+  assert.ok(chart.includes('const g = buildCosmos(facts);'), 'one build per paint, shared by the canvas and the drill');
 });

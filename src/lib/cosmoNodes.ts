@@ -39,6 +39,8 @@ export interface CosmoNode {
   entityPayload: unknown;
   /** Where the old interface kept the same thing, so a popup can still open the full screen. */
   place?: string;
+  /** The old interface's node id (e.g. 'sys:brain'), so a popup can jump straight to the view that already exists. */
+  nodeId?: string;
   /** False while the node's source has not answered: the body says reading, not zero. */
   known: boolean;
 }
@@ -107,6 +109,7 @@ export function buildCosmos(facts: CosmosFacts = {}): Cosmos {
         ...Object.fromEntries(p.rows.map(([k, v]) => [k.replace(/\s+/g, '_'), v])),
       },
       actionDomain: g.domain,
+      nodeId: p.nodeId,
       // The planet summary plus the real records behind it, so the popup reads the same rows the
       // drill spawns children from and never has to ask the graph for more.
       entityPayload: { planet: p, records: recordsOf(p.id, facts) },
@@ -179,7 +182,46 @@ function recordsOf(id: string, facts: CosmosFacts): GalaxyRecord[] {
   }
 }
 
+const FIELD_CAP = 12;
+
+/** The record's own fields, as nodes. Only what the record really holds: nothing is invented to fill a level. */
+function fieldsOf(parent: CosmoNode): CosmoNode[] {
+  if (parent.depth >= 6) return [];
+  const item = parent.entityPayload as any;
+  if (!item || typeof item !== 'object') return [];
+  const entries: Array<[string, unknown]> = Array.isArray(item)
+    ? item.map((v, i) => [String(i), v] as [string, unknown])
+    : Object.entries(item);
+  const structural = entries.filter(([, v]) => v !== null && typeof v === 'object');
+  const scalars = entries.filter(([, v]) => v === null || typeof v !== 'object');
+  // A record with parts drills into its parts; a flat record drills into its own values.
+  const chosen = (structural.length ? structural : scalars).slice(0, FIELD_CAP);
+  const kind: CosmoKind = structural.length ? 'parameter' : parent.depth >= 5 ? 'action' : 'parameter';
+  return chosen.map(([k, v]) => {
+    const isArr = Array.isArray(v);
+    const name = String(k).replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').toLowerCase().slice(0, 40);
+    return {
+      id: `${parent.id}/${k}`,
+      name,
+      sub: v === null ? 'empty' : isArr ? `${(v as unknown[]).length} inside` : typeof v === 'object' ? 'a record' : 'a value',
+      depth: Math.min(6, parent.depth + 1) as CosmoDepth,
+      parentId: parent.id,
+      kind: isArr || (v && typeof v === 'object') ? 'parameter' : kind,
+      nerveChannel: parent.nerveChannel,
+      metrics: (isArr
+        ? { items: (v as unknown[]).length }
+        : v && typeof v === 'object'
+          ? { fields: Object.keys(v as object).length }
+          : { value: String(v).slice(0, 40) }) as Record<string, string | number>,
+      actionDomain: parent.actionDomain,
+      entityPayload: v,
+      known: parent.known,
+    };
+  });
+}
+
 function childrenFrom(parent: CosmoNode, facts: CosmosFacts): CosmoNode[] {
+  if (parent.depth >= 3) return fieldsOf(parent);
   return recordsOf(parent.id, facts).map((r) => ({
     id: `${parent.id}/${r.id}`,
     name: r.name,

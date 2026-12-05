@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RELATIONS, orbitSlot, type Planet } from '../lib/planets';
+import type { CosmoNode } from '../lib/cosmoNodes';
 import { moonChildren, moonsOf } from '../lib/planetMoons';
 import { useDestUsage } from '../lib/destUsage';
 import { PlanetDrill } from './PlanetDrill';
@@ -23,9 +24,13 @@ import { moonAngle, useOrbitClock } from '../lib/orbit';
  * Clicking a planet zooms onto it; the breadcrumb and ZOOM OUT bring the system back.
  * Past six moons the extras gather behind one MORE moon instead of a ring of unreadable dots.
  */
-export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNode, space = true }: { planets: Planet[]; nav?: ReactNode; notified?: string[]; approveNode?: ReactNode; filesNode?: ReactNode; space?: boolean }) {
+export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNode, space = true, childrenOf }: { planets: Planet[]; nav?: ReactNode; notified?: string[]; approveNode?: ReactNode; filesNode?: ReactNode; space?: boolean; childrenOf?: (id: string) => CosmoNode[] }) {
   const [level, setLevel] = useState<string | null>(null);
   const [moon, setMoon] = useState<string | null>(null);
+  // The six-level drill: a path of graph nodes from the galaxy down. Children are asked for when the
+  // ring is drawn and dropped the moment the path shrinks, so nothing below level 2 is ever pre-spawned.
+  const [entities, setEntities] = useState(false);
+  const [path, setPath] = useState<CosmoNode[]>([]);
   const [customize, setCustomize] = useState(false);
   const hidden = useHiddenPlanets();
   const shown = planets.filter((p) => !hidden.includes(p.id));
@@ -34,6 +39,8 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const quick = mostUsed(ready).slice(0, 4);
   const usage = useDestUsage();
   const moons = level ? moonsOf(level, usage) : { shown: [], more: [] };
+  const drillParent = path.length ? path[path.length - 1].id : level;
+  const drillNodes: CosmoNode[] = entities && level && childrenOf && drillParent ? childrenOf(drillParent) : [];
   const inbox = useInboxItems();
   const local = useLocalApprovals();
   useEffect(() => { noteApprovalCount(inbox.length + local.count); }, [inbox.length, local.count]);
@@ -52,6 +59,16 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
     window.addEventListener('pointermove', move, { passive: true });
     return () => window.removeEventListener('pointermove', move);
   }, []);
+  useEffect(() => {
+    if (!level) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (path.length) setPath((p) => p.slice(0, -1));
+      else { setEntities(false); setLevel(null); setMoon(null); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [level, path.length]);
   const activity = useActivity();
   const coreState = useJarvisState();
   const motion = useMotionMode();
@@ -119,7 +136,10 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
           onClick={() => setMotionMode(nextMotionMode())}
         >MOTION {motion.toUpperCase()}</button>
         {level ? (
-          <button type="button" className="cv-btn" onClick={() => { setLevel(null); setMoon(null); }}>Zoom out</button>
+          <button type="button" className="cv-btn" aria-pressed={entities} title="Walk the mind itself: this galaxy, then its entities, then their parts, down to the single value and the action." onClick={() => { setEntities((v) => !v); setPath([]); }}>Entities {entities ? 'on' : 'off'}</button>
+        ) : null}
+        {level ? (
+          <button type="button" className="cv-btn" onClick={() => { setLevel(null); setMoon(null); setPath([]); }}>Zoom out</button>
         ) : (
           <button type="button" className="cv-btn" aria-expanded={customize} onClick={() => setCustomize((v) => !v)}>Customize</button>
         )}
@@ -132,7 +152,11 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
           <button type="button" className="cv-btn" onClick={() => { setLevel(null); setMoon(null); }}>Cosmos</button>
           <span aria-hidden="true">›</span>
           <span className="planet-crumb-here">{focused?.name}</span>
-          {moon && <><span aria-hidden="true">›</span><span className="planet-crumb-here">{moon}</span></>}
+          {entities && path.map((n) => (
+            <span key={n.id} className="planet-crumb-here" title={`level ${n.depth}`}>› {n.name}</span>
+          ))}
+          {!entities && moon && <><span aria-hidden="true">›</span><span className="planet-crumb-here">{moon}</span></>}
+          {entities && <span className="planet-crumb-here" title="Escape steps out one level">level {path.length ? path[path.length - 1].depth + 1 : 3} · ESC</span>}
         </nav>
       )}
 
@@ -167,7 +191,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
               style={{ left: `${s.x}%`, top: `${s.y}%` }}
               title={`${p.name}: ${p.known === false ? 'reading its numbers' : `${p.count} ${p.unit}`}${p.waiting ? `, ${p.waiting} waiting on you` : ''}${notified.includes(p.id) ? ', new activity' : ''}`}
               aria-pressed={level === p.id}
-              onClick={() => { setLevel(p.id); setMoon(null); }}
+              onClick={() => { setLevel(p.id); setMoon(null); setPath([]); }}
             >
               <span className="planet-body-wrap">
                 {notified.includes(p.id) && <span className="planet-news" aria-hidden="true" />}
@@ -178,10 +202,14 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
                   ))}
                 </span>
               </span>
-              <span className="planet-name">{p.name}</span>
-              {/* Until the source answers, the body says it is reading rather than showing a 0 that looks like a fact. */}
-              <span className="planet-count">{p.known === false ? '·' : p.count}</span>
-              <span className="planet-sub">{p.known === false ? 'reading' : p.unit}</span>
+              {/* One plate behind the three lines: the number gets its own line, and a web line behind it can
+                  never read as if it were part of the description. */}
+              <span className="planet-label">
+                <span className="planet-name">{p.name}</span>
+                {/* Until the source answers, the body says it is reading rather than showing a 0 that looks like a fact. */}
+                <span className="planet-count">{p.known === false ? '·' : p.count}</span>
+                <span className="planet-sub">{p.known === false ? 'reading' : p.unit}</span>
+              </span>
               {p.waiting > 0 && !p.unit.includes('waiting') && <span className="planet-wait-note">{p.waiting} waiting</span>}
             </button>
           );
@@ -192,7 +220,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
         })}
       </div>
 
-      {focused && (
+      {focused && !(entities && level) && (
         <div className="planet-moons" role="group" aria-label={`${focused.name} moons`}>
           <div className="moon-orbit">
             <svg className="planet-web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -237,6 +265,48 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
                 </button>
               );
             })()}
+          </div>
+        </div>
+      )}
+
+
+      {focused && entities && level && (
+        <div className="planet-moons" role="group" aria-label={`${focused.name} entities, level ${path.length ? path[path.length - 1].depth + 1 : 3}`}>
+          <div className="moon-orbit">
+            <svg className="planet-web" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+              <circle cx="50" cy="50" r="38" />
+              {drillNodes.map((n, i) => { const s = orbitSlot(i, drillNodes.length); return <line key={n.id} x1="50" y1="50" x2={s.x} y2={s.y} />; })}
+            </svg>
+            <div className="moon-host">
+              <span className="moon-host-orb" aria-hidden="true" />
+              <span className="moon-host-name">{path.length ? path[path.length - 1].name : focused.name}</span>
+            </div>
+            {drillNodes.map((n, i) => {
+              const s = orbitSlot(i, drillNodes.length);
+              const kids = childrenOf ? childrenOf(n.id) : [];
+              return (
+                <button
+                  key={n.id}
+                  type="button"
+                  className={`moon ${kids.length ? '' : 'moon-leaf'}`}
+                  style={{ left: `${s.x}%`, top: `${s.y}%` }}
+                  onClick={() => { if (kids.length) setPath((pp) => [...pp, n]); }}
+                  title={`${n.name} — level ${n.depth}${n.sub ? `, ${n.sub}` : ''}${kids.length ? `. ${kids.length} inside` : '. Nothing deeper in the record'}`}
+                  aria-disabled={kids.length === 0}
+                >
+                  <span className="moon-body-wrap">
+                    <span className="moon-sat" aria-hidden="true">
+                      {kids.slice(0, 3).map((c, k) => (
+                        <span key={c.id} className="moon-sat-dot" style={{ transform: `rotate(${moonAngle(phase, k, 0.4)}deg) translateX(${12 + k * 5}px)` }} />
+                      ))}
+                    </span>
+                    <span className="moon-orb" aria-hidden="true" />
+                  </span>
+                  <span className="moon-label">{n.name}</span>
+                </button>
+              );
+            })}
+            {drillNodes.length === 0 && <span className="moon-empty">nothing deeper in this record</span>}
           </div>
         </div>
       )}

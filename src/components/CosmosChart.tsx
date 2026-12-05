@@ -8,7 +8,7 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { PlanetOrbit } from './PlanetOrbit';
-import { buildCosmos, planetsFromGraph } from '../lib/cosmoNodes';
+import { buildCosmos, planetsFromGraph, type Cosmos, type CosmosFacts } from '../lib/cosmoNodes';
 import { LocalApprovals } from './LocalApprovals';
 
 import { PlanetFileList } from './PlanetFileList';
@@ -337,7 +337,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             mk('approvals', `Waiting ${pendDrive + pendDev + pendProj}`, pendDrive + pendDev + pendProj ? 'live' : 'draft', { approvals: pendProj ? { count: pendProj, place: 'work/projects', label: 'PROJECTS' } : undefined, title: 'APPROVALS PENDING', rows: [['Drive', String(pendDrive)], ['device', String(pendDev)], ['projects (plans, memory)', String(pendProj)], ['note', 'approve or reject them in FILES / COMPANION']] }),
             mk('brain', 'Brain', pl.some((p: any) => p.state === 'ready') ? 'live' : 'off', { connect: noKey ? { place: 'settings/providers', label: 'ENTER KEY' } : undefined, title: 'BRAIN AND FALLBACK', rows: [['main', 'Google Gemini'], ['fallback', 'every Gemini model in order, then the ladder in PROVIDERS in the order you saved (Groq sits where you put it). A missing key is skipped, a local provider is skipped from the cloud (logged).'], ['live providers', String(pl.filter((p: any) => p.state === 'ready').length)]] }),
           ];
-        setPlanets(planetsFromGraph(buildCosmos({
+        setPlanets(graphPlanets({
           providers: pl,
           agents: reg.filter((x: any) => x.kind === 'agent'),
           skills,
@@ -349,7 +349,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           devices: devs,
           memory: cm,
           waiting: { drive: pendDrive, device: pendDev, project: pendProj, memory: corePend, pr: ghPend },
-        })));
+        }));
           sys = items.map((it, i) => ({ ...it, r: 1.24, speed: 0.00005, phase: (i / items.length) * Math.PI * 2 + 0.3 }));
         }
         if (bigRef.current) {
@@ -378,6 +378,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return () => clearInterval(timer);
   }, []);
 
+  // One graph per paint. The orbit's six-level drill walks this exact graph, so a node on the ring and the
+  // same node in the drill can never disagree.
+  const cosmosRef = useRef<Cosmos | null>(null);
+  const graphPlanets = (facts: CosmosFacts) => {
+    const g = buildCosmos(facts);
+    cosmosRef.current = g;
+    return planetsFromGraph(g);
+  };
+
   // The planets read the same live endpoints the tabs use, on their own, so the view holds real numbers in every
   // cosmos layout (the node view only builds its data in the big layout).
   useEffect(() => {
@@ -394,7 +403,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         // would paint an empty tool count as if it were the truth.
         const reg = listRegistry();
         const devs = ((facts.dv?.devices ?? []) as any[]).filter((d: any) => !d.revoked);
-        setPlanets(planetsFromGraph(buildCosmos({
+        setPlanets(graphPlanets({
           providers: facts.n?.providers ?? [],
           agents: (facts.t?.agents ?? []) as any[],
           skills: reg.filter((x) => x.kind === 'skill'),
@@ -413,7 +422,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
             pr: ((facts.gh?.proposals ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
           },
           loaded: { ...facts.loaded, tools: facts.loaded.tools === true && reg.length > 0 },
-        })));
+        }));
       };
       paint();
       const land = (id: string, pr: Promise<any>, put: (j: any) => void) => {
@@ -1128,6 +1137,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <PlanetOrbit
       space={false}
       planets={planets.length ? planets : planetsFromGraph(buildCosmos({ loaded: {} }))}
+      childrenOf={(id: string) => cosmosRef.current?.childrenOf(id) ?? []}
       approveNode={<LocalApprovals bare />}
       filesNode={<PlanetFileList />}
       notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)}
