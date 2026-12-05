@@ -24,7 +24,8 @@ const emit = (): void => {
 export const boxesSnapshot = (): Store => state;
 export const subscribeBoxes = (fn: () => void): (() => void) => { subs.add(fn); return () => { subs.delete(fn); }; };
 export const useBoxes = (): Store => useSyncExternalStore(subscribeBoxes, boxesSnapshot, boxesSnapshot);
-export const boxOf = (id: string, s: Store = state): BoxState => s[id] ?? 'open';
+// A fresh load is the cosmos alone: a panel only appears when it is picked from the menu.
+export const boxOf = (id: string, s: Store = state): BoxState => s[id] ?? 'hidden';
 
 export function setBox(id: string, v: BoxState): void {
   state = { ...state, [id]: v };
