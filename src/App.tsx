@@ -151,8 +151,8 @@ function Shell() {
       <Background />
       <Header />
       <BrainNotice />
-      <CommandConsole />
-      <StatusStrip />
+      {!FULL && <CommandConsole />}
+      {!FULL && <StatusStrip />}
       <main className="relative z-10 flex-1 flex flex-col gap-3 sm:gap-4">
         {hasSections ? (
           <div className="flex flex-col lg:flex-row gap-3 sm:gap-4 items-start w-full">

@@ -3,7 +3,7 @@ import { addRenderer } from '../lib/frameLoop';
 import { JarvisCore, useJarvisState } from './JarvisCore';
 import { authHeaders } from '../lib/projects';
 import { useActivity } from '../lib/activity';
-import { ProvidersStrip } from './ProvidersStrip';
+import { CommandConsole } from './CommandConsole';
 import { renderArcCore } from '../lib/renderers';
 import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
@@ -953,6 +953,8 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const narrow = typeof window !== 'undefined' && window.innerWidth < 700;
   const storyBar = bigRef.current ? (
     <div className="cosmos-storybar flex flex-wrap items-center gap-2 font-mono-tech text-[10px]">
+      {/* One bar: the directive line lives here, in the same row as the cosmos controls. */}
+      {full && <CommandConsole compact />}
       <button type="button" onClick={() => { setStoryOn((v) => !v); setTick(0); }} className={`hud-btn px-2 py-0.5 tracking-widest ${storyOn ? 'active' : ''}`}>STORY MODE {storyOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="JARVIS says what it is doing at each stage (browser voice, plus the line below)" onClick={() => setNarrate((v) => { try { localStorage.setItem('jarvis_narrate', v ? 'off' : 'on'); } catch { /* ignore */ } if (v) window.speechSynthesis?.cancel(); return !v; })} className={`hud-btn px-2 py-0.5 tracking-widest ${narrate ? 'active' : ''}`}>NARRATE {narrate ? 'ON' : 'OFF'}</button>
       <ViewSwitch />
@@ -1137,7 +1139,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           <div className="absolute left-1/2 -translate-x-1/2 bottom-3 w-[min(560px,92%)] pointer-events-auto">{detail}</div>
         )}
         <div className={narrow ? 'absolute left-2 right-2 top-1.5 flex flex-col gap-1.5' : 'absolute inset-x-3 top-1.5 flex flex-col gap-1.5'}>
-          <ProvidersStrip status={status} />
           <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
         {planetsEl}

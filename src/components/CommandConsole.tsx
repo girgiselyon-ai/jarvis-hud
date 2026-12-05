@@ -57,14 +57,14 @@ function saveLog(): void {
   logTerminal(`TERMINAL LOG SAVED (${rows.length} lines) AS jarvis-log-${stamp}.txt.`, 'info');
 }
 
-export function CommandConsole() {
+export function CommandConsole({ compact = false }: { compact?: boolean } = {}) {
   const [value, setValue] = useState('');
   const view = useView();
   const voice = useHud().voiceLoop;
 
   return (
-    <footer className="relative z-10 hud-panel corner-brackets px-3.5 py-2.5 flex flex-wrap items-center gap-2.5">
-      <div className="flex flex-wrap items-center gap-1.5">
+    <footer className={compact ? 'flex items-center gap-2 flex-1 basis-[320px] min-w-0' : 'relative z-10 hud-panel corner-brackets px-3.5 py-2.5 flex flex-wrap items-center gap-2.5'}>
+      {!compact && <div className="flex flex-wrap items-center gap-1.5">
         <span className="font-mono-tech text-[11px] text-[var(--text-dim)] mr-1">QUICK EXEC:</span>
         <button type="button" onClick={openNotify} title="Open the notification bell (approvals, alerts, provider news)." className="hud-btn px-2.5 py-1 font-mono-tech text-xs">
           NOTIFY
@@ -78,9 +78,9 @@ export function CommandConsole() {
         <button type="button" onClick={saveLog} className="hud-btn px-2.5 py-1 font-mono-tech text-xs" title="Download the terminal log as a text file (handy for sharing a fault).">
           SAVE LOG
         </button>
-      </div>
+      </div>}
 
-      <div className="flex flex-wrap items-center gap-1.5">
+      {!compact && <div className="flex flex-wrap items-center gap-1.5">
         <button
           type="button"
           id="bannerVoice"
@@ -102,7 +102,7 @@ export function CommandConsole() {
             EXPAND
           </button>
         </span>
-      </div>
+      </div>}
 
       <form
         id="commandForm"
@@ -113,7 +113,7 @@ export function CommandConsole() {
           setValue('');
           executeCommand(raw);
         }}
-        className="flex items-center gap-2 flex-1 basis-[280px] min-w-0 max-w-xl ml-auto"
+        className={compact ? 'flex items-center gap-2 flex-1 min-w-0' : 'flex items-center gap-2 flex-1 basis-[280px] min-w-0 max-w-xl ml-auto'}
       >
         <div className="flex items-center flex-1 bg-black/50 border border-[rgba(var(--primary-rgb),0.35))] focus-within:border-[var(--primary)] focus-within:shadow-[0_0_12px_rgba(var(--primary-rgb),0.35)] rounded-lg px-3 py-1.5 transition-all">
           <span className="font-mono-tech text-xs text-[var(--primary)] mr-2">JARVIS&gt;</span>
