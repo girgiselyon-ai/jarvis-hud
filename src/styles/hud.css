@@ -890,3 +890,9 @@ body.hud-flash-red::after {
    and the menu button stays two words. Nothing is clipped, nothing wraps. */
 .cosmos-chrome-row select { max-width: 7rem !important; }
 .panel-menu-open { display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 6px var(--primary); vertical-align: middle; }
+
+/* KILL SWITCH renders in full at every width. It is the one control that must never be abbreviated,
+   so it is never squeezed: the bar gives up the BRAIN word and the brain buttons' padding instead. */
+.cosmos-chrome-row > header button, .cosmos-chrome-row > header a { flex: 0 0 auto; }
+.cosmos-chrome-row > header [aria-label="Brain mode"] > span:first-child { display: none; }
+.cosmos-chrome-row > header [aria-label="Brain mode"] button { padding: 1px 5px !important; font-size: 9px !important; }
