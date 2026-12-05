@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { RELATIONS, orbitSlot, type Planet } from '../lib/planets';
-import { moonsOf } from '../lib/planetMoons';
+import { moonChildren, moonsOf } from '../lib/planetMoons';
 import { useDestUsage } from '../lib/destUsage';
 import { PlanetDrill } from './PlanetDrill';
 import { setPlanetHidden, useHiddenPlanets } from '../lib/planetPrefs';
@@ -23,7 +23,7 @@ import { moonAngle, useOrbitClock } from '../lib/orbit';
  * Clicking a planet zooms onto it; the breadcrumb and ZOOM OUT bring the system back.
  * Past six moons the extras gather behind one MORE moon instead of a ring of unreadable dots.
  */
-export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNode }: { planets: Planet[]; nav?: ReactNode; notified?: string[]; approveNode?: ReactNode; filesNode?: ReactNode }) {
+export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNode, space = true }: { planets: Planet[]; nav?: ReactNode; notified?: string[]; approveNode?: ReactNode; filesNode?: ReactNode; space?: boolean }) {
   const [level, setLevel] = useState<string | null>(null);
   const [moon, setMoon] = useState<string | null>(null);
   const [customize, setCustomize] = useState(false);
@@ -38,9 +38,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const local = useLocalApprovals();
   useEffect(() => { noteApprovalCount(inbox.length + local.count); }, [inbox.length, local.count]);
   const flash = useApprovalFlash();
-  const space = useRef<HTMLDivElement | null>(null);
+  const spaceEl = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
-    const node = space.current;
+    const node = spaceEl.current;
     if (!node) return;
     if (motionMode() === 'off') return;
     const move = (e: PointerEvent) => {
@@ -102,11 +102,13 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
 
   return (
     <div className={`planet-layer ${level ? 'planet-zoomed' : ''}`} data-lod={level ? 'close' : 'far'} role="group" aria-label="The eight planets: providers, agents, tools, projects, files, devices, memory, governance">
-      <div className="cosmos-space" ref={space} aria-hidden="true">
-        <div className="space-nebula" />
-        <div className="space-stars space-stars-far" />
-        <div className="space-stars space-stars-near" />
-      </div>
+      {space && (
+        <div className="cosmos-space" ref={spaceEl} aria-hidden="true">
+          <div className="space-nebula" />
+          <div className="space-stars space-stars-far" />
+          <div className="space-stars space-stars-near" />
+        </div>
+      )}
       {flash && <div className="cosmos-flash" aria-hidden="true" />}
       {nav && <div className="planet-nav">{nav}</div>}
       <div className="planet-tools">
@@ -206,9 +208,18 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
             </div>
             {moons.shown.map((m, i) => {
               const s = orbitSlot(i, moons.shown.length + (moons.more.length ? 1 : 0));
+              const kids = focused ? moonChildren(focused.id, m) : [];
               return (
-                <button key={m} type="button" className={`moon ${touchedMoon === m && activity.thinking ? 'moon-working' : ''}`} style={{ left: `${s.x}%`, top: `${s.y}%` }} onClick={() => setMoon(m)} title={`${m} — open it inside the cosmos`}>
-                  <span className="moon-orb" aria-hidden="true" />
+                <button key={m} type="button" className={`moon ${touchedMoon === m && activity.thinking ? 'moon-working' : ''}`} style={{ left: `${s.x}%`, top: `${s.y}%` }} onClick={() => setMoon(m)} title={`${m} — open it inside the cosmos${kids.length ? `. It holds: ${kids.join(', ')}` : ''}`}>
+                  <span className="moon-body-wrap">
+                    {/* Third level: the moon's own sections orbit it, visible without opening anything. */}
+                    <span className="moon-sat" aria-hidden="true">
+                      {kids.slice(0, 3).map((c, k) => (
+                        <span key={c} className="moon-sat-dot" style={{ transform: `rotate(${moonAngle(phase, k, 0.4)}deg) translateX(${12 + k * 5}px)` }} />
+                      ))}
+                    </span>
+                    <span className="moon-orb" aria-hidden="true" />
+                  </span>
                   <span className="moon-label">{m}</span>
                 </button>
               );

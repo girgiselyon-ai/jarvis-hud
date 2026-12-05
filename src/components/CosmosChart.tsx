@@ -88,7 +88,9 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const mouse = useRef({ x: 0, y: 0, sx: 0, sy: 0 });
   const act = useActivity();
   const bigRef = useRef(big);
-  bigRef.current = big;
+  // The full-screen cosmos is the dense web: all four shells, the job and system nodes, the trace chain.
+  // Only the small panel keeps the two-shell version.
+  bigRef.current = big || full;
   const actNodes = useRef<Node[]>([]);
   const cv = useRef<HTMLCanvasElement>(null);
   const nodes = useRef<Node[]>([]);
@@ -1078,6 +1080,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   ) : null;
   const planetsEl = planetView ? (
     <PlanetOrbit
+      space={false}
       planets={planets.length ? planets : planetsOf()}
       approveNode={<LocalApprovals bare />}
       filesNode={<PlanetFileList />}
@@ -1087,8 +1090,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   if (full) {
     return (
       <div className="absolute inset-0" onMouseMove={onMove}>
-        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none' }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
-        <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>
+        {/* The old neural web is the base of this view: the star field sits behind the canvas so the web, its nodes and
+            its links stay readable, and the planets layer paints nothing opaque over them. */}
+        {planetView && <div className="cosmos-space cosmos-space-base" aria-hidden="true"><div className="space-nebula" /><div className="space-stars space-stars-far" /><div className="space-stars space-stars-near" /></div>}
+        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} style={{ touchAction: 'none', position: 'relative', zIndex: 1 }} className="w-full h-full block cursor-grab" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        {!planetView && <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>}
         {narrow ? (
           <div className="absolute left-2 right-2 bottom-2 flex flex-col gap-2 max-h-[36%] overflow-y-auto pointer-events-auto">{nowPanel}{stageBox}{detail}</div>
         ) : storyOn ? (
@@ -1120,8 +1126,9 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       {nowPanel}
       {stageBox}
       <div className="relative">
-        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none' }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
-        <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>
+        {planetView && <div className="cosmos-space cosmos-space-base" aria-hidden="true"><div className="space-nebula" /><div className="space-stars space-stars-far" /><div className="space-stars space-stars-near" /></div>}
+        <canvas ref={cv} onClick={onClick} onContextMenu={onContextMenu} onPointerDown={onPointerDown} onPointerMove={onPointerMoveDrag} onPointerUp={onPointerUp} onPointerLeave={onPointerUp} onDoubleClick={onDoubleClick} className="w-full block cursor-grab" style={{ height: big ? 560 : 340, touchAction: 'none', position: 'relative', zIndex: 1 }} data-x="" aria-label="Providers and agents orbiting JARVIS; drag to rotate, double-click a ring label to zoom its sector, right-click a node for quick actions" />
+        {!planetView && <div className="cosmos-core-overlay" aria-hidden="true"><JarvisCore size={190} state={coreState} /></div>}
         {planetsEl}
         {ctxMenuEl}
       </div>

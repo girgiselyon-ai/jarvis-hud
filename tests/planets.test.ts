@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ORDERS, orbitSlot, planetsOf } from '../src/lib/planets.ts';
+import { moonChildren } from '../src/lib/planetMoons.ts';
 
 test('always eight planets, in the fixed order, each with a name and a place to open', () => {
   const ps = planetsOf();
@@ -77,4 +78,22 @@ test('the planets read their own live data, in every layout, not only inside the
     (src.match(/setPlanets\(planetsOf\(\{/g) ?? []).length >= 2,
     'the loader sets the planets on its own, not only from inside the big-layout block',
   );
+});
+
+test('the old neural web is the base: the full cosmos builds the dense layout and nothing paints over it', () => {
+  const cosmos = readFileSync(new URL('../src/components/CosmosChart.tsx', import.meta.url), 'utf8');
+  assert.ok(cosmos.includes('bigRef.current = big || full'), 'the full-screen view gets every shell, the jobs and the system nodes');
+  assert.equal((cosmos.match(/cosmos-space cosmos-space-base/g) ?? []).length, 2, 'the star field sits behind the canvas in both layouts');
+  assert.equal((cosmos.match(/\{!planetView && <div className="cosmos-core-overlay"/g) ?? []).length, 2, 'one core, never two');
+  const css = readFileSync(new URL('../src/styles/hud.css', import.meta.url), 'utf8');
+  const start = css.indexOf('.planet-layer {');
+  const layer = css.slice(start, css.indexOf('}', start));
+  assert.ok(layer.includes('rgba(4,8,16,0)'), 'the planets layer is see-through in the middle, so the web behind it is readable');
+  assert.ok(!/background:\s*#[0-9a-f]{3,6}/i.test(layer), 'no solid fill hides the web');
+});
+
+test('a moon carries its own real sections as the third level', () => {
+  const withKids = moonChildren('providers', 'Health');
+  assert.ok(withKids.length > 0, 'a moon that holds places shows them');
+  assert.deepEqual(moonChildren('providers', 'not a moon'), [], 'nothing is invented for a moon that holds nothing');
 });

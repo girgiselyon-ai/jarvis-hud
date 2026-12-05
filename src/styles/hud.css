@@ -461,9 +461,13 @@ body.hud-flash-red::after {
   animation: hudFlashRed 0.45s ease-in-out 5 alternate;
 }
 /* Phase 8: the eight planets. Positions come from orbitSlot(); nothing here animates the data. */
-.planet-layer { position: absolute; inset: 0; border-radius: 12px; background: radial-gradient(circle at 50% 50%, #070d18, #03060c 70%); overflow: hidden; z-index: 5; }
+.planet-layer { position: absolute; inset: 0; border-radius: 12px; overflow: hidden; z-index: 5;
+  /* Transparent in the middle: the old neural web (the canvas underneath) is the base, and the planets are bodies on it.
+     Only the edges darken, so the web stays readable at the root. */
+  background: radial-gradient(circle at 50% 50%, rgba(4,8,16,0) 34%, rgba(3,6,12,.42) 76%, rgba(2,4,9,.72) 100%); }
 /* Space, not a dark fill: a faint nebula, two star layers, and a few pixels of parallax between them. */
 .cosmos-space { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.cosmos-space-base { z-index: 0; }
 .space-nebula { position: absolute; inset: -12%; transform: translate3d(calc(var(--px, 0) * 4px), calc(var(--py, 0) * 4px), 0);
   background:
     radial-gradient(ellipse 52% 38% at 22% 28%, rgba(58, 92, 158, .20), transparent 68%),
@@ -689,6 +693,9 @@ body.hud-flash-red::after {
 /* Depth without noise: alternating sizes and two cooler bodies, so the ring is not one flat row of circles. */
 .moon:nth-of-type(2n) .moon-orb { width: 26px; height: 26px; }
 .moon:nth-of-type(3n) .moon-orb { width: 34px; height: 34px; background: radial-gradient(circle at 30% 26%, #f2f6ff 0%, #b9c7e4 26%, #55648f 62%, #141a2c 100%); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(235, 240, 255, .22), 0 0 14px rgba(140, 160, 210, .22); }
+.moon-body-wrap { position: relative; display: inline-flex; align-items: center; justify-content: center; }
+.moon-sat { position: absolute; inset: -12px; pointer-events: none; }
+.moon-sat-dot { position: absolute; left: 50%; top: 50%; width: 3px; height: 3px; margin: -1.5px 0 0 -1.5px; border-radius: 50%; background: rgba(196, 220, 240, .7); box-shadow: 0 0 5px rgba(150, 200, 230, .5); }
 .moon-label { font-size: 12px; line-height: 1.25; color: var(--cv-text-dim); white-space: nowrap; text-align: center; max-width: 160px; overflow: hidden; text-overflow: ellipsis; }
 .moon:hover .moon-orb, .moon:focus-visible .moon-orb { transform: scale(1.09); box-shadow: inset -5px -6px 11px rgba(0, 0, 0, .5), inset 3px 3px 9px rgba(200, 250, 255, .22), 0 0 22px rgba(78, 208, 228, .5); }
 .moon:hover .moon-label, .moon:focus-visible .moon-label { color: var(--cv-text); }
