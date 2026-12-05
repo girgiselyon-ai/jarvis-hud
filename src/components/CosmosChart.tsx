@@ -12,7 +12,9 @@ import { LocalApprovals } from './LocalApprovals';
 
 import { PlanetFileList } from './PlanetFileList';
 import { CosmosChat } from './CosmosChat';
-import { planetsOf, type Planet } from '../lib/planets';
+import { orbitSlot, planetsOf, type Planet } from '../lib/planets';
+import { useOrbitClock } from '../lib/orbit';
+import { useHiddenPlanets } from '../lib/planetPrefs';
 import { toggleCosmosExpand } from '../lib/fullscreen';
 import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
 import { say } from '../lib/lockvoice';
@@ -105,6 +107,11 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [list, setList] = useState<Node[]>([]);
   const [planets, setPlanets] = useState<Planet[]>([]);
   const [planetView, setPlanetView] = useState(true);
+  // The planets are HTML on top of this canvas: a canvas label that lands on one of them is a collision the canvas
+  // cannot see, so the same orbit clock that places them is read here and their boxes are kept clear.
+  const orbitPhase = useOrbitClock();
+  const hiddenPlanets = useHiddenPlanets();
+  const planetBoxesRef = useRef<Array<{ x: number; y: number }>>([]);
   const [chatOpen, setChatOpen] = useState(false);
   const [status, setStatus] = useState('loading');
   const [storyOn, setStoryOn] = useState(true);
@@ -212,7 +219,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
 
   useEffect(() => {
     if (!bigRef.current) return;
-    stageNodes.current = storyOn ? STAGES.map((l, i) => ({ id: 'stage:' + i, name: `${i + 1} ${l}`, kind: 'stage' as const, tone: 'off' as Tone, raw: { idx: i }, r: 0.3, speed: 0, phase: -Math.PI / 2 + (i / STAGES.length) * Math.PI * 2 })) : [];
+    stageNodes.current = storyOn ? STAGES.map((l, i) => ({ id: 'stage:' + i, name: `${i + 1} ${l}`, kind: 'stage' as const, tone: 'off' as Tone, raw: { idx: i }, r: 0.44, speed: 0, phase: -Math.PI / 2 + (i / STAGES.length) * Math.PI * 2 })) : [];
     nodes.current = [...nodes.current.filter((n) => n.kind !== 'stage'), ...stageNodes.current];
     setList(nodes.current);
     if (!storyOn) { setStory(null); if (selRef.current?.startsWith('stage:')) select(null); }
@@ -713,7 +720,12 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
       }
       g.font = isFull ? '11px monospace' : '9px monospace';
+      const pList = (planets.length ? planets : planetsOf()).filter((p) => !hiddenPlanets.includes(p.id));
+      planetBoxesRef.current = pList.map((_, i) => { const sl = orbitSlot(i, pList.length, orbitPhase); return { x: (sl.x / 100) * w, y: (sl.y / 100) * h }; });
       const drawOrder = pos.map((_, i) => i).sort((a2, b2) => (pos[a2].depth ?? 0) - (pos[b2].depth ?? 0));
+      // Dense clusters stay readable: a label that would land on one already drawn is skipped, and the node keeps its
+      // mark and its tooltip. The selected node always keeps its label, so nothing you picked goes unnamed.
+      const drawnLabels: Array<{ x: number; y: number; w: number }> = [];
       drawOrder.forEach((i) => {
         const n = pos[i].n;
         const s = sp[i + 1];
@@ -768,7 +780,15 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           g.globalAlpha = 1; g.lineWidth = 1;
         }
         g.fillStyle = tn === 'wait' ? COLORS.wait : tn === 'off' || tn === 'draft' ? '#8b86a8' : '#e7e2ff';
-        if (n.kind !== 'trace' || isSel) g.fillText((n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : ''), s.x, s.y + 16 * k);
+        if (n.kind !== 'trace' || isSel) {
+          const label = (n.name.length > 14 ? n.name.slice(0, 13) + '…' : n.name) + (lit && n.kind === 'agent' ? ' . WORKING' : '');
+          const tw = g.measureText(label).width;
+          const ly = s.y + 16 * k;
+          const nearCore = Math.hypot(s.x - cx, s.y - cy) < 108;
+          const onPlanet = planetView && planetBoxesRef.current.some((b) => Math.abs(b.x - s.x) < 58 && Math.abs(b.y - s.y) < 84);
+          const clash = !isSel && (nearCore || onPlanet || drawnLabels.some((b) => Math.abs(b.y - ly) < 11 && Math.abs(b.x - s.x) < (b.w + tw) / 2 + 4));
+          if (!clash) { drawnLabels.push({ x: s.x, y: ly, w: tw }); g.fillText(label, s.x, ly); }
+        }
         // F: small live stats line under providers (24h ok/fail + avg latency from real traces when it exists).
         if (n.kind === 'provider' && bigRef.current) {
           const ok = (n.raw as any)?.health?.ok24h ?? 0, fl = (n.raw as any)?.health?.fail24h ?? 0;
