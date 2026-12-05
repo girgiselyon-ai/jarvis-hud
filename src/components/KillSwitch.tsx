@@ -17,7 +17,7 @@ export function KillSwitch() {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/api/network', { headers: authHeaders() });
+      const r = await fetch('/api/network?light=1', { headers: authHeaders() });
       if (!r.ok) return;
       const j = await r.json();
       const k = !!j.global?.killSwitch?.active;

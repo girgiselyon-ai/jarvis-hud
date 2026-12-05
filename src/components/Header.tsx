@@ -17,7 +17,7 @@ function useRealStats() {
     const load = async () => {
       try {
         const [nRes, sRes] = await Promise.all([
-          fetch('/api/network', { headers: authHeaders() }),
+          fetch('/api/network?light=1', { headers: authHeaders() }),
           fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'limits_get' }) }),
         ]);
         const n = await nRes.json();

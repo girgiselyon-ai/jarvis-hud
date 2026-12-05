@@ -219,6 +219,34 @@ export async function overview(db: any): Promise<Doc> {
   };
 }
 
+/**
+ * What the HUD bar needs on every page load: whether the link is cut and how the providers stand.
+ * The full overview() also rotates the sealed vault, scans usage alerts and builds provider records,
+ * which takes about ten seconds; the kill switch cannot wait that long to say what it is.
+ */
+export async function lightOverview(db: any): Promise<Doc> {
+  const [creds, pols, gl, auditRows] = await Promise.all([
+    db.collection('net_credentials').find({}).toArray(),
+    db.collection('net_policy').find({}).toArray(),
+    db.collection('net_policy').findOne({ _id: 'global' }),
+    db.collection('net_audit').find({}).sort({ at: -1 }).limit(200).toArray(),
+  ]);
+  const since = Date.now() - 24 * 3600 * 1000;
+  const global = { ...GLOBAL_DEFAULT, ...(gl ?? {}) };
+  delete (global as Doc)._id;
+  const providers = PROVIDERS.map((p) => {
+    const c = creds.find((x: Doc) => x._id === p.id);
+    const pol = { ...PROVIDER_DEFAULT, ...(pols.find((x: Doc) => x._id === p.id) ?? {}) };
+    return {
+      id: p.id,
+      policy: { enabled: pol.enabled === true },
+      state: !c ? 'no_credential' : !pol.enabled ? 'disabled' : c.status === 'failed' ? 'credential_failed' : 'ready',
+      health: healthOfRows(auditRows as Doc[], p.id, since),
+    };
+  });
+  return { light: true, global: { networkEnabled: global.networkEnabled, killSwitch: global.killSwitch }, providers };
+}
+
 export default async function handler(req: any, res: any): Promise<void> {
   res.setHeader('Cache-Control', 'no-store');
   if (!(await requireSession(req, res))) return;
@@ -247,6 +275,10 @@ export default async function handler(req: any, res: any): Promise<void> {
       // Entries are written by the server and hold no secrets by design. DLP runs again on the way out as a second lock.
       const out = hit.slice(0, lim).map((a) => ({ at: a.at, type: a.type, target: a.target, detail: dlp(String(a.detail ?? '')).clean ? String(a.detail ?? '') : '[withheld by DLP]' }));
       res.status(200).json({ total: hit.length, kept: rows.length, entries: out });
+      return;
+    }
+    if (req.method === 'GET' && req.query?.light) {
+      res.status(200).json(await lightOverview(db));
       return;
     }
     if (req.method === 'GET') {
