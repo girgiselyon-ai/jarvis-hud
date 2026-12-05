@@ -838,7 +838,8 @@ body.hud-flash-red::after {
 /* Nothing sits above the cosmos: the identity, the clock, NOTIFY, KILL SWITCH and the brain mode float inside it. */
 .cosmos-chrome { position: absolute; left: 0; right: 0; top: 0; z-index: 7; pointer-events: auto; padding: 0 6px 6px; border-bottom: 1px solid rgba(var(--primary-rgb), .18); background: linear-gradient(180deg, rgba(3, 6, 14, .82), rgba(3, 6, 14, .42)); }
 /* One slim row at every width: the bar shrinks its own controls, it never wraps over the field. */
-.cosmos-chrome > * { flex-wrap: nowrap; overflow: hidden; min-width: 0; }
+.cosmos-chrome > * { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; min-width: 0; scrollbar-width: none; }
+.cosmos-chrome > *::-webkit-scrollbar { display: none; }
 .cosmos-chrome .hud-btn, .cosmos-chrome .hud-panel { white-space: nowrap; }
 .cosmos-chrome > * { margin: 0; }
 
