@@ -95,3 +95,14 @@ test('no label assumes a particular person or an insider abbreviation', () => {
     assert.ok(findDest(d.id), `${d.id} is findable by its own id`);
   }
 });
+
+test('a panel taller than its window scrolls inside itself; nothing is clipped away', () => {
+  const css = read('../src/styles/hud.css');
+  const body = css.slice(css.indexOf('.dest-win-body {'), css.indexOf('}', css.indexOf('.dest-win-body {')));
+  assert.match(body, /overflow-y:\s*auto/, 'the window body scrolls');
+  assert.match(body, /min-height:\s*0/, 'a flex child without min-height:0 grows past the window and gets clipped');
+  const win = css.slice(css.indexOf('.dest-win {'), css.indexOf('}', css.indexOf('.dest-win {')));
+  assert.match(win, /overflow:\s*hidden/, 'the window frames its content');
+  assert.doesNotMatch(body, /overflow:\s*hidden/, 'the scrolling body is never the thing that hides content');
+  assert.doesNotMatch(body, /height:\s*\d{3}px/, 'no fixed height on the body');
+});

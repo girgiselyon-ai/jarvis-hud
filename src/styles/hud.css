@@ -760,7 +760,7 @@ body.hud-flash-red::after {
 .dest-win-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .dest-win-name { font-family: var(--font-orbitron, sans-serif); font-size: 12px; letter-spacing: .12em; color: var(--primary); }
 .dest-win-hint { font-family: var(--font-mono, monospace); font-size: 10px; color: var(--text-dim); }
-.dest-win-body { flex: 1; overflow-y: auto; padding: 12px; }
+.dest-win-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 12px; scrollbar-gutter: stable; }
 [data-motion="off"] .dest-btn { transition: none; }
 [data-motion="off"] .dest-btn:hover { transform: none; }
 @media (max-width: 640px) { .dest-drawer { right: 8px; left: 8px; width: auto; } .dest-win { width: 96vw; height: 84vh; } }
