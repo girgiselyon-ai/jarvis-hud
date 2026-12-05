@@ -65,7 +65,8 @@ export function CosmosPanelMenu({ boxes }: { boxes: BoxDef[] }) {
   return (
     <div className="panel-menu" ref={wrap}>
       <button type="button" className="hud-btn panel-menu-btn" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen((v) => !v)}>
-        PANELS{current ? ` . ${current.title}` : ''}
+        PANELS{current ? ' .' : ''}
+        {current && <span className="panel-menu-open" aria-hidden="true" />}
       </button>
       {open && (
         <div className="panel-menu-list" role="menu">

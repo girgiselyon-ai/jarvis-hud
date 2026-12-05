@@ -885,3 +885,8 @@ body.hud-flash-red::after {
   .cosmos-chrome-row > header p { display: none; }
   .cosmos-chrome-row > header [role="group"][aria-label="HUD colour"] { display: none; }
 }
+
+/* Fit at 1280: the project name is short in the bar (the full name is in its own panel and title),
+   and the menu button stays two words. Nothing is clipped, nothing wraps. */
+.cosmos-chrome-row select { max-width: 7rem !important; }
+.panel-menu-open { display: inline-block; width: 5px; height: 5px; margin-left: 5px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 6px var(--primary); vertical-align: middle; }
