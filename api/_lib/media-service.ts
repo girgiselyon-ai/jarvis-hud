@@ -115,7 +115,9 @@ export async function mediaCatalogLive(db: any) {
 }
 
 function toJob(d: Doc) {
-  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, chainSnapshot: d.chainSnapshot ?? null, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, size: d.resultSize ?? null, mime: d.resultMime ?? null, tokensIn: d.tokensIn ?? null, tokensOut: d.tokensOut ?? null, saved: d.saved ?? null };
+  // payloadHash is the value a decision must carry. `hash` is the same value under the name the inbox and the
+  // decision body use, so a caller holding only a job from this list can build the decision without guessing.
+  return { id: String(d._id), capabilityId: d.capabilityId, kind: d.kind, state: d.state, prompt: d.params?.prompt ?? '', payloadHash: d.payloadHash, hash: String(d.payloadHash ?? ''), chainSnapshot: d.chainSnapshot ?? null, estimateUsd: d.estimateUsd ?? null, spentUsd: d.spentUsd ?? 0, provider: d.provider ?? null, model: d.model ?? null, attempts: d.attempts ?? [], error: d.error ?? null, createdAt: d.createdAt, doneAt: d.doneAt ?? null, size: d.resultSize ?? null, mime: d.resultMime ?? null, tokensIn: d.tokensIn ?? null, tokensOut: d.tokensOut ?? null, saved: d.saved ?? null };
 }
 export type MediaJob = ReturnType<typeof toJob>;
 type Out = { ok: true; job: MediaJob } | { ok: false; error: string };

@@ -319,3 +319,15 @@ test('a decision without the card hash is refused, reject included', async () =>
   assert.equal(rejected.job.state, 'CANCELLED', 'a reject with the right hash still works');
   setMediaFetch(undefined);
 });
+
+test('a job from the list carries the hash a decision needs', async () => {
+  const db = fakeDb(); await connect(db, 'cloudflare', CF);
+  setMediaFetch(router({ 'api.cloudflare.com': cfOk })); calls.length = 0;
+  const p: any = await mediaPropose(db, 'free-image', { prompt: 'a red fox' });
+  const listed = (await mediaList(db)).jobs.find((j: any) => j.id === p.job.id) as any;
+  assert.equal(typeof listed.hash, 'string');
+  assert.equal(listed.hash, listed.payloadHash, 'hash is the same value under the name a decision body uses');
+  const decided: any = await mediaDecide(db, listed.id, false, listed.hash);
+  assert.equal(decided.job.state, 'CANCELLED', 'a decision built from the list alone is accepted');
+  setMediaFetch(undefined);
+});

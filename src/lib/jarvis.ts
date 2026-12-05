@@ -3,6 +3,7 @@ import { speakable } from './markdown';
 import { spokenReply } from './speak';
 import { authHeaders } from './projects';
 import { summarizeFallback } from './fallback-summary';
+import { routeLabelFor } from './route-label';
 import type { Session } from '@google/genai';
 import { MicCapture, VoicePlayer } from './audio';
 import { executeToolCall, fetchServerStatus } from './gemini';
@@ -465,7 +466,7 @@ async function runTextCommand(raw: string): Promise<void> {
       void fetch('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action: 'run_announced', ids: renderedRunIds }) }).catch(() => {});
     }
     if (text) {
-      const routeLabel = route ? `${route.requested === 'automatic' ? 'AUTO' : 'SET'} > ${route.resolved === 'deep_thinking' ? 'DEEP' : 'STANDARD'} (${route.model.split('/').pop()}): ${route.reason}${route.fallback ? ` | FALLBACK: ${route.fallback}` : ''}` : undefined;
+      const routeLabel = routeLabelFor(route);
       appendMessage('jarvis', text, routeLabel, honesty, turnSteps, turnId);
       if (honesty?.question) logTerminal(`JARVIS ASKS // ${honesty.question}`, 'info');
       if (honesty?.source) logTerminal(`SOURCE // ${honesty.source}`, 'info');
