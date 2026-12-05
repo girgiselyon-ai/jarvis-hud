@@ -876,3 +876,12 @@ body.hud-flash-red::after {
 .cosmos-chrome-row > header { flex: 0 1 auto; min-width: 0; padding: 2px 6px !important; gap: 6px !important; }
 .cosmos-chrome-row > header .font-orbitron { font-size: 11px !important; }
 .cosmos-chrome-row > header .font-mono-tech { font-size: 9px !important; }
+
+/* The bar has to fit at 1280 as well as 1920. The tagline and the colour dots are the two things that
+   can give way without losing a control that does something: the title row, KILL SWITCH, NOTIFY, brain
+   mode and the clock all stay. */
+.cosmos-chrome-row > header { flex: 1 1 auto; min-width: 0; }
+@media (max-width: 1599px) {
+  .cosmos-chrome-row > header p { display: none; }
+  .cosmos-chrome-row > header [role="group"][aria-label="HUD colour"] { display: none; }
+}
