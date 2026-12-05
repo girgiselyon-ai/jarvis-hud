@@ -9,6 +9,7 @@ import { ViewSwitch } from './ViewSwitch';
 import { PlanetOrbit } from './PlanetOrbit';
 import { ProjectSwitcher } from './ProjectSwitcher';
 import { LocalApprovals } from './LocalApprovals';
+import { PlanetFileList } from './PlanetFileList';
 import { planetsOf, type Planet } from '../lib/planets';
 import { toggleCosmosExpand } from '../lib/fullscreen';
 import { STAGES, explainStage, initialFrameIndex, isAutoStory, narrateStep, pickRun, replayFrames, storyFromActivity, storyFromRun, type Story } from '../lib/story';
@@ -1048,7 +1049,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
           <ProvidersStrip status={status} />
           <div className="pointer-events-auto glass-card p-1.5 self-stretch overflow-x-hidden">{storyBar}</div>
         </div>
-        {planetView && <PlanetOrbit planets={planets.length ? planets : planetsOf()} onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })} nav={<ProjectSwitcher />} approveNode={<LocalApprovals bare />} notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)} />}
+        {planetView && <PlanetOrbit planets={planets.length ? planets : planetsOf()} onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })} nav={<ProjectSwitcher />} approveNode={<LocalApprovals bare />} filesNode={<PlanetFileList />} notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)} />}
         {ctxMenuEl}
       </div>
     );
