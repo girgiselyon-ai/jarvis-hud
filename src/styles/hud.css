@@ -896,3 +896,7 @@ body.hud-flash-red::after {
 .cosmos-chrome-row > header button, .cosmos-chrome-row > header a { flex: 0 0 auto; }
 .cosmos-chrome-row > header [aria-label="Brain mode"] > span:first-child { display: none; }
 .cosmos-chrome-row > header [aria-label="Brain mode"] button { padding: 1px 5px !important; font-size: 9px !important; }
+
+/* A body that has not read its source yet reads as reading, not as a zero. */
+.planet.planet-reading .planet-count { opacity: .5; }
+.planet.planet-reading .planet-sub { opacity: .55; font-style: italic; }

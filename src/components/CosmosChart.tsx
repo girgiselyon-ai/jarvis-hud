@@ -721,7 +721,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
         g.drawImage(arc, core.x - sz / 2, core.y - sz / 2, sz, sz);
       }
       g.font = isFull ? '11px monospace' : '9px monospace';
-      const pList = (planets.length ? planets : planetsOf()).filter((p) => !hiddenPlanets.includes(p.id));
+      const pList = (planets.length ? planets : planetsOf({}, false)).filter((p) => !hiddenPlanets.includes(p.id));
       planetBoxesRef.current = pList.map((_, i) => { const sl = orbitSlot(i, pList.length, orbitPhase); return { x: (sl.x / 100) * w, y: (sl.y / 100) * h }; });
       const drawOrder = pos.map((_, i) => i).sort((a2, b2) => (pos[a2].depth ?? 0) - (pos[b2].depth ?? 0));
       // Dense clusters stay readable: a label that would land on one already drawn is skipped, and the node keeps its
@@ -1112,7 +1112,7 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const planetsEl = planetView ? (
     <PlanetOrbit
       space={false}
-      planets={planets.length ? planets : planetsOf()}
+      planets={planets.length ? planets : planetsOf({}, false)}
       approveNode={<LocalApprovals bare />}
       filesNode={<PlanetFileList />}
       notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)}

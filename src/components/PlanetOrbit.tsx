@@ -163,9 +163,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
             <button
               key={p.id}
               type="button"
-              className={`planet tone-${p.tone} ${p.waiting > 0 ? 'has-wait' : ''} ${working === p.id ? 'planet-working' : ''} ${failed && p.id === 'governance' ? 'planet-failed' : ''} ${level === p.id ? 'planet-open' : ''}`}
+              className={`planet tone-${p.tone} ${p.known === false ? 'planet-reading' : ''} ${p.waiting > 0 ? 'has-wait' : ''} ${working === p.id ? 'planet-working' : ''} ${failed && p.id === 'governance' ? 'planet-failed' : ''} ${level === p.id ? 'planet-open' : ''}`}
               style={{ left: `${s.x}%`, top: `${s.y}%` }}
-              title={`${p.name}: ${p.count} ${p.unit}${p.waiting ? `, ${p.waiting} waiting on you` : ''}${notified.includes(p.id) ? ', new activity' : ''}`}
+              title={`${p.name}: ${p.known === false ? 'reading its numbers' : `${p.count} ${p.unit}`}${p.waiting ? `, ${p.waiting} waiting on you` : ''}${notified.includes(p.id) ? ', new activity' : ''}`}
               aria-pressed={level === p.id}
               onClick={() => { setLevel(p.id); setMoon(null); }}
             >
@@ -179,8 +179,9 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
                 </span>
               </span>
               <span className="planet-name">{p.name}</span>
-              <span className="planet-count">{p.count}</span>
-              <span className="planet-sub">{p.unit}</span>
+              {/* Until the source answers, the body says it is reading rather than showing a 0 that looks like a fact. */}
+              <span className="planet-count">{p.known === false ? '·' : p.count}</span>
+              <span className="planet-sub">{p.known === false ? 'reading' : p.unit}</span>
               {p.waiting > 0 && !p.unit.includes('waiting') && <span className="planet-wait-note">{p.waiting} waiting</span>}
             </button>
           );

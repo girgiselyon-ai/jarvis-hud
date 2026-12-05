@@ -17,6 +17,8 @@ export interface Planet {
   nodeId?: string;
   waiting: number;
   rows: Array<[string, string]>;
+  /** False while the app has not read this planet's source yet: the body shows that instead of a confident 0. */
+  known?: boolean;
 }
 
 export interface PlanetFacts {
@@ -39,7 +41,7 @@ const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 const has = (o: any, k: string): boolean => !!o && o[k] !== undefined && o[k] !== null;
 const toneOf = (count: number, waiting: number): PlanetTone => (waiting > 0 ? 'wait' : count > 0 ? 'live' : 'off');
 
-export function planetsOf(f: PlanetFacts = {}): Planet[] {
+export function planetsOf(f: PlanetFacts = {}, known = true): Planet[] {
   const providers = arr(f.providers);
   const ready = providers.filter((p) => p?.state === 'ready');
   const agents = arr(f.agents);
@@ -201,7 +203,7 @@ export function planetsOf(f: PlanetFacts = {}): Planet[] {
     ],
   };
 
-  return [providersPlanet, agentsPlanet, toolsPlanet, projectsPlanet, filesPlanet, devicesPlanet, memoryPlanet, governancePlanet];
+  return [providersPlanet, agentsPlanet, toolsPlanet, projectsPlanet, filesPlanet, devicesPlanet, memoryPlanet, governancePlanet].map((p) => ({ ...p, known }));
 }
 
 /** Ring geometry: eight planets on one orbit, evenly spaced, the first at the top. */
