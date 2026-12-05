@@ -870,3 +870,9 @@ body.hud-flash-red::after {
 
 /* The ALL drawer sits above the command dock instead of on top of it. */
 .dest-btn { bottom: 58px; }
+
+/* The bar carries more controls now, so it tightens itself instead of pushing the clock off the edge. */
+.cosmos-chrome-row { gap: 4px; }
+.cosmos-chrome-row > header { flex: 0 1 auto; min-width: 0; padding: 2px 6px !important; gap: 6px !important; }
+.cosmos-chrome-row > header .font-orbitron { font-size: 11px !important; }
+.cosmos-chrome-row > header .font-mono-tech { font-size: 9px !important; }
