@@ -29,6 +29,7 @@ import { UsagePanel } from './UsagePanel';
 import { WikiPanel } from './WikiPanel';
 import type { Planet } from '../lib/planets';
 import { ToolArmory } from './ToolArmory';
+import { PLANET_MOONS } from '../lib/planetMoons';
 
 /**
  * Stage B: what a planet opens. Each planet hosts the real components its tabs used, in place over
@@ -39,67 +40,66 @@ export function planetPanel(id: string): Array<{ title: string; node: ReactNode 
   switch (id) {
     case 'providers':
       return [
-        { title: 'Health', node: <HealthPanel /> },
-        { title: 'Keys and limits', node: <NetworkPanel /> },
-        { title: 'Order', node: <LadderPanel /> },
-        { title: 'Custom providers', node: <CustomProvidersPanel /> },
-        { title: 'Usage', node: <UsagePanel /> },
-        { title: 'Network audit', node: <NetworkAuditPanel /> },
-        { title: 'Accounts and permissions', node: <AccessCenter /> },
+        { title: PLANET_MOONS.providers[0], node: <HealthPanel /> },
+        { title: PLANET_MOONS.providers[1], node: <NetworkPanel /> },
+        { title: PLANET_MOONS.providers[2], node: <LadderPanel /> },
+        { title: PLANET_MOONS.providers[3], node: <CustomProvidersPanel /> },
+        { title: PLANET_MOONS.providers[4], node: <UsagePanel /> },
+        { title: PLANET_MOONS.providers[5], node: <NetworkAuditPanel /> },
+        { title: PLANET_MOONS.providers[6], node: <AccessCenter /> },
       ];
     case 'agents':
       return [
-        { title: 'Agents and skills', node: <RegistryPanel /> },
-        { title: 'Ceilings', node: <AgentCeilingsPanel /> },
-        { title: 'Runs', node: <RunsPanel /> },
+        { title: PLANET_MOONS.agents[0], node: <RegistryPanel /> },
+        { title: PLANET_MOONS.agents[1], node: <AgentCeilingsPanel /> },
+        { title: PLANET_MOONS.agents[2], node: <RunsPanel /> },
       ];
     case 'tools':
       return [
-        { title: 'Armory', node: <ToolArmory /> },
-        { title: 'Servers', node: <McpPanel /> },
-        { title: 'Library', node: <RegistryPanel /> },
-        { title: 'Create', node: <AgentFilesPanel /> },
+        { title: PLANET_MOONS.tools[0], node: <ToolArmory /> },
+        { title: PLANET_MOONS.tools[1], node: <McpPanel /> },
+        { title: PLANET_MOONS.tools[2], node: <RegistryPanel /> },
+        { title: PLANET_MOONS.tools[3], node: <AgentFilesPanel /> },
       ];
     case 'projects':
       return [
-        { title: 'Projects', node: <ProjectsPanel /> },
-        { title: 'Goals', node: <GoalsPanel /> },
-        { title: 'Contacts and deals', node: <CrmPanel /> },
-        { title: 'Tasks', node: <TasksPanel /> },
-        { title: 'Routines', node: <RoutinesPanel /> },
-        { title: 'Pull requests', node: <PullRequestPanel /> },
+        { title: PLANET_MOONS.projects[0], node: <ProjectsPanel /> },
+        { title: PLANET_MOONS.projects[1], node: <GoalsPanel /> },
+        { title: PLANET_MOONS.projects[2], node: <CrmPanel /> },
+        { title: PLANET_MOONS.projects[3], node: <TasksPanel /> },
+        { title: PLANET_MOONS.projects[4], node: <RoutinesPanel /> },
+        { title: PLANET_MOONS.projects[5], node: <PullRequestPanel /> },
       ];
     case 'files':
       return [
-        { title: 'Drive and the vault', node: <FilesPanel /> },
-        { title: 'Create a file', node: <AgentFilesPanel /> },
+        { title: PLANET_MOONS.files[0], node: <FilesPanel /> },
+        { title: PLANET_MOONS.files[1], node: <AgentFilesPanel /> },
       ];
     case 'devices':
       return [
-        { title: 'Your machines', node: <CompanionPanel /> },
-        { title: 'Telegram', node: <TelegramPanel /> },
+        { title: PLANET_MOONS.devices[0], node: <CompanionPanel /> },
+        { title: PLANET_MOONS.devices[1], node: <TelegramPanel /> },
       ];
     case 'memory':
       return [
-        { title: 'Core memory', node: <CoreMemoryPanel /> },
-        { title: 'Knowledge', node: <KnowledgePanel /> },
-        { title: 'Wiki', node: <WikiPanel /> },
-        { title: 'Everything remembered', node: <MemoryPanel /> },
-        { title: 'Reply suggestion', node: <ReplyDraftPanel /> },
+        { title: PLANET_MOONS.memory[0], node: <CoreMemoryPanel /> },
+        { title: PLANET_MOONS.memory[1], node: <KnowledgePanel /> },
+        { title: PLANET_MOONS.memory[2], node: <WikiPanel /> },
+        { title: PLANET_MOONS.memory[3], node: <MemoryPanel /> },
+        { title: PLANET_MOONS.memory[4], node: <ReplyDraftPanel /> },
       ];
     case 'governance':
       return [
-        { title: 'Waiting for you', node: <LocalApprovals /> },
-        { title: 'Accounts and permissions', node: <AccessCenter /> },
-        { title: 'Audit', node: <AuditLog /> },
-        { title: 'Pull requests', node: <PullRequestPanel /> },
+        { title: PLANET_MOONS.governance[0], node: <LocalApprovals /> },
+        { title: PLANET_MOONS.governance[2], node: <AuditLog /> },
+        { title: PLANET_MOONS.governance[3], node: <PullRequestPanel /> },
       ];
     default:
       return [];
   }
 }
 
-export function PlanetDrill({ planet, onClose, extra }: { planet: Planet; onClose: () => void; extra?: ReactNode }) {
+export function PlanetDrill({ planet, onClose, extra, focus }: { planet: Planet; onClose: () => void; extra?: ReactNode; focus?: string }) {
   return (
     <>
       <div className="cv-scrim" onClick={onClose} />
@@ -121,7 +121,7 @@ export function PlanetDrill({ planet, onClose, extra }: { planet: Planet; onClos
               ))}
             </div>
             {extra}
-            {planetPanel(planet.id).map((sec) => (
+            {(focus ? (planetPanel(planet.id).some((x) => x.title === focus) ? planetPanel(planet.id).filter((x) => x.title === focus) : planetPanel(planet.id)) : planetPanel(planet.id)).map((sec) => (
               <section key={sec.title} className="cv-section">
                 <h3 className="cv-h">{sec.title}</h3>
                 {sec.node}

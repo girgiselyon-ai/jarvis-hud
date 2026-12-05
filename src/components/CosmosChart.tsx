@@ -1079,7 +1079,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const planetsEl = planetView ? (
     <PlanetOrbit
       planets={planets.length ? planets : planetsOf()}
-      onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })}
       approveNode={<LocalApprovals bare />}
       filesNode={<PlanetFileList />}
       notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)}
