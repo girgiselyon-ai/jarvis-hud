@@ -83,3 +83,27 @@ test('every galaxy can open its own entities with the right kinds', () => {
   assert.deepEqual(kinds('memory'), ['memory']);
   assert.deepEqual(kinds('governance'), ['approval', 'approval']);
 });
+
+test('a galaxy carries the real records the popup will list, not only its summary', () => {
+  const cosmos = buildCosmos({
+    providers: [{ id: 'openai', label: 'OpenAI', state: 'ready' }, { id: 'x', label: 'X', state: 'no_credential' }],
+    agents: [{ id: 'a1', name: 'Helper', status: 'idle' }],
+    projects: [{ id: 'p1', name: 'Alpha' }],
+    driveFiles: [{ id: 'f1', name: 'notes.md' }],
+    devices: [{ id: 'd1', name: 'Pixel' }],
+    memory: { entries: [{ id: 'm1', title: 'A fact' }], proposals: [{ id: 'mp1', title: 'Proposal' }] },
+    tasks: [{ id: 't1', goal: 'Ship it', status: 'waiting_approval' }, { id: 't2', goal: 'Done', status: 'done' }],
+    loaded: { providers: true },
+  });
+  const providers = cosmos.byId.get('providers')!;
+  const payload = providers.entityPayload as { planet: { count: number }; records: unknown[] };
+  assert.equal(payload.planet.count, 1, 'the summary is still there');
+  assert.equal(payload.records.length, 2, 'and every provider row is there too');
+  assert.deepEqual(
+    cosmos.childrenOf('providers').map((n) => n.entityPayload),
+    payload.records.map((r: any) => r.item),
+    'the drill spawns exactly the records the payload carries, never a second list',
+  );
+  assert.equal((cosmos.byId.get('governance')!.entityPayload as { records: unknown[] }).records.length, 2, 'one approval and one memory proposal, not the finished task');
+  assert.equal((cosmos.byId.get('providers')!.entityPayload as { planet: { tone: string } }).planet.tone, 'live', 'the dot tone survives into the payload');
+});

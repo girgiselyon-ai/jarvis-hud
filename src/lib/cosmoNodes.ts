@@ -103,10 +103,13 @@ export function buildCosmos(facts: CosmosFacts = {}): Cosmos {
         count: p.count,
         unit: p.unit,
         waiting: p.waiting,
+        tone: p.tone,
         ...Object.fromEntries(p.rows.map(([k, v]) => [k.replace(/\s+/g, '_'), v])),
       },
       actionDomain: g.domain,
-      entityPayload: { planet: p },
+      // The planet summary plus the real records behind it, so the popup reads the same rows the
+      // drill spawns children from and never has to ask the graph for more.
+      entityPayload: { planet: p, records: recordsOf(p.id, facts) },
       place: p.place,
       known: knownOf(facts, p.id),
     };
@@ -133,45 +136,61 @@ export function planetsFromGraph(cosmos: Cosmos): Planet[] {
   });
 }
 
-function childrenFrom(parent: CosmoNode, facts: CosmosFacts): CosmoNode[] {
-  const make = (id: string, name: string, sub: string, kind: CosmoKind, domain: string, nerve: string, payload: unknown, metrics: Record<string, number | string> = {}): CosmoNode => ({
-    id: `${parent.id}/${id}`,
-    name,
-    sub,
-    depth: 3,
-    parentId: parent.id,
+/** A galaxy's real records: one list per kind it holds, straight from the app's own state. */
+interface GalaxyRecord { id: string; kind: CosmoKind; name: string; sub: string; domain: string; nerve: string; item: unknown; metrics?: Record<string, number | string> }
+
+function recordsOf(id: string, facts: CosmosFacts): GalaxyRecord[] {
+  const rec = (item: any, kind: CosmoKind, name: unknown, sub: unknown, domain: string, nerve: string, metrics?: Record<string, number | string>): GalaxyRecord => ({
+    id: String(item?.id ?? item?.name ?? ''),
     kind,
-    nerveChannel: nerve,
+    name: String(name ?? item?.id ?? ''),
+    sub: String(sub ?? ''),
+    domain,
+    nerve,
+    item,
     metrics,
-    actionDomain: domain,
-    entityPayload: payload,
-    known: parent.known,
   });
-  switch (parent.id) {
+  switch (id) {
     case 'providers':
-      return arr(facts.providers).map((p: any) => make(String(p.id), String(p.label ?? p.id), String(p.state ?? ''), 'provider', 'providers', 'provider', p, { state: String(p.state ?? ''), ready: p.state === 'ready' ? 1 : 0 }));
+      return arr(facts.providers).map((p: any) => rec(p, 'provider', p.label ?? p.id, p.state ?? '', 'providers', 'provider', { state: String(p.state ?? ''), ready: p.state === 'ready' ? 1 : 0 }));
     case 'agents':
-      return arr(facts.agents).map((a: any) => make(String(a.id), String(a.name ?? a.id), String(a.status ?? ''), 'agent', 'agents', 'agent', a, { status: String(a.status ?? '') }));
+      return arr(facts.agents).map((a: any) => rec(a, 'agent', a.name ?? a.id, a.status ?? '', 'agents', 'agent', { status: String(a.status ?? '') }));
     case 'tools':
       return [
-        ...arr(facts.skills).map((s: any) => make(String(s.id), String(s.name ?? s.id), String(s.status ?? 'skill'), 'skill', 'tools', 'tool', s)),
-        ...arr(facts.servers).map((s: any) => make(String(s.id ?? s.name), String(s.name ?? s.id), String(s.mode ?? 'server'), 'tool', 'tools', 'tool', s)),
-        ...arr(facts.plugins).map((p: any) => make(String(p.id), String(p.name ?? p.id), 'plugin', 'plugin', 'tools', 'tool', p)),
+        ...arr(facts.skills).map((s: any) => rec(s, 'skill', s.name ?? s.id, s.status ?? 'skill', 'tools', 'tool')),
+        ...arr(facts.servers).map((s: any) => rec(s, 'tool', s.name ?? s.id, s.mode ?? 'server', 'tools', 'tool')),
+        ...arr(facts.plugins).map((p: any) => rec(p, 'plugin', p.name ?? p.id, 'plugin', 'tools', 'tool')),
       ];
     case 'projects':
-      return arr(facts.projects).map((p: any) => make(String(p.id), String(p.name ?? p.id), String(p.status ?? ''), 'project', 'projects', 'project', p));
+      return arr(facts.projects).map((p: any) => rec(p, 'project', p.name ?? p.id, p.status ?? '', 'projects', 'project'));
     case 'files':
-      return arr(facts.driveFiles).map((f: any) => make(String(f.id ?? f.name), String(f.name ?? f.id), 'file', 'knowledge', 'knowledge', 'drive', f));
+      return arr(facts.driveFiles).map((f: any) => rec(f, 'knowledge', f.name ?? f.id, 'file', 'knowledge', 'drive'));
     case 'devices':
-      return arr(facts.devices).map((d: any) => make(String(d.id), String(d.name ?? d.id), String(d.platform ?? 'device'), 'connection', 'settings', 'device', d));
+      return arr(facts.devices).map((d: any) => rec(d, 'connection', d.name ?? d.id, d.platform ?? 'device', 'settings', 'device'));
     case 'memory':
-      return arr(facts.memory?.entries).map((m: any) => make(String(m.id), String(m.title ?? m.id), String(m.category ?? 'entry'), 'memory', 'memory', 'memory', m));
+      return arr(facts.memory?.entries).map((m: any) => rec(m, 'memory', m.title ?? m.id, m.category ?? 'entry', 'memory', 'memory'));
     case 'governance':
       return [
-        ...arr(facts.tasks).filter((t: any) => t?.status === 'waiting_approval').map((t: any) => make(String(t.id), String(t.goal ?? t.id).slice(0, 40), 'waiting', 'approval', 'security', 'approval', t)),
-        ...arr(facts.memory?.proposals).map((p: any) => make(String(p.id), String(p.title ?? p.id).slice(0, 40), 'memory proposal', 'approval', 'memory', 'approval', p)),
+        ...arr(facts.tasks).filter((t: any) => t?.status === 'waiting_approval').map((t: any) => rec(t, 'approval', String(t.goal ?? t.id).slice(0, 40), 'waiting', 'security', 'approval')),
+        ...arr(facts.memory?.proposals).map((p: any) => rec(p, 'approval', String(p.title ?? p.id).slice(0, 40), 'memory proposal', 'memory', 'approval')),
       ];
     default:
       return [];
   }
+}
+
+function childrenFrom(parent: CosmoNode, facts: CosmosFacts): CosmoNode[] {
+  return recordsOf(parent.id, facts).map((r) => ({
+    id: `${parent.id}/${r.id}`,
+    name: r.name,
+    sub: r.sub,
+    depth: 3,
+    parentId: parent.id,
+    kind: r.kind,
+    nerveChannel: r.nerve,
+    metrics: r.metrics ?? {},
+    actionDomain: r.domain,
+    entityPayload: r.item,
+    known: parent.known,
+  }));
 }
