@@ -7,7 +7,6 @@ import { renderArcCore } from '../lib/renderers';
 import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { PlanetOrbit } from './PlanetOrbit';
-import { ProjectSwitcher } from './ProjectSwitcher';
 import { LocalApprovals } from './LocalApprovals';
 import { PlanetFileList } from './PlanetFileList';
 import { planetsOf, type Planet } from '../lib/planets';
@@ -365,6 +364,47 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     return () => clearInterval(timer);
   }, []);
 
+  // The planets read the same live endpoints the tabs use, on their own, so the view holds real numbers in every
+  // cosmos layout (the node view only builds its data in the big layout).
+  useEffect(() => {
+    if (!planetView) return;
+    let live = true;
+    const loadPlanets = async () => {
+      const J = async (u: string, init?: RequestInit) => fetch(u, { headers: authHeaders(), ...init }).then((r) => r.json()).catch(() => null);
+      const post = (action: string) => J('/api/companion', { method: 'POST', headers: { 'content-type': 'application/json', ...authHeaders() }, body: JSON.stringify({ action }) });
+      try {
+        const [n, t, ds, da, dv, mc, cm, gh] = await Promise.all([
+          J('/api/network'), J('/api/tasks'), J('/api/companion?drivestatus=1'), J('/api/companion?driveactions=1'),
+          J('/api/companion'), post('mcp_list'), post('core_list'), post('gh_list'),
+        ]);
+        if (!live) return;
+        const reg = listRegistry();
+        const devs = ((dv?.devices ?? []) as any[]).filter((d: any) => !d.revoked);
+        setPlanets(planetsOf({
+          providers: n?.providers ?? [],
+          agents: (t?.agents ?? []) as any[],
+          skills: reg.filter((x) => x.kind === 'skill'),
+          servers: (mc?.servers ?? []) as any[],
+          plugins: reg.filter((x) => x.kind === 'plugin'),
+          projects: listProjects(),
+          driveConnected: !!ds?.connected,
+          driveFiles: Array.isArray((ds as any)?.files) ? (ds as any).files : [],
+          devices: devs,
+          memory: cm,
+          waiting: {
+            drive: ((Array.isArray(da) ? da : (da as any)?.actions ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
+            device: ((dv?.commands ?? []) as any[]).filter((x) => x.status === 'pending_approval' || x.status === 'pending').length,
+            project: listProposals().length + listProjects().filter((x) => x.planDraft && x.planDraft.steps.length > 0).length,
+            memory: ((cm?.proposals ?? []) as any[]).length,
+            pr: ((gh?.proposals ?? []) as any[]).filter((x) => x.status === 'pending_approval').length,
+          },
+        }));
+      } catch { /* keep the last real numbers rather than showing zeros */ }
+    };
+    void loadPlanets();
+    const timer = setInterval(() => void loadPlanets(), 15000);
+    return () => { live = false; clearInterval(timer); };
+  }, [planetView]);
   // While a prompt is in flight, refresh the server trace every 3s so the chain grows live.
   // H: map a heard phrase to a camera/view action. Returns what it did, or null.
   const voiceCommand = (raw: string): string | null => {
@@ -1034,7 +1074,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
     <PlanetOrbit
       planets={planets.length ? planets : planetsOf()}
       onAction={(id) => setCtxMenu({ id, x: 24, y: 40 })}
-      nav={<ProjectSwitcher />}
       approveNode={<LocalApprovals bare />}
       filesNode={<PlanetFileList />}
       notified={PLANET_NODE.filter(([node]) => (noticePulseRef.current.get(node) ?? 0) > Date.now()).map(([, planet]) => planet)}

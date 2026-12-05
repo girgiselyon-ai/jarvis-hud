@@ -63,3 +63,13 @@ test('the planets layer is rendered in both cosmos layouts, not just one', () =>
   assert.equal((src.match(/\{planetsEl\}/g) ?? []).length, 2, 'one in the full-screen layout, one in the panel layout');
   assert.ok(src.includes('const planetsEl = planetView ?'), 'built once, used by both');
 });
+
+test('the planets read their own live data, in every layout, not only inside the big-layout block', () => {
+  const src = readFileSync(new URL('../src/components/CosmosChart.tsx', import.meta.url), 'utf8');
+  assert.ok(src.includes('if (!planetView) return;'), 'there is a planets loader keyed on the view');
+  assert.ok(src.includes('}, [planetView]);'), 'it re-runs when the planets view is switched on');
+  assert.ok(
+    (src.match(/setPlanets\(planetsOf\(\{/g) ?? []).length >= 2,
+    'the loader sets the planets on its own, not only from inside the big-layout block',
+  );
+});
