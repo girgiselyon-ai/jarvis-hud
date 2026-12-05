@@ -9,7 +9,7 @@ import { listRegistry, listProjects, listProposals } from '../lib/projects';
 import { ViewSwitch } from './ViewSwitch';
 import { PlanetOrbit } from './PlanetOrbit';
 import { LocalApprovals } from './LocalApprovals';
-import { setCosmosOnly, useCosmosOnly } from '../lib/cosmosMode';
+
 import { PlanetFileList } from './PlanetFileList';
 import { CosmosChat } from './CosmosChat';
 import { planetsOf, type Planet } from '../lib/planets';
@@ -104,7 +104,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
   const [planets, setPlanets] = useState<Planet[]>([]);
   const [planetView, setPlanetView] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
-  const cosmosOnly = useCosmosOnly();
   const [status, setStatus] = useState('loading');
   const [storyOn, setStoryOn] = useState(true);
   const [scn, setScn] = useState<string>('live');
@@ -927,7 +926,6 @@ export function CosmosChart({ big = false, full = false }: { big?: boolean; full
       <ViewSwitch />
       <button type="button" title="The cosmos as eight planets: providers, agents, tools, projects, files, devices, memory, governance. Each shows its real count; a waiting count sits on the planet, and clicking one gives its numbers and the same quick actions as the node menu." aria-pressed={planetView} onClick={() => setPlanetView((v) => !v)} className={`hud-btn px-2 py-0.5 tracking-widest ${planetView ? 'active' : ''}`}>PLANETS {planetView ? 'ON' : 'OFF'}</button>
       <button type="button" title="The conversation, as a large surface over the cosmos" aria-pressed={chatOpen} onClick={() => setChatOpen(true)} className="hud-btn px-2 py-0.5 tracking-widest">CHAT</button>
-      <button type="button" title="CLASSIC puts the destination nav, the quick bar and the status strip back. Nothing is deleted; the planets stay one click away." aria-pressed={!cosmosOnly} onClick={() => setCosmosOnly(!cosmosOnly)} className={`hud-btn px-2 py-0.5 tracking-widest ${!cosmosOnly ? 'active' : ''}`}>CLASSIC {cosmosOnly ? 'OFF' : 'ON'}</button>
       <button type="button" title="Voice commands for the camera, in your language: ركز على الوكلاء / المزودين / الشغل / النظام . وريني المشاكل . رجع العقل كله . كبر / صغر" onClick={toggleVoice} className={`hud-btn px-2 py-0.5 tracking-widest ${voiceOn ? 'active' : ''}`}>VOICE {voiceOn ? 'ON' : 'OFF'}</button>
       <button type="button" title="Listening language: AUTO follows your browser language. Click to force Arabic or English." onClick={() => { const next = voiceLang === 'auto' ? 'ar-EG' : voiceLang === 'ar-EG' ? 'en-US' : 'auto'; try { localStorage.setItem('jarvis_cosmos_voice_lang', next); } catch { /* ignore */ } setVoiceLang(next); if (voiceRecRef.current) { toggleVoice(); toggleVoice(); } }} className="hud-btn px-1.5 py-0.5 tracking-widest">{voiceLang === 'auto' ? 'AUTO LANG' : voiceLang === 'ar-EG' ? 'عربي' : 'EN'}</button>
       {voiceHeard && <span className="text-[var(--text-dim)] max-w-[240px] truncate" title={voiceHeard}>{voiceHeard}</span>}
