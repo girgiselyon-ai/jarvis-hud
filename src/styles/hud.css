@@ -833,3 +833,7 @@ body.hud-flash-red::after {
 /* Nothing sits above the cosmos: the identity, the clock, NOTIFY, KILL SWITCH and the brain mode float inside it. */
 .cosmos-chrome { position: absolute; left: 8px; right: 8px; top: 8px; z-index: 7; pointer-events: auto; }
 .cosmos-chrome > * { margin: 0; }
+
+/* A panel takes the edge, the planets take what is left: a body is never drawn under a panel. */
+.cosmos-stage:has(.cosmos-side.left:not(.closed)) .planet-layer { left: 330px; }
+.cosmos-stage:has(.cosmos-side.right:not(.closed)) .planet-layer { right: 330px; }
