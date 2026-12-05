@@ -575,3 +575,31 @@ body.hud-flash-red::after {
 /* The chat must fill the window it is given, not keep its dock height. */
 .cv-chat > * { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .cv-chat .hud-panel { height: 100%; }
+
+/* One surface per window: the panels that grew up in the old HUD drop their own frame inside a cosmos window. */
+.cv-win .hud-panel { background: transparent; border: 0; box-shadow: none; padding: 0; }
+.cv-win .panel-header { color: var(--cv-text-faint); font-size: var(--cv-fs-sm); letter-spacing: .1em; text-transform: uppercase; padding-bottom: var(--cv-s2); }
+.cv-win .corner-brackets::before, .cv-win .corner-brackets::after { display: none; }
+.cv-win .hud-btn { font-family: inherit; font-size: var(--cv-fs-sm); border-radius: var(--cv-r-sm); background: var(--cv-surface-2); border: 1px solid var(--cv-line); color: var(--cv-text); box-shadow: none; text-shadow: none; }
+.cv-win .hud-btn:hover { border-color: var(--cv-text-faint); }
+.cv-win .font-orbitron { letter-spacing: .06em; }
+.cv-win-body { min-height: 0; }
+.cv-window > .cv-win { max-height: 100%; }
+
+.cv-meta { margin-top: var(--cv-s2); font-size: var(--cv-fs-sm); color: var(--cv-text-dim); }
+.cv-meta b { color: var(--cv-text); font-weight: 600; margin-right: 6px; }
+.cv-meta-warn { color: var(--cv-warn); }
+.cv-pending { margin: 0 var(--cv-s4) var(--cv-s3); padding: var(--cv-s3); border: 1px solid var(--cv-warn); border-radius: var(--cv-r-md); background: var(--cv-surface-2); }
+.cv-pending-text { margin-top: var(--cv-s2); font-size: var(--cv-fs-sm); color: var(--cv-text-dim); max-height: 90px; overflow-y: auto; }
+.cv-chips { display: flex; flex-wrap: wrap; gap: var(--cv-s1); padding: 0 var(--cv-s4) var(--cv-s3); }
+.cv-state { display: flex; flex-direction: column; gap: var(--cv-s2); align-items: flex-start; padding: var(--cv-s4); border: 1px dashed var(--cv-line); border-radius: var(--cv-r-md); background: var(--cv-surface-2); }
+
+/* Specificity bump: the Tailwind layer loads after this file, so the window rules say .cv-win too. */
+.cv-win .cv-composer { display: flex; flex-direction: row; align-items: center; gap: var(--cv-s2); padding: var(--cv-s3) var(--cv-s4); border-top: 1px solid var(--cv-line); background: var(--cv-surface-2); }
+.cv-win .cv-input { flex: 1 1 auto; height: auto; min-height: 0; font: inherit; font-size: var(--cv-fs-lead); padding: var(--cv-s2) var(--cv-s3); color: var(--cv-text); background: var(--cv-bg); border: 1px solid var(--cv-line); border-radius: var(--cv-r-sm); }
+.cv-win .cv-btn { width: auto; flex: 0 0 auto; }
+.cv-win .cv-chat { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.cv-win .cv-chat-log { flex: 1 1 auto; overflow-y: auto; padding: var(--cv-s5) var(--cv-s5); display: flex; flex-direction: column; gap: var(--cv-s4); }
+.cv-win .cv-msg { max-width: 76ch; font-size: var(--cv-fs-lead); line-height: 1.65; }
+.cv-win .cv-chat { flex: 1 1 auto; }
+.cv-win .cv-empty { margin: auto; text-align: center; display: flex; flex-direction: column; gap: var(--cv-s2); }

@@ -35,26 +35,67 @@ import { ToolArmory } from './ToolArmory';
  * the cosmos, so nothing has to be navigated to and nothing is re-implemented for the cosmos.
  * The panels keep their own rules: approvals still wait for the user, keys are still never shown.
  */
-export function planetPanel(id: string): ReactNode {
+export function planetPanel(id: string): Array<{ title: string; node: ReactNode }> {
   switch (id) {
     case 'providers':
-      return (<><HealthPanel /><NetworkPanel /><LadderPanel /><CustomProvidersPanel /><UsagePanel /><NetworkAuditPanel /><AccessCenter /></>);
+      return [
+        { title: 'Health', node: <HealthPanel /> },
+        { title: 'Keys and limits', node: <NetworkPanel /> },
+        { title: 'Order', node: <LadderPanel /> },
+        { title: 'Custom providers', node: <CustomProvidersPanel /> },
+        { title: 'Usage', node: <UsagePanel /> },
+        { title: 'Network audit', node: <NetworkAuditPanel /> },
+        { title: 'Accounts and permissions', node: <AccessCenter /> },
+      ];
     case 'agents':
-      return (<><RegistryPanel /><AgentCeilingsPanel /><RunsPanel /></>);
+      return [
+        { title: 'Agents and skills', node: <RegistryPanel /> },
+        { title: 'Ceilings', node: <AgentCeilingsPanel /> },
+        { title: 'Runs', node: <RunsPanel /> },
+      ];
     case 'tools':
-      return (<><ToolArmory /><McpPanel /><RegistryPanel /><AgentFilesPanel /></>);
+      return [
+        { title: 'Armory', node: <ToolArmory /> },
+        { title: 'Servers', node: <McpPanel /> },
+        { title: 'Library', node: <RegistryPanel /> },
+        { title: 'Create', node: <AgentFilesPanel /> },
+      ];
     case 'projects':
-      return (<><ProjectsPanel /><GoalsPanel /><CrmPanel /><TasksPanel /><RoutinesPanel /><PullRequestPanel /></>);
+      return [
+        { title: 'Projects', node: <ProjectsPanel /> },
+        { title: 'Goals', node: <GoalsPanel /> },
+        { title: 'Contacts and deals', node: <CrmPanel /> },
+        { title: 'Tasks', node: <TasksPanel /> },
+        { title: 'Routines', node: <RoutinesPanel /> },
+        { title: 'Pull requests', node: <PullRequestPanel /> },
+      ];
     case 'files':
-      return (<><FilesPanel /><AgentFilesPanel /></>);
+      return [
+        { title: 'Drive and the vault', node: <FilesPanel /> },
+        { title: 'Create a file', node: <AgentFilesPanel /> },
+      ];
     case 'devices':
-      return (<><CompanionPanel /><TelegramPanel /></>);
+      return [
+        { title: 'Your machines', node: <CompanionPanel /> },
+        { title: 'Telegram', node: <TelegramPanel /> },
+      ];
     case 'memory':
-      return (<><CoreMemoryPanel /><KnowledgePanel /><WikiPanel /><MemoryPanel /><ReplyDraftPanel /></>);
+      return [
+        { title: 'Core memory', node: <CoreMemoryPanel /> },
+        { title: 'Knowledge', node: <KnowledgePanel /> },
+        { title: 'Wiki', node: <WikiPanel /> },
+        { title: 'Everything remembered', node: <MemoryPanel /> },
+        { title: 'Reply suggestion', node: <ReplyDraftPanel /> },
+      ];
     case 'governance':
-      return (<><LocalApprovals /><AccessCenter /><AuditLog /><PullRequestPanel /></>);
+      return [
+        { title: 'Waiting for you', node: <LocalApprovals /> },
+        { title: 'Accounts and permissions', node: <AccessCenter /> },
+        { title: 'Audit', node: <AuditLog /> },
+        { title: 'Pull requests', node: <PullRequestPanel /> },
+      ];
     default:
-      return null;
+      return [];
   }
 }
 
@@ -80,7 +121,12 @@ export function PlanetDrill({ planet, onClose, extra }: { planet: Planet; onClos
               ))}
             </div>
             {extra}
-            {planetPanel(planet.id)}
+            {planetPanel(planet.id).map((sec) => (
+              <section key={sec.title} className="cv-section">
+                <h3 className="cv-h">{sec.title}</h3>
+                {sec.node}
+              </section>
+            ))}
           </div>
         </div>
       </div>

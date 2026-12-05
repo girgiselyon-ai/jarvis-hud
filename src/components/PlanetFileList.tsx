@@ -14,6 +14,7 @@ export function PlanetFileList({ limit = 8 }: { limit?: number }) {
   const [items, setItems] = useState<It[]>([]);
   const [note, setNote] = useState('reading Drive...');
   const [err, setErr] = useState('');
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -31,12 +32,17 @@ export function PlanetFileList({ limit = 8 }: { limit?: number }) {
       }
     })();
     return () => { live = false; };
-  }, [limit]);
+  }, [limit, tries]);
 
   return (
     <div className="planet-files">
-      {note && <div className="planet-files-note">{note}</div>}
-      {err && <div className="planet-files-note" style={{ color: 'var(--alert, #ff5c7a)' }}>{err}</div>}
+      {(note || err) && !items.length && (
+        <div className="cv-state">
+          <div className="cv-card-title">{err ? 'This file did not open' : 'Nothing to show yet'}</div>
+          <div className="cv-card-sub">{err || note}</div>
+          <button type="button" className="cv-btn cv-btn-primary" onClick={() => { setErr(''); setNote('reading Drive...'); setTries((n) => n + 1); }}>Try again</button>
+        </div>
+      )}
       {items.map((i) => (
         <button
           key={i.id}

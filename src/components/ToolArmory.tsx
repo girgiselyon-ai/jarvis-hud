@@ -12,6 +12,7 @@ export function ToolArmory() {
   const [tools, setTools] = useState<Tool[] | null>(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
+  const [tries, setTries] = useState(0);
 
   useEffect(() => {
     let live = true;
@@ -44,7 +45,7 @@ export function ToolArmory() {
       }
     })();
     return () => { live = false; };
-  }, []);
+  }, [tries]);
 
   const list = useMemo(() => {
     const all = tools ?? [];
@@ -56,13 +57,25 @@ export function ToolArmory() {
     <div className="cv-section">
       <div className="cv-win-head" style={{ border: 0, background: 'transparent', padding: 0 }}>
         <span className="cv-win-title">Tool armory</span>
-        <span className="cv-win-sub">{tools ? `${tools.filter((t) => t.state === 'connected').length} connected of ${tools.length}` : 'reading…'}</span>
+        <span className="cv-win-sub">{tools ? `${tools.filter((t) => t.state === 'connected').length} connected of ${tools.length}` : err ? 'unavailable right now' : 'reading…'}</span>
         <span className="cv-spacer" />
         <input className="cv-input" style={{ maxWidth: 260 }} placeholder="Search tools" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search tools" />
       </div>
-      {err && <div className="cv-error">{err}</div>}
+      {err && (
+        <div className="cv-state">
+          <div className="cv-card-title">The tool list could not be read</div>
+          <div className="cv-card-sub">{err}. Nothing is lost: the servers and their allowed tools are still stored on the server.</div>
+          <button type="button" className="cv-btn cv-btn-primary" onClick={() => { setErr(''); setTools(null); setTries((n) => n + 1); }}>Try again</button>
+        </div>
+      )}
       {!tools && !err && <div className="cv-loading">Reading the tool list from the server…</div>}
-      {tools && list.length === 0 && <div className="cv-empty">{q ? `No tool matches “${q}”.` : 'No tools added yet. Add one in TOOLS (MCP) below.'}</div>}
+      {tools && list.length === 0 && (
+        <div className="cv-state">
+          <div className="cv-card-title">{q ? `No tool matches “${q}”` : 'No tools added yet'}</div>
+          <div className="cv-card-sub">{q ? 'Clear the search to see everything again.' : 'Add a server below; it stays off until you allow its tools.'}</div>
+          {q && <button type="button" className="cv-btn" onClick={() => setQ('')}>Clear search</button>}
+        </div>
+      )}
       <div className="cv-grid">
         {list.map((t) => (
           <div key={t.id} className="cv-card">
