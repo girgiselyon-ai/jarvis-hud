@@ -345,7 +345,9 @@ export function SettingsPanel({ initial }: { initial?: 'general' | 'drive' | 'go
           </span>
         </div>
       )}
-      <SectionBar label="settings sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={secs} />
+      {/* Pinned: the caller already shows a section bar (the Google view does), so a second one here
+          would be the same navigation twice. On its own (PREFERENCES) the panel keeps its bar. */}
+      {initial === undefined && <SectionBar label="settings sections" cur={sec} onPick={(id) => setSec(id as typeof sec)} items={secs} />}
       <div className="hud-panel corner-brackets p-3.5 sm:p-4 flex flex-col gap-3">
       {sec === 'general' && (
         <>
