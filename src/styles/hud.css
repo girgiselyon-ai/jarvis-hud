@@ -483,6 +483,9 @@ body.hud-flash-red::after {
     radial-gradient(1.2px 1.2px at 210px 140px, rgba(214, 238, 255, .85) 50%, transparent 51%),
     radial-gradient(1px 1px at 150px 250px, rgba(255, 255, 255, .7) 50%, transparent 51%);
   background-size: 340px 300px, 420px 380px, 300px 320px; }
+/* A failed run marks GOVERNANCE red until the next run; a parked trace is the link it stopped on. */
+.planet-failed .planet-body { outline: 1px solid rgba(228, 97, 95, .75); outline-offset: 7px; box-shadow: 0 0 22px 5px rgba(228, 97, 95, .35), inset -7px -9px 16px rgba(0, 0, 0, .6), inset 5px 5px 12px rgba(255, 255, 255, .10); }
+.planet-web-root .web-parked { stroke: rgba(232, 178, 58, .6); stroke-width: 1.6; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; }
 /* The neural links: the star to each planet, at a weight you can actually see. */
 .planet-web-root line { stroke: rgba(150, 214, 232, .34); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .planet-web { pointer-events: none; }

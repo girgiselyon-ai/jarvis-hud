@@ -55,6 +55,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
   const [moonPulses, setMoonPulses] = useState<{ id: number; x: number; y: number }[]>([]);
   const [touched, setTouched] = useState<string | null>(null);
   const [touchedMoon, setTouchedMoon] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
 
   // One pulse per real step, from the star to the node that step belongs to. Nothing is invented:
   // the trace only carries steps the app actually ran.
@@ -62,6 +63,8 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
     const step = activity.steps[activity.steps.length - 1];
     if (!step || step.id === lastStep.current) return;
     lastStep.current = step.id;
+    // A real failure stays marked on GOVERNANCE until the next run starts, so a red trace is never missed.
+    setFailed(step.label === 'Error');
     const target = planetForStep(step.label);
     if (!target) return;
     setTouched(target);
@@ -85,6 +88,12 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
     window.setTimeout(() => setPulses((p) => p.filter((q) => q.id !== step.id)), 1100);
   }, [activity.steps, shown, level, moons]);
   const working = activity.thinking ? touched : null;
+  const waiting = inbox.length + local.count;
+  // Something waits on him and nothing is running: the trace is parked at the approval node, so the
+  // link from the star to GOVERNANCE is drawn and stays drawn until he decides.
+  const parked = !activity.thinking && waiting > 0;
+  const govIndex = shown.findIndex((p) => p.id === 'governance');
+  const govSlot = govIndex >= 0 ? orbitSlot(govIndex, shown.length) : null;
 
   return (
     <div className={`planet-layer ${level ? 'planet-zoomed' : ''}`} role="group" aria-label="The eight planets: providers, agents, tools, projects, files, devices, memory, governance">
@@ -118,6 +127,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
         <div className="planet-ring" aria-hidden="true" />
         <svg className="planet-web planet-web-root" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
           {shown.map((p, i) => { const s = orbitSlot(i, shown.length); return <line key={p.id} x1="50" y1="50" x2={s.x} y2={s.y} />; })}
+          {parked && govSlot && <line className="web-parked" x1="50" y1="50" x2={govSlot.x} y2={govSlot.y} />}
         </svg>
         <div className="planet-sun" aria-hidden="true">
           <div className="sun-stack">
@@ -131,7 +141,7 @@ export function PlanetOrbit({ planets, nav, notified = [], approveNode, filesNod
             <button
               key={p.id}
               type="button"
-              className={`planet tone-${p.tone} ${p.waiting > 0 ? 'has-wait' : ''} ${working === p.id ? 'planet-working' : ''} ${level === p.id ? 'planet-open' : ''}`}
+              className={`planet tone-${p.tone} ${p.waiting > 0 ? 'has-wait' : ''} ${working === p.id ? 'planet-working' : ''} ${failed && p.id === 'governance' ? 'planet-failed' : ''} ${level === p.id ? 'planet-open' : ''}`}
               style={{ left: `${s.x}%`, top: `${s.y}%` }}
               title={`${p.name}: ${p.count} ${p.unit}${p.waiting ? `, ${p.waiting} waiting on you` : ''}${notified.includes(p.id) ? ', new activity' : ''}`}
               aria-pressed={level === p.id}
